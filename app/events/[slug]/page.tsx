@@ -8,7 +8,8 @@ import { db } from "@/lib/db";
 import { eventParticipants, events, media } from "@/lib/db/schema";
 import { pickAutoBanner } from "@/lib/media/auto-banner";
 import { getAssetProxyUrl } from "@/lib/media/s3";
-import { createOgMetadata, createPageOgMetadata } from "@/lib/metadata";
+import { createOgMetadata } from "@/lib/metadata";
+import { photoOgMetadata } from "@/lib/og-metadata";
 import { can, getUserContext } from "@/lib/policy";
 import { toPublicUser } from "@/lib/user-display";
 
@@ -18,49 +19,26 @@ export async function generateMetadata({
   params,
   searchParams,
 }: {
-  params: Promise<{
-    slug: string;
-  }>;
-  searchParams: Promise<{
-    photo?: string;
-  }>;
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ photo?: string }>;
 }) {
   const { slug } = await params;
   const { photo } = await searchParams;
-  const session = await getSession();
-  const ctx = await getUserContext(session?.id);
   const event = await db.query.events.findFirst({
     where: eq(events.slug, slug),
   });
-  if (!event || !(await can(ctx, "view", "event", event))) {
-    return {
-      title: "Event Not Found",
-    };
-  }
-  if (event.visibility !== "public") return createPageOgMetadata("private");
-  const title = `${event.name} | Hack Club Photos`;
+  if (!event) return { title: "Event Not Found" };
   const description = event.description || `Photos from ${event.name}`;
-  if (photo) {
-    const photoMedia = await db.query.media.findFirst({
-      where: eq(media.id, photo),
-    });
-    if (
-      photoMedia?.eventId === event.id &&
-      photoMedia.blurStatus !== "pending" &&
-      (await can(ctx, "view", "media", photoMedia))
-    ) {
-      const imagePath = `/api/og/photo/${photoMedia.id}.png`;
-      return createOgMetadata({
-        title: `${photoMedia.caption || photoMedia.filename} | ${event.name}`,
-        description,
-        path: `/events/${slug}?photo=${photo}`,
-        imagePath: new URL(imagePath, APP_URL).toString(),
-        imageAlt: photoMedia.caption || photoMedia.filename,
-      });
-    }
-  }
+  const photoMetadata = await photoOgMetadata({
+    photoId: photo,
+    path: `/events/${slug}?photo=${photo}`,
+    context: event.name,
+    description,
+    accept: (item) => item.eventId === event.id,
+  });
+  if (photoMetadata) return photoMetadata;
   return createOgMetadata({
-    title,
+    title: `${event.name} | Hack Club Photos`,
     description,
     path: `/events/${slug}`,
     imagePath: new URL(

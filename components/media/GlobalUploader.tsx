@@ -12,16 +12,21 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useUpload } from "@/components/providers/UploadProvider";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { buttonClass } from "@/components/ui/button-class";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import type { UploadFile } from "@/lib/media/browser-utils";
 
 // Decode previews one at a time so a 200-photo import never spikes memory.
 let thumbQueue: Promise<unknown> = Promise.resolve();
 function makeThumb(src: string): Promise<string | null> {
   const run = thumbQueue.then(async () => {
-    const blob = await (await fetch(src)).blob();
-    const bitmap = await createImageBitmap(blob, {
+    // Not fetch(): the page's connect-src policy forbids blob: URLs, while an
+    // <img> may load them (img-src), so decode through an image element.
+    const image = new Image();
+    image.decoding = "async";
+    image.src = src;
+    await image.decode();
+    const bitmap = await createImageBitmap(image, {
       resizeWidth: 160,
       resizeQuality: "low",
     });

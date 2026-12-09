@@ -12,6 +12,11 @@ const AUTH_REQUIRED_PATHS = [
   "/users",
 ];
 
+// Chat apps and search engines that build link previews. They never sign in,
+// so they would only ever see the sign-in page's preview.
+const LINK_PREVIEW_BOT =
+  /bot|crawler|spider|slackbot|slack-imgproxy|twitterbot|facebookexternalhit|facebot|discordbot|linkedinbot|whatsapp|telegram|skypeuripreview|embedly|pinterest|redditbot|mastodon|iframely|vkshare|quora link preview|applebot|google-inspectiontool/i;
+
 const MEDIA_BYPASS_PATHS = ["/assets", "/media"];
 
 function matchesPath(pathname: string, prefixes: string[]) {
@@ -41,6 +46,17 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (matchesPath(pathname, MEDIA_BYPASS_PATHS)) {
     return NextResponse.next();
+  }
+
+  // Profiles need a login, but their link preview must not: hand preview bots a
+  // page that only carries the preview tags.
+  if (
+    matchesPath(pathname, ["/users"]) &&
+    LINK_PREVIEW_BOT.test(request.headers.get("user-agent") ?? "")
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = `/preview${pathname}`;
+    return NextResponse.rewrite(url);
   }
 
   const needsAuth = matchesPath(pathname, AUTH_REQUIRED_PATHS);

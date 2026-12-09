@@ -51,7 +51,8 @@ export type OgImage = string; // data URL
 export type OgScene =
   | { kind: "photo"; image: OgImage; title: string; subtitle?: string }
   | { kind: "mosaic"; images: OgImage[]; title: string; subtitle?: string }
-  | { kind: "brand"; title: string; subtitle: string; images?: OgImage[] };
+  | { kind: "brand"; title: string; subtitle: string; images?: OgImage[] }
+  | { kind: "locked"; title: string; subtitle: string };
 
 // Geist ships only a Regular weight; a hairline stroke fakes a semibold.
 const semibold = (px = 0.9) => ({
@@ -330,7 +331,87 @@ function Brand({
   );
 }
 
+function Locked({
+  logo,
+  title,
+  subtitle,
+}: {
+  logo: string;
+  title: string;
+  subtitle: string;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        width: OG_WIDTH,
+        height: OG_HEIGHT,
+        background: C.canvas,
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: 168,
+          height: 168,
+          borderRadius: 84,
+          background: C.surface,
+          border: "2px solid #2a2a2e",
+        }}
+      >
+        <svg
+          width="84"
+          height="84"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke={C.ink}
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect x="5" y="11" width="14" height="10" rx="2" />
+          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </svg>
+      </div>
+      <div
+        style={{
+          display: "flex",
+          marginTop: 40,
+          fontSize: 64,
+          color: C.ink,
+          letterSpacing: "-0.03em",
+          ...semibold(1.1),
+        }}
+      >
+        {title}
+      </div>
+      <div
+        style={{
+          ...clamp(1),
+          marginTop: 14,
+          maxWidth: 900,
+          fontSize: 30,
+          color: C.muted,
+        }}
+      >
+        {subtitle}
+      </div>
+      <div style={{ display: "flex", marginTop: 56 }}>
+        <Wordmark logo={logo} width={220} />
+      </div>
+    </div>
+  );
+}
+
 function renderScene(scene: OgScene, logo: string): ReactElement {
+  if (scene.kind === "locked") {
+    return <Locked logo={logo} title={scene.title} subtitle={scene.subtitle} />;
+  }
   if (scene.kind === "photo") {
     return (
       <div

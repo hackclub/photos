@@ -51,4 +51,4 @@ export const OG_PAGES = {
 } as const;
 
 export type OgPage = keyof typeof OG_PAGES;
-export const OG_VERSION = "3";
+export const OG_VERSION = "4";

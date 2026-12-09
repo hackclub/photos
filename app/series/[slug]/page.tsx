@@ -8,7 +8,8 @@ import { db } from "@/lib/db";
 import { media, series } from "@/lib/db/schema";
 import { pickAutoBanner } from "@/lib/media/auto-banner";
 import { getAssetProxyUrl } from "@/lib/media/s3";
-import { createOgMetadata, createPageOgMetadata } from "@/lib/metadata";
+import { createOgMetadata } from "@/lib/metadata";
+import { photoOgMetadata } from "@/lib/og-metadata";
 import { can, getUserContext } from "@/lib/policy";
 
 import SeriesDetailClient from "./SeriesDetailClient";
@@ -16,58 +17,29 @@ export async function generateMetadata({
   params,
   searchParams,
 }: {
-  params: Promise<{
-    slug: string;
-  }>;
-  searchParams: Promise<{
-    photo?: string;
-  }>;
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ photo?: string }>;
 }) {
   const { slug } = await params;
   const { photo } = await searchParams;
-  const session = await getSession();
-  const ctx = await getUserContext(session?.id);
   const seriesData = await db.query.series.findFirst({
     where: eq(series.slug, slug),
-    with: {
-      events: true,
-    },
+    with: { events: { columns: { id: true } } },
   });
-  if (!seriesData || !(await can(ctx, "view", "series", seriesData))) {
-    return {
-      title: "Series Not Found",
-    };
-  }
-  if (seriesData.visibility !== "public")
-    return createPageOgMetadata("private");
-  const title = `${seriesData.name} | Hack Club Photos`;
+  if (!seriesData) return { title: "Series Not Found" };
   const description =
     seriesData.description || `Photo series: ${seriesData.name}`;
-  if (photo) {
-    const photoMedia = await db.query.media.findFirst({
-      where: eq(media.id, photo),
-      with: { event: { columns: { visibility: true } } },
-    });
-    const eventIds = new Set(seriesData.events.map((event) => event.id));
-    if (
-      photoMedia &&
-      photoMedia.blurStatus !== "pending" &&
-      photoMedia.event.visibility === "public" &&
-      eventIds.has(photoMedia.eventId) &&
-      (await can(ctx, "view", "media", photoMedia))
-    ) {
-      const imagePath = `/api/og/photo/${photoMedia.id}.png`;
-      return createOgMetadata({
-        title: `${photoMedia.caption || photoMedia.filename} | ${seriesData.name}`,
-        description,
-        path: `/series/${slug}?photo=${photo}`,
-        imagePath: new URL(imagePath, APP_URL).toString(),
-        imageAlt: photoMedia.caption || photoMedia.filename,
-      });
-    }
-  }
+  const eventIds = new Set(seriesData.events.map((event) => event.id));
+  const photoMetadata = await photoOgMetadata({
+    photoId: photo,
+    path: `/series/${slug}?photo=${photo}`,
+    context: seriesData.name,
+    description,
+    accept: (item) => eventIds.has(item.eventId),
+  });
+  if (photoMetadata) return photoMetadata;
   return createOgMetadata({
-    title,
+    title: `${seriesData.name} | Hack Club Photos`,
     description,
     path: `/series/${slug}`,
     imagePath: new URL(
