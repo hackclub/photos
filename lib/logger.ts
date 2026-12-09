@@ -42,7 +42,27 @@ export const logger = {
 };
 
 function write(level: "error" | "warn" | "info", args: unknown[]) {
-  (pinoLogger[level] as (...a: unknown[]) => void)(...args);
+  const log = (...a: unknown[]) =>
+    (pinoLogger[level] as (...a: unknown[]) => void).apply(pinoLogger, a);
+  const [first, ...rest] = args;
+  // Call sites use console-style `logger.error("message", error)`. Pino would
+  // treat the extra arguments as format values and silently drop an Error, so
+  // move them into structured fields.
+  if (typeof first === "string" && rest.length > 0) {
+    const errors = rest.filter((arg): arg is Error => arg instanceof Error);
+    const others = rest.filter((arg) => !(arg instanceof Error));
+    log(
+      {
+        ...(errors.length > 0
+          ? { err: pino.stdSerializers.err(errors[0]) }
+          : {}),
+        ...(others.length > 0 ? { details: others } : {}),
+      },
+      first,
+    );
+    return;
+  }
+  log(...args);
 }
 
 export function serializeError(error: unknown) {
