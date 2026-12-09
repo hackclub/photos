@@ -27,7 +27,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { getMyFaceSuggestions } from "@/app/actions/face-suggestions";
 import { getLibraryPage, type LibraryScope } from "@/app/actions/library";
 import { deleteAccount } from "@/app/actions/users";
-import { Photo } from "@/components/photos/Photo";
+import { Cover } from "@/components/photos/Cover";
 import { PhotoLibrary } from "@/components/photos/PhotoLibrary";
 import { Button, EmptyState, IconButton, Segmented } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
@@ -475,14 +475,12 @@ function ProfileAlbums({
         <li key={album.id}>
           <Link href={`/events/${album.slug}`} className="group block">
             <div className="aspect-[4/3] overflow-hidden rounded-panel bg-surface">
-              {album.cover ? (
-                <Photo
-                  src={album.cover}
-                  blurDataURL={album.coverBlurDataURL}
-                  alt={album.name}
-                  className="size-full"
-                />
-              ) : null}
+              <Cover
+                seed={album.id}
+                src={album.cover}
+                blurDataURL={album.coverBlurDataURL}
+                alt={album.name}
+              />
             </div>
             <div className="mt-2.5 px-0.5">
               <p className="flex items-center gap-1.5 truncate text-sm font-medium text-ink">

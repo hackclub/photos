@@ -7,36 +7,13 @@ import { buttonClass } from "@/components/ui/button-class";
 import { EmptyState, PageHeader, Segmented } from "@/components/ui/kit";
 import type { AlbumCard, FolderCard } from "@/lib/albums";
 import { cn } from "@/lib/cn";
-import { Photo } from "./Photo";
+import { Cover } from "./Cover";
 
 const monthYear = new Intl.DateTimeFormat("en-US", {
   month: "short",
   year: "numeric",
   timeZone: "UTC",
 });
-
-function Cover({
-  src,
-  alt,
-  className,
-  blurDataURL,
-}: {
-  src: string | null;
-  alt: string;
-  className?: string;
-  blurDataURL?: string | null;
-}) {
-  return src ? (
-    <Photo
-      src={src}
-      alt={alt}
-      blurDataURL={blurDataURL}
-      className={cn("size-full", className)}
-    />
-  ) : (
-    <div className={cn("size-full bg-surface", className)} />
-  );
-}
 
 export function AlbumsView({
   albums,
@@ -100,6 +77,7 @@ export function AlbumsView({
                 <Link href={`/events/${album.slug}`} className="group block">
                   <div className="aspect-[4/3] overflow-hidden rounded-panel bg-surface">
                     <Cover
+                      seed={album.id}
                       src={album.cover}
                       blurDataURL={album.coverBlurDataURL}
                       alt={album.name}
@@ -154,6 +132,7 @@ export function AlbumsView({
               <Link href={`/series/${folder.slug}`} className="group block">
                 <div className="aspect-[16/9] overflow-hidden rounded-panel bg-surface">
                   <Cover
+                    seed={folder.id}
                     src={folder.cover}
                     blurDataURL={folder.coverBlurDataURL}
                     alt={folder.name}

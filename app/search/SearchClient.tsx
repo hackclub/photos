@@ -4,7 +4,7 @@ import { IconX } from "@tabler/icons-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Photo } from "@/components/photos/Photo";
+import { Cover } from "@/components/photos/Cover";
 import { PhotoLibrary } from "@/components/photos/PhotoLibrary";
 import { SearchBox } from "@/components/search/SearchBox";
 import UserAvatar from "@/components/ui/UserAvatar";
@@ -174,11 +174,11 @@ export default function SearchClient({
               <li key={album.id}>
                 <Link href={`/events/${album.slug}`} className="group block">
                   <div className="aspect-[4/3] overflow-hidden rounded-panel bg-surface">
-                    <Photo
+                    <Cover
+                      seed={album.id}
                       src={album.cover}
                       blurDataURL={album.coverBlurDataURL}
                       alt={album.name}
-                      className="size-full"
                     />
                   </div>
                   <p className="mt-2 truncate text-sm font-medium text-ink">
@@ -211,11 +211,12 @@ export default function SearchClient({
                   className="flex items-center gap-3 rounded-panel border border-line bg-surface p-2 hover:bg-raised"
                 >
                   <div className="size-14 shrink-0 overflow-hidden rounded-ctl bg-raised">
-                    <Photo
+                    <Cover
+                      compact
+                      seed={folder.id}
                       src={folder.cover}
                       blurDataURL={folder.coverBlurDataURL}
-                      alt=""
-                      className="size-full"
+                      alt={folder.name}
                     />
                   </div>
                   <div className="min-w-0">

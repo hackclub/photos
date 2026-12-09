@@ -3,7 +3,7 @@
 import { IconChevronRight, IconLock, IconPencil } from "@tabler/icons-react";
 import Link from "next/link";
 import { BannerBackdrop } from "@/components/photos/BannerBackdrop";
-import { Photo } from "@/components/photos/Photo";
+import { Cover } from "@/components/photos/Cover";
 import { PhotoLibrary } from "@/components/photos/PhotoLibrary";
 import { buttonClass } from "@/components/ui/button-class";
 import type { AlbumCard } from "@/lib/albums";
@@ -93,14 +93,12 @@ export default function SeriesDetailClient({
               <li key={album.id}>
                 <Link href={`/events/${album.slug}`} className="group block">
                   <div className="aspect-[4/3] overflow-hidden rounded-panel bg-surface">
-                    {album.cover ? (
-                      <Photo
-                        src={album.cover}
-                        blurDataURL={album.coverBlurDataURL}
-                        alt={album.name}
-                        className="size-full"
-                      />
-                    ) : null}
+                    <Cover
+                      seed={album.id}
+                      src={album.cover}
+                      blurDataURL={album.coverBlurDataURL}
+                      alt={album.name}
+                    />
                   </div>
                   <div className="mt-2.5 px-0.5">
                     <p className="flex items-center gap-1.5 truncate text-sm font-medium text-ink">
