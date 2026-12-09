@@ -1,4 +1,4 @@
-import { count, desc, eq } from "drizzle-orm";
+import { count, desc, eq, sql } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/app/actions/users";
@@ -61,7 +61,15 @@ export default async function AdminDashboard() {
     pendingReportsCount,
     recentMedia,
   ] = await Promise.all([
-    import("@/lib/media/s3").then((m) => m.getStorageStats()),
+    // One indexed aggregate instead of listing the whole bucket on every load.
+    // The Storage page still does the full scan, off the critical path.
+    db
+      .select({
+        totalFiles: count(),
+        totalSize: sql<number>`coalesce(sum(${media.fileSize}), 0)::float`,
+      })
+      .from(media)
+      .then((res) => res[0]),
     db
       .select({ count: count() })
       .from(users)
