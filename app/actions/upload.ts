@@ -654,6 +654,17 @@ export async function finalizeUpload(
     };
   } catch (error) {
     logger.error("Error finalizing upload:", error);
+    // Postgres data (22xxx) and integrity (23xxx) errors are about this file,
+    // not a hiccup: retrying cannot help, so say what is wrong instead of the
+    // generic retryable "Failed to ..." message.
+    const code = (error as { cause?: { code?: string } })?.cause?.code ?? "";
+    if (/^2[23]/.test(code)) {
+      return {
+        success: false,
+        error:
+          "This photo's metadata couldn't be saved. Re-export it and try again.",
+      };
+    }
     return { success: false, error: "Failed to finalize upload" };
   }
 }
