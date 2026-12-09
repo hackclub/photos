@@ -1,19 +1,7 @@
 "use client";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import Link from "next/link";
 import { useState } from "react";
-import {
-  HiArrowsRightLeft,
-  HiCheck,
-  HiCheckCircle,
-  HiCloud,
-  HiExclamationCircle,
-  HiEye,
-  HiNoSymbol,
-  HiPencil,
-  HiPhoto,
-  HiShieldCheck,
-  HiTrash,
-} from "react-icons/hi2";
 import {
   adminDeleteUser,
   impersonateUser,
@@ -22,17 +10,9 @@ import {
 import { banUser, clearUserMigration, unbanUser } from "@/app/actions/users";
 import EditUserModal from "@/components/admin/EditUserModal";
 import { AdminSearch, AdminToolbar } from "@/components/ui/AdminPageLayout";
+import { RowMenu } from "@/components/admin/RowMenu";
 import ConfirmModal from "@/components/ui/ConfirmModal";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/Table";
+import { Button, EmptyState, Segmented } from "@/components/ui/kit";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { logger } from "@/lib/client-logger";
 import { formatBytes } from "@/lib/format";
@@ -320,442 +300,201 @@ export default function UsersClient({
     <>
       <AdminToolbar>
         <AdminSearch
-          placeholder="Search users by name, email, or Slack ID..."
+          placeholder="Search by name, email, or Slack ID..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
-
-        <div className="flex gap-2 overflow-x-auto pb-2 sm:pb-0">
-          <button
-            onClick={() => setStatusFilter("all")}
-            className={`px-4 py-2 rounded-lg border text-sm font-medium whitespace-nowrap transition-colors ${
-              statusFilter === "all"
-                ? "bg-zinc-800 border-zinc-700 text-white"
-                : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-800"
-            }`}
-          >
-            All Users ({totalUsers})
-          </button>
-          <button
-            onClick={() => setStatusFilter("admin")}
-            className={`px-4 py-2 rounded-lg border text-sm font-medium whitespace-nowrap transition-colors ${
-              statusFilter === "admin"
-                ? "bg-red-900/20 border-red-900/50 text-red-400"
-                : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-800"
-            }`}
-          >
-            Admins ({adminCount})
-          </button>
-          <button
-            onClick={() => setStatusFilter("verified")}
-            className={`px-4 py-2 rounded-lg border text-sm font-medium whitespace-nowrap transition-colors ${
-              statusFilter === "verified"
-                ? "bg-green-900/20 border-green-900/50 text-green-400"
-                : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-800"
-            }`}
-          >
-            Verified ({verifiedCount})
-          </button>
-          <button
-            onClick={() => setStatusFilter("banned")}
-            className={`px-4 py-2 rounded-lg border text-sm font-medium whitespace-nowrap transition-colors ${
-              statusFilter === "banned"
-                ? "bg-orange-900/20 border-orange-900/50 text-orange-400"
-                : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-800"
-            }`}
-          >
-            Banned ({bannedCount})
-          </button>
-        </div>
+        <Segmented
+          value={statusFilter}
+          onChange={setStatusFilter}
+          options={[
+            { value: "all", label: `All ${totalUsers}` },
+            { value: "admin", label: `Admins ${adminCount}` },
+            { value: "verified", label: `Verified ${verifiedCount}` },
+            { value: "banned", label: `Banned ${bannedCount}` },
+          ]}
+          className="self-start"
+        />
       </AdminToolbar>
 
-      <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-zinc-400">
-          Showing{" "}
-          <span className="text-white font-medium">{visibleUsers.length}</span>{" "}
-          of{" "}
-          <span className="text-white font-medium">{filteredUsers.length}</span>{" "}
-          results
-        </p>
-      </div>
-
-      <TableContainer>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>User</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Photos</TableHead>
-              <TableHead>Storage</TableHead>
-              <TableHead>Joined</TableHead>
-              <TableHead>Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {visibleUsers.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={7}
-                  className="text-center py-12 text-zinc-400"
-                >
-                  {searchQuery
-                    ? "No users found matching your search"
-                    : "No users found"}
-                </TableCell>
-              </TableRow>
-            ) : (
-              visibleUsers.map(
-                ({
-                  user,
-                  photoCount,
-                  storageUsed,
-                  bannedByName,
-                  migratedToName,
-                }) => (
-                  <TableRow key={user.id}>
-                    <TableCell>
-                      <Link
-                        prefetch={false}
-                        href={`/users/${user.handle || user.id}`}
-                        className="flex items-center gap-2 hover:opacity-80 transition-opacity"
-                      >
-                        <UserAvatar
-                          user={user}
-                          size="sm"
-                          className={
-                            user.isBanned ? "!bg-zinc-700 !bg-none" : ""
-                          }
-                        />
-                        <div className="min-w-0 max-w-[120px]">
-                          <div
-                            className={`font-medium truncate text-sm ${user.isBanned ? "text-zinc-500" : "text-white"}`}
-                          >
-                            {user.name}
-                          </div>
-                          {user.slackId && (
-                            <div className="text-[10px] text-zinc-500 truncate">
-                              {user.slackId}
-                            </div>
-                          )}
-                        </div>
-                      </Link>
-                    </TableCell>
-
-                    <TableCell>
-                      <div className="flex items-center gap-2 text-sm text-zinc-300">
-                        <span className="truncate max-w-[150px]">
-                          {user.email}
-                        </span>
-                      </div>
-                    </TableCell>
-
-                    <TableCell>
-                      <div className="flex flex-wrap gap-1">
-                        {user.isBanned ? (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-orange-500/30 bg-orange-500/5 text-orange-400 rounded text-[10px] font-medium uppercase tracking-wide whitespace-nowrap">
-                            <HiNoSymbol className="w-3 h-3" />
-                            Banned
-                          </span>
-                        ) : (
-                          <>
-                            {user.isGlobalAdmin && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-red-600/30 bg-red-600/5 text-red-400 rounded text-[10px] font-medium uppercase tracking-wide whitespace-nowrap">
-                                <HiShieldCheck className="w-3 h-3" />
-                                Admin
-                              </span>
-                            )}
-
-                            {user.migrationMode && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-red-600/30 bg-red-600/5 text-red-400 rounded text-[10px] font-medium uppercase tracking-wide whitespace-nowrap">
-                                <HiArrowsRightLeft className="w-3 h-3" />
-                                Migrated {user.migrationMode}
-                              </span>
-                            )}
-
-                            {user.verificationStatus === "verified" ? (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-green-500/30 bg-green-500/5 text-green-400 rounded text-[10px] font-medium uppercase tracking-wide whitespace-nowrap">
-                                <HiCheckCircle className="w-3 h-3" />
-                                Verified
-                              </span>
-                            ) : user.verificationStatus ===
-                              "needs_submission" ? (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-yellow-500/30 bg-yellow-500/5 text-yellow-400 rounded text-[10px] font-medium uppercase tracking-wide whitespace-nowrap">
-                                <HiExclamationCircle className="w-3 h-3" />
-                                Pending
-                              </span>
-                            ) : null}
-                          </>
-                        )}
-                      </div>
-                      {user.isBanned && user.banReason && (
-                        <div
-                          className="mt-1 text-xs text-zinc-500 line-clamp-1"
-                          title={user.banReason}
-                        >
-                          Reason: {user.banReason}
-                        </div>
-                      )}
-                      {user.isBanned && bannedByName && (
-                        <div className="mt-1 text-xs text-zinc-500">
-                          By: {bannedByName}
-                        </div>
-                      )}
-                      {user.migrationMode && migratedToName && (
-                        <div className="mt-1 text-xs text-red-300 line-clamp-2">
-                          To: {migratedToName}
-                        </div>
-                      )}
-                      {user.migrationMessage && (
-                        <div className="mt-1 text-xs text-zinc-500 line-clamp-2">
-                          {user.migrationMessage}
-                        </div>
-                      )}
-                    </TableCell>
-
-                    <TableCell>
-                      <div className="flex items-center gap-1.5 text-sm text-zinc-300">
-                        <HiPhoto className="w-4 h-4 text-zinc-500" />
-                        <span>{photoCount}</span>
-                      </div>
-                    </TableCell>
-
-                    <TableCell>
-                      <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-1.5 text-sm text-zinc-300">
-                          <HiCloud className="w-4 h-4 text-zinc-500" />
-                          <span>{formatBytes(storageUsed)}</span>
-                        </div>
-                        <div className="w-full max-w-[80px] h-1 bg-zinc-800 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${
-                              storageUsed / user.storageLimit > 0.9
-                                ? "bg-red-500"
-                                : storageUsed / user.storageLimit > 0.7
-                                  ? "bg-yellow-500"
-                                  : "bg-blue-500"
-                            }`}
-                            style={{
-                              width: `${Math.min((storageUsed / user.storageLimit) * 100, 100)}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </TableCell>
-
-                    <TableCell>
-                      <div className="flex items-center gap-1.5 text-sm text-zinc-400">
-                        <span className="whitespace-nowrap">
-                          {new Date(user.createdAt).toLocaleDateString(
-                            "en-US",
-                            {
-                              year: "numeric",
-                              month: "2-digit",
-                              day: "2-digit",
-                            },
-                          )}
-                        </span>
-                      </div>
-                    </TableCell>
-
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleImpersonateClick({
-                              user,
-                              photoCount,
-                              storageUsed,
-                              bannedByName,
-                            })
-                          }
-                          className="p-1.5 text-zinc-400 hover:text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors"
-                          title="Impersonate User"
-                        >
-                          <HiEye className="w-4 h-4" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleEditClick({
-                              user,
-                              photoCount,
-                              storageUsed,
-                              bannedByName,
-                            })
-                          }
-                          className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors"
-                          title="Edit User"
-                        >
-                          <HiPencil className="w-4 h-4" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleMergeClick({
-                              user,
-                              photoCount,
-                              storageUsed,
-                              bannedByName,
-                              migratedToName,
-                            })
-                          }
-                          className="p-1.5 text-zinc-400 hover:text-cyan-300 hover:bg-cyan-500/10 rounded-lg transition-colors"
-                          title="Merge User"
-                        >
-                          <HiArrowsRightLeft className="w-4 h-4" />
-                        </button>
-
-                        {user.migrationMode && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleClearMigrationClick({
-                                user,
-                                photoCount,
-                                storageUsed,
-                                bannedByName,
-                                migratedToName,
-                              })
-                            }
-                            className="p-1.5 text-red-400 hover:text-red-300 hover:bg-red-700/10 rounded-lg transition-colors"
-                            title="Disable Migration"
-                          >
-                            <HiCheck className="w-4 h-4" />
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleAdminToggleClick({
-                              user,
-                              photoCount,
-                              storageUsed,
-                              bannedByName,
-                              migratedToName,
-                            })
-                          }
-                          className={`p-1.5 rounded-lg transition-colors ${
-                            user.isGlobalAdmin
-                              ? "text-red-400 hover:text-red-300 hover:bg-red-700/10"
-                              : "text-zinc-400 hover:text-white hover:bg-zinc-800"
-                          }`}
-                          title={
-                            user.isGlobalAdmin ? "Remove Admin" : "Make Admin"
-                          }
-                        >
-                          <HiShieldCheck className="w-4 h-4" />
-                        </button>
-
-                        {user.isBanned ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleUnbanClick({
-                                user,
-                                photoCount,
-                                storageUsed,
-                                bannedByName,
-                              })
-                            }
-                            className="p-1.5 text-green-400 hover:bg-green-500/10 rounded-lg transition-colors"
-                            title="Unban User"
-                          >
-                            <HiCheck className="w-4 h-4" />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleBanClick({
-                                user,
-                                photoCount,
-                                storageUsed,
-                                bannedByName,
-                              })
-                            }
-                            disabled={user.isGlobalAdmin}
-                            className="p-1.5 text-orange-400 hover:bg-orange-500/10 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                            title={
-                              user.isGlobalAdmin
-                                ? "Cannot ban admin users"
-                                : "Ban User"
-                            }
-                          >
-                            <HiNoSymbol className="w-4 h-4" />
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleDeleteClick({
-                              user,
-                              photoCount,
-                              storageUsed,
-                              bannedByName,
-                            })
-                          }
-                          disabled={user.isGlobalAdmin}
-                          className="p-1.5 text-zinc-400 hover:text-red-400 hover:bg-red-700/10 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                          title={
-                            user.isGlobalAdmin
-                              ? "Cannot delete admin users"
-                              : "Delete User"
-                          }
-                        >
-                          <HiTrash className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ),
-              )
-            )}
-          </TableBody>
-        </Table>
-        {visibleUsers.length < filteredUsers.length && (
-          <div className="p-4 border-t border-zinc-800 bg-zinc-900/50 flex justify-center">
-            <button
-              onClick={handleLoadMore}
-              disabled={isLoadingMore}
-              className="px-4 py-2 text-sm font-medium text-zinc-300 hover:text-white bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-            >
-              {isLoadingMore ? (
-                <>
-                  <LoadingSpinner size="sm" />
-                  Loading...
-                </>
-              ) : (
-                "Load More"
-              )}
-            </button>
+      {visibleUsers.length === 0 ? (
+        <div className="rounded-panel border border-line">
+          <EmptyState
+            title={searchQuery ? "No matching users" : "No users found"}
+            description={
+              searchQuery ? "Try a different search or filter." : undefined
+            }
+          />
+        </div>
+      ) : (
+        <div className="rounded-panel border border-line text-sm">
+          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+            <span className="flex-1">User</span>
+            <span className="hidden w-36 md:block">Status</span>
+            <span className="hidden w-16 text-right sm:block">Photos</span>
+            <span className="hidden w-24 text-right lg:block">Storage</span>
+            <span className="hidden w-24 text-right lg:block">Joined</span>
+            <span className="w-8" />
           </div>
-        )}
-      </TableContainer>
+          <div className="divide-y divide-line">
+            {visibleUsers.map((entry) => {
+              const {
+                user,
+                photoCount,
+                storageUsed,
+                bannedByName,
+                migratedToName,
+              } = entry;
+              const status = user.isBanned
+                ? null
+                : [
+                    user.isGlobalAdmin ? "Admin" : null,
+                    user.migrationMode ? `Migrated (${user.migrationMode})` : null,
+                    user.verificationStatus === "verified"
+                      ? "Verified"
+                      : user.verificationStatus === "needs_submission"
+                        ? "Pending"
+                        : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+              return (
+                <div
+                  key={user.id}
+                  className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface"
+                >
+                  <Link
+                    prefetch={false}
+                    href={`/users/${user.handle || user.id}`}
+                    className="flex min-w-0 flex-1 items-center gap-3"
+                  >
+                    <UserAvatar user={user} size="sm" />
+                    <div className="min-w-0">
+                      <p
+                        className={`truncate font-medium ${user.isBanned ? "text-ink-3" : "text-ink"}`}
+                      >
+                        {user.name}
+                        {user.handle ? (
+                          <span className="ml-1.5 font-normal text-ink-3">
+                            @{user.handle}
+                          </span>
+                        ) : null}
+                      </p>
+                      <p className="truncate text-xs text-ink-3">
+                        {user.email}
+                      </p>
+                    </div>
+                  </Link>
+                  <div className="hidden w-36 min-w-0 text-xs md:block">
+                    {user.isBanned ? (
+                      <p
+                        className="truncate text-red-400"
+                        title={user.banReason || undefined}
+                      >
+                        Banned
+                        {bannedByName ? ` by ${bannedByName}` : ""}
+                      </p>
+                    ) : (
+                      <p className="truncate text-ink-2">{status || "—"}</p>
+                    )}
+                    {user.migrationMode && migratedToName ? (
+                      <p className="truncate text-ink-3" title={migratedToName}>
+                        To {migratedToName}
+                      </p>
+                    ) : null}
+                  </div>
+                  <span className="hidden w-16 text-right tabular-nums text-ink-2 sm:block">
+                    {photoCount.toLocaleString()}
+                  </span>
+                  <span className="hidden w-24 text-right tabular-nums text-ink-2 lg:block">
+                    {formatBytes(storageUsed)}
+                  </span>
+                  <span className="hidden w-24 text-right tabular-nums text-ink-3 lg:block">
+                    {new Date(user.createdAt).toLocaleDateString("en-US", {
+                      year: "numeric",
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </span>
+                  <div className="flex w-8 justify-end">
+                    <RowMenu
+                      label={`Actions for ${user.name}`}
+                      items={[
+                        { label: "Edit", onSelect: () => handleEditClick(entry) },
+                        {
+                          label: "Merge into another user",
+                          onSelect: () => handleMergeClick(entry),
+                        },
+                        {
+                          label: "Impersonate",
+                          onSelect: () => handleImpersonateClick(entry),
+                        },
+                        {
+                          label: "Disable migration",
+                          hidden: !user.migrationMode,
+                          onSelect: () => handleClearMigrationClick(entry),
+                        },
+                        {
+                          label: user.isGlobalAdmin
+                            ? "Remove admin"
+                            : "Make admin",
+                          onSelect: () => handleAdminToggleClick(entry),
+                        },
+                        user.isBanned
+                          ? {
+                              label: "Unban",
+                              onSelect: () => handleUnbanClick(entry),
+                            }
+                          : {
+                              label: "Ban",
+                              danger: true,
+                              disabled: user.isGlobalAdmin,
+                              onSelect: () => handleBanClick(entry),
+                            },
+                        {
+                          label: "Delete",
+                          danger: true,
+                          disabled: user.isGlobalAdmin,
+                          onSelect: () => handleDeleteClick(entry),
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {visibleUsers.length < filteredUsers.length ? (
+            <div className="flex items-center justify-between border-t border-line px-4 py-3">
+              <p className="text-xs text-ink-3">
+                Showing {visibleUsers.length} of {filteredUsers.length}
+              </p>
+              <Button size="sm" onClick={handleLoadMore} disabled={isLoadingMore}>
+                {isLoadingMore ? <LoadingSpinner size="sm" label="Loading…" /> : "Show more"}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      )}
 
       <ConfirmModal
         isOpen={banModalOpen}
         onClose={() => !processing && setBanModalOpen(false)}
         onConfirm={handleBan}
-        title="Ban User"
+        title="Ban user"
         message={
           <div className="space-y-4">
-            <p className="text-zinc-300">
+            <p className="text-ink-2">
               Are you sure you want to ban{" "}
-              <strong className="text-white">{selectedUser?.user.name}</strong>?
+              <strong className="text-ink">{selectedUser?.user.name}</strong>?
             </p>
 
-            <div className="flex items-center justify-between p-3 bg-zinc-800/50 rounded-lg border border-zinc-800">
+            <div className="flex items-center justify-between p-3 bg-raised/50 rounded-ctl border border-line">
               <label
                 htmlFor="banDeleteContent"
-                className="text-sm text-zinc-300 cursor-pointer select-none flex-1"
+                className="text-sm text-ink-2 cursor-pointer select-none flex-1"
               >
-                <span className="block font-medium text-white mb-0.5">
+                <span className="block font-medium text-ink mb-0.5">
                   Delete all content
                 </span>
                 Permanently remove all photos and videos uploaded by this user.
@@ -765,11 +504,11 @@ export default function UsersClient({
                 role="switch"
                 aria-checked={banDeleteContent}
                 onClick={() => setBanDeleteContent(!banDeleteContent)}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-900 ${banDeleteContent ? "bg-red-600" : "bg-zinc-700"}`}
+                className={`relative h-5 w-9 shrink-0 rounded-full border transition-colors ${banDeleteContent ? "border-ink bg-ink" : "border-line-strong bg-raised"}`}
               >
                 <span
                   aria-hidden="true"
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${banDeleteContent ? "translate-x-5" : "translate-x-0"}`}
+                  className={`absolute top-1/2 size-3.5 -translate-y-1/2 rounded-full transition-all ${banDeleteContent ? "left-[18px] bg-canvas" : "left-0.5 bg-ink-3"}`}
                 />
               </button>
             </div>
@@ -777,7 +516,7 @@ export default function UsersClient({
             <div>
               <label
                 htmlFor="banReason"
-                className="block text-sm font-medium text-zinc-300 mb-2"
+                className="block text-sm font-medium text-ink-2 mb-2"
               >
                 Reason for ban (optional)
               </label>
@@ -786,15 +525,15 @@ export default function UsersClient({
                 value={banReason}
                 onChange={(e) => setBanReason(e.target.value)}
                 placeholder="Enter reason for banning this user..."
-                className="w-full px-3 py-2 bg-zinc-800 border border-zinc-700 rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:border-red-600/50 resize-none"
+                className="w-full px-3 py-2 bg-canvas border border-line rounded-ctl text-sm text-ink placeholder:text-ink-3 focus:border-line-strong resize-none"
                 rows={3}
                 disabled={processing}
               />
             </div>
           </div>
         }
-        confirmText={processing ? "Banning..." : "Ban User"}
-        confirmButtonClass="bg-orange-500 hover:bg-orange-600"
+        confirmText={processing ? <LoadingSpinner size="sm" label="Banning…" /> : "Ban user"}
+        confirmButtonClass="bg-red-600 text-white hover:bg-red-700"
         disabled={processing}
       />
 
@@ -802,20 +541,20 @@ export default function UsersClient({
         isOpen={unbanModalOpen}
         onClose={() => !processing && setUnbanModalOpen(false)}
         onConfirm={handleUnban}
-        title="Unban User"
+        title="Unban user"
         message={
           <div className="space-y-4">
-            <p className="text-zinc-300">
+            <p className="text-ink-2">
               Are you sure you want to unban{" "}
-              <strong className="text-white">{selectedUser?.user.name}</strong>?
+              <strong className="text-ink">{selectedUser?.user.name}</strong>?
             </p>
-            <p className="text-sm text-zinc-400">
+            <p className="text-sm text-ink-2">
               They will be able to sign in and use the platform again.
             </p>
           </div>
         }
-        confirmText={processing ? "Unbanning..." : "Unban User"}
-        confirmButtonClass="bg-green-500 hover:bg-green-600"
+        confirmText={processing ? <LoadingSpinner size="sm" label="Unbanning…" /> : "Unban user"}
+        confirmButtonClass="border border-line bg-raised text-ink hover:bg-hover"
         disabled={processing}
       />
 
@@ -823,24 +562,24 @@ export default function UsersClient({
         isOpen={deleteModalOpen}
         onClose={() => !processing && setDeleteModalOpen(false)}
         onConfirm={handleDelete}
-        title="Delete User"
+        title="Delete user"
         message={
           <div className="space-y-4">
-            <p className="text-zinc-300">
+            <p className="text-ink-2">
               Are you sure you want to delete{" "}
-              <strong className="text-white">{selectedUser?.user.name}</strong>?
+              <strong className="text-ink">{selectedUser?.user.name}</strong>?
             </p>
-            <div className="bg-red-600/10 border border-red-600/20 rounded-lg p-4">
-              <p className="text-sm text-red-200">
+            <div className="bg-surface border border-line rounded-ctl p-3">
+              <p className="text-sm text-ink-2">
                 <strong>Warning:</strong> This action is irreversible. All data
-                associated with this user, including photos, events, and series,
+                associated with this user, including photos, albums, and folders,
                 will be permanently deleted.
               </p>
             </div>
           </div>
         }
-        confirmText={processing ? "Deleting..." : "Delete User"}
-        confirmButtonClass="bg-red-600 hover:bg-red-700"
+        confirmText={processing ? <LoadingSpinner size="sm" label="Deleting…" /> : "Delete user"}
+        confirmButtonClass="bg-red-600 text-white hover:bg-red-700"
         disabled={processing}
       />
 
@@ -848,15 +587,15 @@ export default function UsersClient({
         isOpen={impersonateModalOpen}
         onClose={() => !processing && setImpersonateModalOpen(false)}
         onConfirm={handleImpersonate}
-        title="Impersonate User"
+        title="Impersonate user"
         message={
           <div className="space-y-4">
-            <p className="text-zinc-300">
+            <p className="text-ink-2">
               Are you sure you want to impersonate{" "}
-              <strong className="text-white">{selectedUser?.user.name}</strong>?
+              <strong className="text-ink">{selectedUser?.user.name}</strong>?
             </p>
-            <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-4">
-              <p className="text-sm text-blue-200">
+            <div className="bg-surface border border-line rounded-ctl p-3">
+              <p className="text-sm text-ink-2">
                 <strong>Note:</strong> You will be logged in as this user. To
                 return to your admin account, you will need to log out and log
                 back in.
@@ -864,8 +603,8 @@ export default function UsersClient({
             </div>
           </div>
         }
-        confirmText={processing ? "Switching..." : "Impersonate"}
-        confirmButtonClass="bg-blue-600 hover:bg-blue-700"
+        confirmText={processing ? <LoadingSpinner size="sm" label="Switching…" /> : "Impersonate"}
+        confirmButtonClass="border border-line bg-raised text-ink hover:bg-hover"
         disabled={processing}
       />
 
@@ -880,16 +619,16 @@ export default function UsersClient({
         }
         message={
           <div className="space-y-4">
-            <p className="text-zinc-300">
+            <p className="text-ink-2">
               Are you sure you want to{" "}
               {selectedUser?.user.isGlobalAdmin
                 ? "remove admin access from"
                 : "grant admin access to"}{" "}
-              <strong className="text-white">{selectedUser?.user.name}</strong>?
+              <strong className="text-ink">{selectedUser?.user.name}</strong>?
             </p>
             {!selectedUser?.user.isGlobalAdmin && (
-              <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-4">
-                <p className="text-sm text-yellow-200">
+              <div className="bg-surface border border-line rounded-ctl p-3">
+                <p className="text-sm text-ink-2">
                   <strong>Warning:</strong> Global admins have full access to
                   manage users, content, and system settings.
                 </p>
@@ -899,15 +638,15 @@ export default function UsersClient({
         }
         confirmText={
           processing
-            ? "Updating..."
+            ? <LoadingSpinner size="sm" label="Updating…" />
             : selectedUser?.user.isGlobalAdmin
               ? "Remove Admin"
               : "Make Admin"
         }
         confirmButtonClass={
           selectedUser?.user.isGlobalAdmin
-            ? "bg-red-600 hover:bg-red-700"
-            : "bg-blue-600 hover:bg-blue-700"
+            ? "bg-red-600 text-white hover:bg-red-700"
+            : "border border-line bg-raised text-ink hover:bg-hover"
         }
         disabled={processing}
       />
@@ -919,12 +658,12 @@ export default function UsersClient({
         title="Disable Migration"
         message={
           <div className="space-y-4">
-            <p className="text-zinc-300">
+            <p className="text-ink-2">
               Disable migration for{" "}
-              <strong className="text-white">{selectedUser?.user.name}</strong>?
+              <strong className="text-ink">{selectedUser?.user.name}</strong>?
             </p>
-            <div className="bg-red-600/10 border border-red-600/20 rounded-lg p-4">
-              <p className="text-sm text-red-100">
+            <div className="bg-surface border border-line rounded-ctl p-3">
+              <p className="text-sm text-ink-2">
                 This only clears alias/redirect/login migration fields. It does
                 not undo any moved photos, tags, attendance, profile fields, or
                 other data.
@@ -932,8 +671,8 @@ export default function UsersClient({
             </div>
           </div>
         }
-        confirmText={processing ? "Disabling..." : "Disable Migration"}
-        confirmButtonClass="bg-red-600 hover:bg-red-700"
+        confirmText={processing ? <LoadingSpinner size="sm" label="Disabling…" /> : "Disable Migration"}
+        confirmButtonClass="bg-red-600 text-white hover:bg-red-700"
         disabled={processing}
       />
 

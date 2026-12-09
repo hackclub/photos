@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import {
-  HiArrowLongRight,
-  HiArrowsRightLeft,
-  HiMagnifyingGlass,
-} from "react-icons/hi2";
+  IconArrowRight,
+  IconArrowsExchange,
+  IconSearch,
+} from "@tabler/icons-react";
 import {
   adminSearchMergeUsers,
   getUserMergePreview,
@@ -118,17 +118,17 @@ const mergeBuckets: { key: MergeBucket; title: string; description: string }[] =
     {
       key: "moveAdminRoles",
       title: "Admin roles",
-      description: "Event and series admin grants.",
+      description: "Album and folder admin grants.",
     },
     {
       key: "moveCreatedEvents",
-      title: "Created events",
-      description: "Event creator attribution.",
+      title: "Created albums",
+      description: "Album creator attribution.",
     },
     {
       key: "moveCreatedSeries",
-      title: "Created series",
-      description: "Series creator attribution.",
+      title: "Created folders",
+      description: "Folder creator attribution.",
     },
     {
       key: "movePendingGrants",
@@ -289,16 +289,16 @@ export default function MergeUserModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-6xl max-h-[92vh] overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-800 bg-zinc-950 p-5">
+      <div className="w-full max-w-6xl max-h-[92vh] overflow-y-auto rounded-panel border border-line bg-canvas ">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-canvas p-5">
           <div>
-            <h2 className="text-xl font-semibold text-white">Merge users</h2>
+            <h2 className="text-xl font-semibold text-ink">Merge users</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={processing}
-            className="rounded-lg px-3 py-2 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-white"
+            className="rounded-ctl px-3 py-2 text-sm text-ink-2 hover:bg-raised hover:text-ink"
           >
             Close
           </button>
@@ -311,31 +311,31 @@ export default function MergeUserModal({
               type="button"
               onClick={flipDirection}
               disabled={!target || loading || processing}
-              className="mx-auto rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-zinc-300 hover:text-white disabled:opacity-50"
+              className="mx-auto rounded-ctl border border-line-strong bg-surface p-3 text-ink-2 hover:text-ink disabled:opacity-50"
               title="Flip merge direction"
             >
-              <HiArrowsRightLeft className="h-5 w-5" />
+              <IconArrowsExchange size={20} stroke={1.75} />
             </button>
             {target ? (
               <UserCard title="Into target user" user={target} />
             ) : (
-              <div className="rounded-lg border border-dashed border-zinc-700 p-4 text-sm text-zinc-500">
+              <div className="rounded-ctl border border-dashed border-line-strong p-4 text-sm text-ink-3">
                 Choose target user.
               </div>
             )}
           </div>
 
           {step === "choose" && (
-            <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-5">
-              <label className="mb-2 block text-sm font-medium text-zinc-300">
+            <div className="rounded-panel border border-line bg-surface p-5">
+              <label className="mb-2 block text-sm font-medium text-ink-2">
                 Search target by name, email, handle, Slack ID, or Hack Club ID
               </label>
               <div className="relative">
-                <HiMagnifyingGlass className="absolute left-3 top-3 h-4 w-4 text-zinc-500" />
+                <IconSearch size={16} stroke={1.75} className="absolute left-3 top-3 text-ink-3" />
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 py-2 pl-9 pr-3 text-white outline-none focus:border-red-600/50"
+                  className="w-full rounded-ctl border border-line-strong bg-canvas py-2 pl-9 pr-3 text-ink outline-none focus:border-line-strong"
                   placeholder="Search user..."
                 />
               </div>
@@ -346,12 +346,12 @@ export default function MergeUserModal({
                     key={user.id}
                     type="button"
                     onClick={() => loadPreview(source, user)}
-                    className="flex w-full items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-left hover:border-red-600/50"
+                    className="flex w-full items-center gap-3 rounded-ctl border border-line bg-canvas p-3 text-left hover:border-red-600/50"
                   >
                     <UserAvatar user={user} size="sm" />
                     <div>
-                      <div className="font-medium text-white">{user.name}</div>
-                      <div className="text-xs text-zinc-500">
+                      <div className="font-medium text-ink">{user.name}</div>
+                      <div className="text-xs text-ink-3">
                         {userLabel(user)}
                       </div>
                     </div>
@@ -366,25 +366,25 @@ export default function MergeUserModal({
               <div className="grid gap-3 md:grid-cols-4">
                 <MergeStat label="Uploads" value={moveUploadsEventIds.length} />
                 <MergeStat
-                  label="Tagged-photo events"
+                  label="Tagged-photo albums"
                   value={moveMentionEventIds.length}
                 />
                 <MergeStat
-                  label="Attendance events"
+                  label="Attendance albums"
                   value={moveAttendanceEventIds.length}
                 />
                 <MergeStat label="Login" value={loginBehavior} />
               </div>
 
-              <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
-                <h3 className="font-medium text-white">
-                  Event-by-event identity transfer
+              <section className="rounded-panel border border-line bg-surface/50 p-4">
+                <h3 className="font-medium text-ink">
+                  Album-by-album identity transfer
                 </h3>
                 <div className="mt-4 overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="text-left text-zinc-500">
+                    <thead className="text-left text-ink-3">
                       <tr>
-                        <th className="py-2">Event</th>
+                        <th className="py-2">Album</th>
                         <th className="py-2">Source</th>
                         <th className="py-2">Target</th>
                         <th className="py-2">Move uploads</th>
@@ -392,16 +392,16 @@ export default function MergeUserModal({
                         <th className="py-2">Move attendance</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-800">
+                    <tbody className="divide-y divide-line">
                       {events.map((event) => (
                         <tr key={event.eventId}>
-                          <td className="py-3 text-white">{event.eventName}</td>
-                          <td className="py-3 text-zinc-300">
+                          <td className="py-3 text-ink">{event.eventName}</td>
+                          <td className="py-3 text-ink-2">
                             {event.sourceUploads} uploads,{" "}
                             {event.sourceMentions} tags,{" "}
                             {event.sourceAttendance} attendance
                           </td>
-                          <td className="py-3 text-zinc-300">
+                          <td className="py-3 text-ink-2">
                             {event.targetUploads} uploads,{" "}
                             {event.targetMentions} tags,{" "}
                             {event.targetAttendance} attendance
@@ -460,7 +460,7 @@ export default function MergeUserModal({
                         <tr>
                           <td
                             colSpan={6}
-                            className="py-6 text-center text-zinc-500"
+                            className="py-6 text-center text-ink-3"
                           >
                             No uploads, photo tags, or attendance for either
                             user.
@@ -472,10 +472,10 @@ export default function MergeUserModal({
                 </div>
               </section>
 
-              <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+              <section className="rounded-panel border border-line bg-surface/50 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-medium text-white">Other data</h3>
+                    <h3 className="font-medium text-ink">Other data</h3>
                   </div>
                   <div className="flex gap-2">
                     <button
@@ -485,14 +485,14 @@ export default function MergeUserModal({
                           mergeBuckets.map((bucket) => bucket.key),
                         )
                       }
-                      className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 hover:bg-zinc-800"
+                      className="rounded-ctl border border-line-strong px-3 py-2 text-xs text-ink-2 hover:bg-raised"
                     >
                       Select all
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedBuckets([])}
-                      className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 hover:bg-zinc-800"
+                      className="rounded-ctl border border-line-strong px-3 py-2 text-xs text-ink-2 hover:bg-raised"
                     >
                       Select none
                     </button>
@@ -517,8 +517,8 @@ export default function MergeUserModal({
                 </div>
               </section>
 
-              <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
-                <h3 className="font-medium text-white">Login behavior</h3>
+              <section className="rounded-panel border border-line bg-surface/50 p-4">
+                <h3 className="font-medium text-ink">Login behavior</h3>
                 <div className="mt-4 grid gap-3 md:grid-cols-3">
                   <LoginOption
                     title="No login change"
@@ -543,7 +543,7 @@ export default function MergeUserModal({
                   />
                 </div>
                 {loginBehavior === "alias" && (
-                  <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-4">
+                  <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-ctl border border-line bg-canvas p-4">
                     <input
                       type="checkbox"
                       checked={scrubSourceProfile}
@@ -553,14 +553,14 @@ export default function MergeUserModal({
                       className="mt-1 h-4 w-4 accent-red-600"
                     />
                     <span>
-                      <span className="block font-medium text-white">
+                      <span className="block font-medium text-ink">
                         Wipe source into alias shell
                       </span>
                     </span>
                   </label>
                 )}
                 {loginBehavior !== "alias" && scrubSourceProfile && (
-                  <p className="mt-3 rounded-lg border border-red-600/30 bg-red-600/10 p-3 text-sm text-red-100">
+                  <p className="mt-3 rounded-ctl border border-red-600/30 bg-red-600/10 p-3 text-sm text-red-100">
                     Wiping source requires Alias to target. Turn on alias to
                     wipe old account into empty alias shell.
                   </p>
@@ -572,22 +572,22 @@ export default function MergeUserModal({
                       setLoginBehavior("alias");
                       setScrubSourceProfile(true);
                     }}
-                    className="mt-4 rounded-lg border border-red-600/40 px-4 py-2 text-sm font-medium text-red-200 hover:bg-red-600/10 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="mt-4 rounded-ctl border border-red-600/40 px-4 py-2 text-sm font-medium text-red-200 hover:bg-red-600/10 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Turn on alias + wipe old account
                   </button>
                 )}
               </section>
 
-              <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
-                <h3 className="font-medium text-white">
+              <section className="rounded-panel border border-line bg-surface/50 p-4">
+                <h3 className="font-medium text-ink">
                   Optional user data merge
                 </h3>
                 <div className="mt-4 space-y-2">
                   {mergeFields.map((field) => (
                     <label
                       key={field.key}
-                      className="grid cursor-pointer gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3 md:grid-cols-[auto_140px_1fr_1fr]"
+                      className="grid cursor-pointer gap-3 rounded-ctl border border-line bg-canvas p-3 md:grid-cols-[auto_140px_1fr_1fr]"
                     >
                       <input
                         type="checkbox"
@@ -602,13 +602,13 @@ export default function MergeUserModal({
                         }
                         className="mt-1 h-4 w-4 accent-red-600"
                       />
-                      <span className="font-medium text-white">
+                      <span className="font-medium text-ink">
                         {field.label}
                       </span>
                       <span className="truncate text-sm text-red-200">
                         From: {fieldValue(source, field.key)}
                       </span>
-                      <span className="truncate text-sm text-zinc-400">
+                      <span className="truncate text-sm text-ink-2">
                         Current target: {fieldValue(target, field.key)}
                       </span>
                     </label>
@@ -616,8 +616,8 @@ export default function MergeUserModal({
                 </div>
               </section>
 
-              <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
-                <h3 className="font-medium text-white">Final visual review</h3>
+              <section className="rounded-panel border border-line bg-surface/50 p-4">
+                <h3 className="font-medium text-ink">Final visual review</h3>
                 <AccountPreviewComparison
                   source={source}
                   target={target}
@@ -632,9 +632,9 @@ export default function MergeUserModal({
                 />
               </section>
 
-              <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
-                <h3 className="font-medium text-white">Final confirmation</h3>
-                <ul className="mt-2 space-y-1 text-sm text-zinc-300">
+              <section className="rounded-panel border border-line bg-surface/50 p-4">
+                <h3 className="font-medium text-ink">Final confirmation</h3>
+                <ul className="mt-2 space-y-1 text-sm text-ink-2">
                   <li>
                     Move selected uploads from `{source.name}` to `{target.name}
                     `.
@@ -665,13 +665,13 @@ export default function MergeUserModal({
                     .
                   </li>
                 </ul>
-                <label className="mt-4 block text-sm font-medium text-zinc-300">
+                <label className="mt-4 block text-sm font-medium text-ink-2">
                   Type MERGE to apply
                 </label>
                 <input
                   value={confirmText}
                   onChange={(event) => setConfirmText(event.target.value)}
-                  className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none focus:border-red-500"
+                  className="mt-2 w-full rounded-ctl border border-line-strong bg-canvas px-3 py-2 text-ink outline-none focus:border-line-strong"
                 />
               </section>
             </>
@@ -679,12 +679,12 @@ export default function MergeUserModal({
         </div>
 
         {step === "review" && (
-          <div className="sticky bottom-0 flex justify-end gap-3 border-t border-zinc-800 bg-zinc-950/95 p-5">
+          <div className="sticky bottom-0 flex justify-end gap-3 border-t border-line bg-canvas/95 p-5">
             <button
               type="button"
               onClick={() => setStep("choose")}
               disabled={processing}
-              className="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800"
+              className="rounded-ctl border border-line-strong px-4 py-2 text-sm text-ink-2 hover:bg-raised"
             >
               Back
             </button>
@@ -692,9 +692,9 @@ export default function MergeUserModal({
               type="button"
               onClick={applyMerge}
               disabled={processing || confirmText !== "MERGE"}
-              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-ctl bg-accent px-4 py-2 text-sm font-medium text-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {processing ? "Merging..." : "Apply merge"}
+              {processing ? <LoadingSpinner size="sm" label="Merging…" /> : "Apply merge"}
             </button>
           </div>
         )}
@@ -705,17 +705,13 @@ export default function MergeUserModal({
 
 function UserCard({ title, user }: { title: string; user: User }) {
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
-      <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-        {title}
-      </div>
+    <div className="rounded-ctl border border-line bg-surface/60 p-4">
+      <div className="text-xs font-medium text-ink-3">{title}</div>
       <div className="mt-3 flex items-center gap-3">
         <UserAvatar user={user} size="sm" />
         <div className="min-w-0">
-          <div className="truncate font-medium text-white">{user.name}</div>
-          <div className="truncate text-xs text-zinc-500">
-            {userLabel(user)}
-          </div>
+          <div className="truncate font-medium text-ink">{user.name}</div>
+          <div className="truncate text-xs text-ink-3">{userLabel(user)}</div>
         </div>
       </div>
     </div>
@@ -730,11 +726,11 @@ function MergeStat({
   value: string | number;
 }) {
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-      <div className="text-xs uppercase tracking-wide text-zinc-500">
-        {label}
+    <div className="rounded-panel border border-line bg-surface p-4">
+      <div className="text-xs text-ink-3">{label}</div>
+      <div className="mt-1 text-base font-medium tabular-nums text-ink">
+        {value}
       </div>
-      <div className="mt-1 text-2xl font-semibold text-white">{value}</div>
     </div>
   );
 }
@@ -765,32 +761,30 @@ function AccountPreviewComparison({
   return (
     <div className="mt-4 grid gap-3 md:grid-cols-[1fr_auto_1fr] md:items-stretch">
       <div
-        className={`rounded-lg border p-4 ${
+        className={`rounded-ctl border p-4 ${
           scrubSourceProfile
             ? "border-red-600/30 bg-red-600/10"
-            : "border-zinc-800 bg-zinc-950"
+            : "border-line bg-canvas"
         }`}
       >
-        <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+        <div className="text-xs font-medium text-ink-3">
           Old/source after merge
         </div>
         <div className="mt-3 flex items-center gap-3">
           <UserAvatar user={source} size="sm" />
           <div className="min-w-0">
             <div
-              className={`truncate font-medium text-white ${scrubSourceProfile ? "line-through decoration-red-400 decoration-2" : ""}`}
+              className={`truncate font-medium text-ink ${scrubSourceProfile ? "line-through decoration-red-400 decoration-2" : ""}`}
             >
               {scrubSourceProfile ? "Migrated User" : source.name}
             </div>
-            <div className="truncate text-xs text-zinc-500">
+            <div className="truncate text-xs text-ink-3">
               {source.handle ? `@${source.handle}` : source.id}
             </div>
           </div>
         </div>
         <div className="mt-4 space-y-2">
-          <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-            Profile
-          </div>
+          <div className="text-xs font-medium text-ink-3">Profile</div>
           <PreviewField
             label="DB: login"
             value={
@@ -829,7 +823,7 @@ function AccountPreviewComparison({
               changed={scrubSourceProfile}
             />
           ))}
-          <PreviewSectionTitle>Events</PreviewSectionTitle>
+          <PreviewSectionTitle>Albums</PreviewSectionTitle>
           {events.map((event) => {
             const moveUploads = moveUploadsEventIds.includes(event.eventId);
             const moveMentions = moveMentionEventIds.includes(event.eventId);
@@ -848,7 +842,7 @@ function AccountPreviewComparison({
               />
             );
           })}
-          {events.length === 0 && <EmptyPreview text="No event data" />}
+          {events.length === 0 && <EmptyPreview text="No album data" />}
           <PreviewSectionTitle>Other data</PreviewSectionTitle>
           {mergeBuckets.map((bucket) => (
             <PreviewField
@@ -866,18 +860,18 @@ function AccountPreviewComparison({
         </div>
       </div>
 
-      <div className="flex items-center justify-center text-zinc-500">
-        <HiArrowLongRight className="h-8 w-8" />
+      <div className="flex items-center justify-center text-ink-3">
+        <IconArrowRight size={28} stroke={1.5} />
       </div>
 
-      <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-4">
-        <div className="text-xs font-medium uppercase tracking-wide text-green-200/70">
+      <div className="rounded-ctl border border-green-500/30 bg-green-500/10 p-4">
+        <div className="text-xs font-medium text-green-200/70">
           New/target after merge
         </div>
         <div className="mt-3 flex items-center gap-3">
           <UserAvatar user={target} size="sm" />
           <div className="min-w-0">
-            <div className="truncate font-medium text-white">
+            <div className="truncate font-medium text-ink">
               {mergeDataFields.includes("name") ? source.name : target.name}
             </div>
             <div className="truncate text-xs text-green-200/70">
@@ -890,9 +884,7 @@ function AccountPreviewComparison({
           </div>
         </div>
         <div className="mt-4 space-y-2">
-          <div className="text-xs font-medium uppercase tracking-wide text-green-200/70">
-            Profile
-          </div>
+          <div className="text-xs font-medium text-green-200/70">Profile</div>
           <PreviewField
             label="DB: login"
             value="Target credentials unchanged"
@@ -920,7 +912,7 @@ function AccountPreviewComparison({
               changed={mergeDataFields.includes(field.key)}
             />
           ))}
-          <PreviewSectionTitle>Events</PreviewSectionTitle>
+          <PreviewSectionTitle>Albums</PreviewSectionTitle>
           {events.map((event) => {
             const moveUploads = moveUploadsEventIds.includes(event.eventId);
             const moveMentions = moveMentionEventIds.includes(event.eventId);
@@ -946,7 +938,7 @@ function AccountPreviewComparison({
               />
             );
           })}
-          {events.length === 0 && <EmptyPreview text="No event data" />}
+          {events.length === 0 && <EmptyPreview text="No album data" />}
           <PreviewSectionTitle>Other data</PreviewSectionTitle>
           {mergeBuckets.map((bucket) => (
             <PreviewField
@@ -967,16 +959,12 @@ function AccountPreviewComparison({
 }
 
 function PreviewSectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="pt-3 text-xs font-medium uppercase tracking-wide text-zinc-500">
-      {children}
-    </div>
-  );
+  return <div className="pt-3 text-xs font-medium text-ink-3">{children}</div>;
 }
 
 function EmptyPreview({ text }: { text: string }) {
   return (
-    <div className="rounded border border-zinc-800 px-3 py-2 text-xs text-zinc-500">
+    <div className="rounded border border-line px-3 py-2 text-xs text-ink-3">
       {text}
     </div>
   );
@@ -1004,15 +992,15 @@ function EventSidePreview({
           ? "border-red-600/30 bg-red-600/10"
           : moved
             ? "border-green-500/30 bg-green-500/10"
-            : "border-zinc-800 bg-zinc-950/70"
+            : "border-line bg-canvas/70"
       }`}
     >
       <div
-        className={`font-medium text-white ${crossed ? "line-through decoration-red-300" : ""}`}
+        className={`font-medium text-ink ${crossed ? "line-through decoration-red-300" : ""}`}
       >
         {name}
       </div>
-      <div className="mt-1 text-xs text-zinc-400">
+      <div className="mt-1 text-xs text-ink-2">
         {uploads} uploads · {mentions} photo tags · {attendance} attendance
       </div>
     </div>
@@ -1031,15 +1019,15 @@ function PreviewField({
   crossed?: boolean;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-sm">
-      <span className="text-zinc-500">{label}</span>
+    <div className="flex items-center justify-between gap-3 rounded border border-line bg-canvas/70 px-3 py-2 text-sm">
+      <span className="text-ink-3">{label}</span>
       <span
         className={`max-w-[65%] truncate text-right ${
           crossed
             ? "text-red-200 line-through decoration-red-300"
             : changed
               ? "text-green-200"
-              : "text-zinc-300"
+              : "text-ink-2"
         }`}
       >
         {value}
@@ -1059,10 +1047,10 @@ function BucketCard({
 }) {
   return (
     <label
-      className={`cursor-pointer rounded-lg border p-3 transition-colors ${
+      className={`cursor-pointer rounded-ctl border p-3 transition-colors ${
         checked
           ? "border-red-600/60 bg-red-600/10"
-          : "border-zinc-800 bg-zinc-950 hover:border-zinc-700"
+          : "border-line bg-canvas hover:border-line-strong"
       }`}
     >
       <div className="flex items-start gap-3">
@@ -1073,10 +1061,10 @@ function BucketCard({
           className="mt-1 h-4 w-4 accent-red-600"
         />
         <span>
-          <span className="block text-sm font-medium text-white">
+          <span className="block text-sm font-medium text-ink">
             {bucket.title}
           </span>
-          <span className="mt-1 block text-xs text-zinc-400">
+          <span className="mt-1 block text-xs text-ink-2">
             {bucket.description}
           </span>
         </span>
@@ -1103,14 +1091,14 @@ function LoginOption({
   const checked = value === selected;
   return (
     <label
-      className={`cursor-pointer rounded-lg border p-4 transition-colors ${
+      className={`cursor-pointer rounded-ctl border p-4 transition-colors ${
         checked
           ? "border-red-600/60 bg-red-600/10"
-          : "border-zinc-800 bg-zinc-950 hover:border-zinc-700"
+          : "border-line bg-canvas hover:border-line-strong"
       } ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
     >
       <div>
-        <div className="flex items-center gap-2 font-medium text-white">
+        <div className="flex items-center gap-2 font-medium text-ink">
           <input
             type="radio"
             name="loginBehavior"
@@ -1122,7 +1110,7 @@ function LoginOption({
           />
           {title}
         </div>
-        <p className="mt-1 text-sm text-zinc-400">{description}</p>
+        <p className="mt-1 text-sm text-ink-2">{description}</p>
       </div>
     </label>
   );

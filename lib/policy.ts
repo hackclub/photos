@@ -203,7 +203,7 @@ async function checkEventPermission(
   }
   const eventId = typeof resource === "string" ? resource : resource.id;
   let eventData = resource;
-  if (typeof resource === "string" || !resource.seriesId) {
+  if (typeof resource === "string" || !("visibility" in resource)) {
     const fetched = await db.query.events.findFirst({
       where: eq(events.id, eventId),
       columns: {
@@ -419,6 +419,7 @@ export async function augmentMediaWithPermissions<
     eventId: string;
     uploadedById: string;
     globalAdminOnlyDelete?: boolean;
+    event?: { id: string; visibility: string; seriesId?: string | null } | null;
   },
 >(
   userId: string | undefined,
@@ -441,7 +442,9 @@ export async function augmentMediaWithPermissions<
   const eventIds = [...new Set(mediaItems.map((m) => m.eventId))];
   const eventAdminChecks = await Promise.all(
     eventIds.map(async (eventId) => {
-      const isAdmin = await can(ctx, "manage", "event", eventId);
+      const event = mediaItems.find((item) => item.eventId === eventId)?.event;
+      // Reuse the joined event row so each album does not need another query.
+      const isAdmin = await can(ctx, "manage", "event", event ?? eventId);
       return { eventId, isAdmin };
     }),
   );

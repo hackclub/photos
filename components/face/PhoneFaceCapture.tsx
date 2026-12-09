@@ -2,6 +2,8 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { FaceCamera } from "./FaceCamera";
+import { captureError, captureFrames } from "./capture";
 
 type CaptureInfo = {
   status: "created" | "opened" | "processing" | "completed" | "failed";
@@ -15,6 +17,7 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
   const [capturing, setCapturing] = useState(false);
+  const [captureProgress, setCaptureProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -143,40 +146,15 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
     }
   }
 
-  async function captureFrame() {
-    const video = videoRef.current;
-    if (!video?.videoWidth || !video.videoHeight) {
-      throw new Error("Camera is not ready");
-    }
-    const canvas = document.createElement("canvas");
-    const scale = Math.min(
-      1,
-      720 / Math.max(video.videoWidth, video.videoHeight),
-    );
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
-    canvas
-      .getContext("2d")
-      ?.drawImage(video, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error("Capture failed"))),
-        "image/jpeg",
-        0.78,
-      ),
-    );
-  }
-
   async function completeCapture() {
     if (!streamRef.current?.getVideoTracks()[0] || capturing) return;
     setCapturing(true);
     setError(null);
     try {
-      const frames: Blob[] = [];
-      for (let index = 0; index < 6; index++) {
-        frames.push(await captureFrame());
-        if (index < 5) await new Promise((resolve) => setTimeout(resolve, 350));
-      }
+      const generation = cameraGeneration.current;
+      setCaptureProgress(0);
+      const frames = await captureFrames(videoRef.current, setCaptureProgress);
+      if (generation !== cameraGeneration.current) return;
       stopCamera();
       const form = new FormData();
       frames.forEach((frame, index) => {
@@ -246,17 +224,16 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   }
 
   return (
-    <main className="min-h-dvh bg-zinc-950 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] text-white">
+    <main className="min-h-dvh bg-canvas px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] text-ink">
       <div className="mx-auto flex min-h-[calc(100dvh-2.5rem)] max-w-md flex-col">
-        <p className="text-sm font-medium text-zinc-500">Hack Club Photos</p>
+        <p className="text-sm font-medium text-ink-3">Hack Club Photos</p>
 
         {!cameraReady ? (
           <section className="face-step flex flex-1 flex-col justify-center py-12">
-            <p className="text-xs text-zinc-500">Step 1 of 2</p>
             <h1 className="mt-3 text-3xl font-semibold tracking-tight">
               Use your front camera
             </h1>
-            <p className="mt-3 text-zinc-400">This takes a few seconds.</p>
+            <p className="mt-3 text-sm leading-6 text-ink-2">A short live scan for {info.eventName}. Your computer will show matches for you to review; no tags are confirmed automatically.</p>
             {error ? (
               <p className="mt-5 text-sm text-red-400">{error}</p>
             ) : null}
@@ -264,26 +241,19 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
               type="button"
               onClick={() => void startCamera()}
               disabled={cameraStarting}
-              className="mt-8 min-h-12 w-full rounded-xl bg-red-600 px-6 font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+              className="mt-8 min-h-12 w-full rounded-ctl bg-ink px-6 font-medium text-canvas transition-colors hover:opacity-90 disabled:opacity-50"
             >
               {cameraStarting ? "Opening camera..." : "Open camera"}
             </button>
           </section>
         ) : (
           <section className="face-step flex flex-1 flex-col pt-8">
-            <p className="text-xs text-zinc-500">Step 2 of 2</p>
             <h1 className="mt-3 text-2xl font-semibold">Look at the camera</h1>
-            <p className="mt-2 text-sm text-zinc-400">
+            <p className="mt-2 text-sm text-ink-2">
               Keep still for a moment.
             </p>
-            <div className="mt-6 min-h-0 flex-1 overflow-hidden rounded-xl bg-black">
-              <video
-                ref={videoRef}
-                muted
-                playsInline
-                className="h-full min-h-[52dvh] w-full scale-x-[-1] object-cover"
-              />
-            </div>
+            <FaceCamera videoRef={videoRef} ready={cameraReady} starting={cameraStarting}
+              progress={captureProgress} className="my-8 w-72 max-w-full" />
             {error ? (
               <p className="mt-3 text-sm text-red-400">{error}</p>
             ) : null}
@@ -291,10 +261,11 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
               type="button"
               onClick={() => void completeCapture()}
               disabled={capturing}
-              className="mt-4 min-h-14 w-full rounded-xl bg-red-600 px-6 font-semibold text-white transition-colors active:bg-red-700"
+              className="mt-4 min-h-12 w-full rounded-ctl bg-ink px-6 font-medium text-canvas transition-colors hover:opacity-90 disabled:opacity-50"
             >
               {capturing ? "Hold still..." : "Continue"}
             </button>
+            <button type="button" disabled={capturing} onClick={stopCamera} className="mt-3 min-h-11 text-sm text-ink-2 hover:text-ink">Turn off camera</button>
           </section>
         )}
       </div>
@@ -314,7 +285,7 @@ function PageState({
   loading?: boolean;
 }) {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-zinc-950 p-6 text-center text-white">
+    <main className="flex min-h-dvh items-center justify-center bg-canvas p-6 text-center text-ink">
       <div className="face-step max-w-sm">
         {loading ? (
           <div className="mb-6 flex justify-center">
@@ -322,12 +293,12 @@ function PageState({
           </div>
         ) : null}
         <h1 className="text-2xl font-semibold">{title}</h1>
-        {text ? <p className="mt-2 text-zinc-400">{text}</p> : null}
+        {text ? <p className="mt-2 text-ink-2">{text}</p> : null}
         {action ? (
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-6 min-h-12 rounded-xl bg-zinc-100 px-6 font-semibold text-zinc-950"
+            className="mt-6 min-h-12 rounded-ctl bg-ink px-6 font-medium text-canvas"
           >
             {action}
           </button>
@@ -335,19 +306,4 @@ function PageState({
       </div>
     </main>
   );
-}
-
-function captureError(reason?: string, fallback?: string) {
-  if (reason === "SPOOF") return "Use the live camera, not a photo or screen.";
-  if (reason === "STALE_CAPTURE") return "Hold still, then try again.";
-  if (reason === "LOW_QUALITY" || reason === "LOW_SPOOF_QUALITY") {
-    return "Move somewhere brighter and try again.";
-  }
-  if (reason === "NO_SINGLE_FACE") {
-    return "Make sure only your face is in the photo.";
-  }
-  if (reason === "FACE_MISMATCH") {
-    return "This does not match your saved face.";
-  }
-  return fallback || "We could not use that scan.";
 }

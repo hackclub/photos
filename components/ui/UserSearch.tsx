@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { HiMagnifyingGlass, HiUserPlus, HiXMark } from "react-icons/hi2";
+import { IconSearch, IconUserPlus, IconX } from "@tabler/icons-react";
 import { logger } from "@/lib/client-logger";
 import UserAvatar from "./UserAvatar";
+import LoadingSpinner from "./LoadingSpinner";
 
 interface User {
   id: string;
@@ -108,8 +109,8 @@ export default function UserSearch({
   return (
     <div ref={searchRef} className="relative">
       <div className="relative">
-        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500">
-          <HiMagnifyingGlass className="w-5 h-5" />
+        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3">
+          <IconSearch size={16} stroke={1.75} />
         </div>
         <input
           type="text"
@@ -118,15 +119,15 @@ export default function UserSearch({
           onFocus={() => searchResults.length > 0 && setShowDropdown(true)}
           placeholder={placeholder}
           disabled={isLoading}
-          className="w-full pl-10 pr-10 py-3 bg-zinc-900 border border-zinc-800 rounded-lg text-white placeholder-zinc-500 focus:outline-none  focus:border-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="h-9 w-full rounded-ctl border border-line bg-canvas pl-9 pr-9 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong disabled:cursor-not-allowed disabled:opacity-50"
         />
-        {searchQuery && (
+        {isLoading ? <span className="absolute right-2 top-1/2 -translate-y-1/2"><LoadingSpinner size="sm" /></span> : searchQuery && (
           <button
             type="button"
             onClick={handleClear}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 transition-colors"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink transition-colors"
           >
-            <HiXMark className="w-5 h-5" />
+            <IconX size={16} stroke={1.75} />
           </button>
         )}
       </div>
@@ -135,7 +136,7 @@ export default function UserSearch({
         createPortal(
           <div
             id="user-search-dropdown"
-            className="fixed z-[9999] bg-zinc-900 border border-zinc-800 rounded-lg shadow-xl max-h-64 overflow-y-auto"
+            className="fixed z-[9999] bg-surface border border-line-strong rounded-ctl shadow-xl max-h-64 overflow-y-auto"
             style={{
               top: dropdownStyle.top,
               left: dropdownStyle.left,
@@ -143,34 +144,34 @@ export default function UserSearch({
             }}
           >
             {isSearching ? (
-              <div className="p-4 text-center text-zinc-500">Searching...</div>
+              <div className="p-3 text-center text-sm text-ink-3"><LoadingSpinner size="sm" label="Searching…" /></div>
             ) : searchResults.length === 0 ? (
-              <div className="p-4 text-center text-zinc-500">
+              <div className="p-3 text-center text-sm text-ink-3">
                 No users found
               </div>
             ) : (
-              <div className="py-2">
+              <div className="py-1">
                 {searchResults.map((user) => (
                   <button
                     key={user.id}
                     type="button"
                     onClick={() => handleSelectUser(user)}
-                    className="w-full px-4 py-3 text-left hover:bg-zinc-800 transition-colors flex items-center justify-between group"
+                    className="w-full px-3 py-2 text-left hover:bg-raised transition-colors flex items-center justify-between group"
                   >
                     <div className="flex items-center gap-3">
                       <UserAvatar user={user} size="sm" />
                       <div>
-                        <div className="text-white font-medium">
+                        <div className="text-sm font-medium text-ink">
                           {user.name}
                         </div>
                         {user.handle && (
-                          <div className="text-zinc-400 text-xs">
+                          <div className="text-xs text-ink-3">
                             @{user.handle}
                           </div>
                         )}
                       </div>
                     </div>
-                    <HiUserPlus className="w-5 h-5 text-zinc-500 group-hover:text-red-600 transition-colors" />
+                    <IconUserPlus size={16} stroke={1.75} className="text-ink-3 group-hover:text-ink transition-colors" />
                   </button>
                 ))}
               </div>

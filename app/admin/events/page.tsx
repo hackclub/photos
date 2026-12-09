@@ -1,12 +1,10 @@
 import { count, desc, eq, inArray, or, type SQL, sql, sum } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { HiPlus } from "react-icons/hi2";
+import { IconPlus } from "@tabler/icons-react";
 import { getCurrentUser } from "@/app/actions/users";
-import {
-  AdminPageContent,
-  AdminPageHeader,
-} from "@/components/ui/AdminPageLayout";
+import { buttonClass } from "@/components/ui/button-class";
+import { PageHeader } from "@/components/ui/kit";
 import { db } from "@/lib/db";
 import { eventAdmins, events, media, seriesAdmins } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
@@ -44,22 +42,23 @@ export default async function ManageEventsPage() {
     if (conditions.length === 0) {
       return (
         <>
-          <AdminPageHeader
-            title="Manage Events"
-            description="Create and manage photo events"
-          >
-            <Link
-              prefetch={false}
-              href="/admin/events/new"
-              className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-medium rounded-lg transition-colors text-sm"
-            >
-              <HiPlus className="w-5 h-5" />
-              New Event
-            </Link>
-          </AdminPageHeader>
-          <AdminPageContent>
+          <PageHeader
+            title="Albums"
+            description="Create and manage albums"
+            actions={
+              <Link
+                prefetch={false}
+                href="/admin/events/new"
+                className={buttonClass("primary")}
+              >
+                <IconPlus size={16} stroke={1.75} />
+                New album
+              </Link>
+            }
+          />
+          <div className="px-4 sm:px-6">
             <EventsClient events={[]} />
-          </AdminPageContent>
+          </div>
         </>
       );
     }
@@ -76,7 +75,8 @@ export default async function ManageEventsPage() {
     .where(whereClause)
     .groupBy(events.id)
     .orderBy(desc(events.createdAt));
-  const { getAssetProxyUrl, getMediaProxyUrl } = await import("@/lib/media/s3");
+  const { getAssetProxyUrl } = await import("@/lib/media/s3");
+  const { getMediaThumbnailUrl } = await import("@/lib/media/urls");
   const eventsWithThumbnails = await Promise.all(
     eventsWithStats.map(async ({ event, mediaCount, totalSize }) => {
       let thumbnailUrl = null;
@@ -90,9 +90,11 @@ export default async function ManageEventsPage() {
         });
         if (firstPhoto) {
           try {
-            thumbnailUrl = getMediaProxyUrl(
+            thumbnailUrl = getMediaThumbnailUrl(
               firstPhoto.id,
-              firstPhoto.thumbnailS3Key ? "thumbnail" : "original",
+              "sm",
+              null,
+              "none",
             );
           } catch (error) {
             logger.error("Error fetching thumbnail:", error);
@@ -110,22 +112,23 @@ export default async function ManageEventsPage() {
   );
   return (
     <>
-      <AdminPageHeader
-        title="Manage Events"
-        description="Create and manage photo events"
-      >
-        <Link
-          prefetch={false}
-          href="/admin/events/new"
-          className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-medium rounded-lg transition-colors text-sm"
-        >
-          <HiPlus className="w-5 h-5" />
-          New Event
-        </Link>
-      </AdminPageHeader>
-      <AdminPageContent>
+      <PageHeader
+        title="Albums"
+        description="Create and manage albums"
+        actions={
+          <Link
+            prefetch={false}
+            href="/admin/events/new"
+            className={buttonClass("primary")}
+          >
+            <IconPlus size={16} stroke={1.75} />
+            New album
+          </Link>
+        }
+      />
+      <div className="px-4 sm:px-6">
         <EventsClient events={eventsWithThumbnails} />
-      </AdminPageContent>
+      </div>
     </>
   );
 }

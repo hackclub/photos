@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { FaLinkedin } from "react-icons/fa";
-import { HiArrowPath, HiCheck, HiGlobeAlt, HiXMark } from "react-icons/hi2";
+import { IconWorld, IconX } from "@tabler/icons-react";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import {
   SiBluesky,
   SiDiscord,
@@ -17,6 +18,7 @@ import {
 import { useDebouncedCallback } from "use-debounce";
 import { checkHandleAvailability } from "@/app/actions/onboarding";
 import { updateUserProfile } from "@/app/actions/users";
+import { Button } from "@/components/ui/kit";
 import { logger } from "@/lib/client-logger";
 
 interface EditProfileModalProps {
@@ -123,38 +125,40 @@ export default function EditProfileModal({
     }
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/80 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl">
-        <div className="flex shrink-0 items-center justify-between border-b border-zinc-800 p-4 sm:p-6">
-          <h2 className="text-xl font-bold text-white">Edit Profile</h2>
+    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4">
+      <div className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col rounded-2xl border border-line-strong bg-surface">
+        <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-3">
+          <h2 className="text-base font-semibold text-ink">Edit profile</h2>
           <button
+            type="button"
             onClick={onClose}
-            className="flex h-11 w-11 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white"
+            aria-label="Close"
+            className="flex size-8 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-raised hover:text-ink"
           >
-            <HiXMark className="w-6 h-6" />
+            <IconX size={18} stroke={1.75} />
           </button>
         </div>
 
-        <div className="custom-scrollbar min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
+        <div className="custom-scrollbar min-h-0 overflow-y-auto overscroll-contain p-5">
           <form
             id="edit-profile-form"
             onSubmit={handleSubmit}
             className="space-y-6"
           >
             {error && (
-              <div className="bg-red-600/10 border border-red-600/20 text-red-600 px-4 py-3 rounded-lg text-sm">
+              <div className="rounded-ctl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
                 {error}
               </div>
             )}
 
             <div className="space-y-4">
-              <h3 className="text-sm font-medium text-zinc-400 uppercase tracking-wider">
+              <h3 className="text-sm font-medium text-ink">
                 Basic Info
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">
+                  <label className="mb-1.5 block text-[13px] font-medium text-ink-2">
                     Preferred Name
                   </label>
                   <input
@@ -167,19 +171,19 @@ export default function EditProfileModal({
                       })
                     }
                     placeholder={user.name}
-                    className="min-h-11 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-white placeholder-zinc-600 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-red-600"
+                    className="h-9 w-full rounded-ctl border border-line bg-canvas px-3 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong"
                   />
-                  <p className="mt-1 text-xs text-zinc-500">
+                  <p className="mt-1 text-xs text-ink-3">
                     Overrides your Hack Club directory name.
                   </p>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">
+                  <label className="mb-1.5 block text-[13px] font-medium text-ink-2">
                     Handle
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3">
                       @
                     </span>
                     <input
@@ -191,22 +195,20 @@ export default function EditProfileModal({
                         checkHandle(val);
                       }}
                       placeholder="username"
-                      className={`min-h-11 w-full rounded-lg border bg-zinc-950 py-2 pl-7 pr-3 text-white placeholder-zinc-600 transition-all focus:border-transparent focus:outline-none focus:ring-2 ${
-                        handleError
-                          ? "border-red-600 focus:ring-red-600"
-                          : "border-zinc-800 focus:ring-red-600"
+                      className={`h-9 w-full rounded-ctl border bg-canvas pl-7 pr-3 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong ${
+                        handleError ? "border-red-500/60" : "border-line"
                       }`}
                     />
                     {checkingHandle && (
                       <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                        <HiArrowPath className="w-5 h-5 animate-spin text-zinc-500" />
+                        <LoadingSpinner size="sm" />
                       </div>
                     )}
                   </div>
                   {handleError ? (
-                    <p className="mt-1 text-xs text-red-600">{handleError}</p>
+                    <p className="mt-1 text-xs text-red-400">{handleError}</p>
                   ) : (
-                    <p className="mt-1 text-xs text-zinc-500">
+                    <p className="mt-1 text-xs text-ink-3">
                       Unique identifier for your profile URL.
                     </p>
                   )}
@@ -214,7 +216,7 @@ export default function EditProfileModal({
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-zinc-300 mb-1.5">
+                <label className="mb-1.5 block text-[13px] font-medium text-ink-2">
                   Bio
                 </label>
                 <textarea
@@ -224,20 +226,20 @@ export default function EditProfileModal({
                   }
                   placeholder="Tell us about yourself..."
                   rows={3}
-                  className="min-h-28 w-full resize-none rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-white placeholder-zinc-600 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-red-600"
+                  className="min-h-24 w-full resize-none rounded-ctl border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong"
                   maxLength={500}
                 />
               </div>
             </div>
 
             <div className="space-y-4">
-              <h3 className="text-sm font-medium text-zinc-400 uppercase tracking-wider">
+              <h3 className="text-sm font-medium text-ink">
                 Social Links
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <SocialInput
-                  icon={<HiGlobeAlt />}
+                  icon={<IconWorld size={14} stroke={1.75} />}
                   label="Website"
                   value={formData.socials.website}
                   onChange={(v) => handleSocialChange("website", v)}
@@ -325,28 +327,21 @@ export default function EditProfileModal({
           </form>
         </div>
 
-        <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-zinc-800 p-4 sm:flex-row sm:justify-end sm:p-6">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-11 rounded-xl px-4 py-2 text-sm font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white"
-            disabled={saving}
-          >
+        <div className="flex shrink-0 justify-end gap-2 border-t border-line px-5 py-3">
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
+            variant="primary"
             form="edit-profile-form"
             disabled={saving || !!handleError || checkingHandle}
-            className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-red-600 px-6 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {saving ? (
-              <HiArrowPath className="w-5 h-5 animate-spin" />
-            ) : (
-              <HiCheck className="w-5 h-5" />
+            {saving && (
+              <LoadingSpinner size="sm" />
             )}
-            Save Changes
-          </button>
+            Save changes
+          </Button>
         </div>
       </div>
     </div>
@@ -367,11 +362,11 @@ function SocialInput({
 }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-zinc-500 uppercase mb-1">
+      <label className="mb-1 block text-xs font-medium text-ink-3">
         {label}
       </label>
       <div className="relative group">
-        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 group-focus-within:text-zinc-300 transition-colors">
+        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3 group-focus-within:text-ink-2 transition-colors">
           {icon}
         </div>
         <input
@@ -379,7 +374,7 @@ function SocialInput({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="min-h-11 w-full rounded-lg border border-zinc-800 bg-zinc-950 py-2 pl-10 pr-3 text-white placeholder-zinc-700 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-red-600"
+          className="h-9 w-full rounded-ctl border border-line bg-canvas pl-9 pr-3 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong"
         />
       </div>
     </div>

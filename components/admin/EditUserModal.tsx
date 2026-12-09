@@ -1,20 +1,23 @@
 "use client";
 import { useState } from "react";
-import { FaLinkedin } from "react-icons/fa";
-import { HiArrowPath, HiCheck, HiGlobeAlt, HiXMark } from "react-icons/hi2";
 import {
-  SiBluesky,
-  SiDiscord,
-  SiGithub,
-  SiInstagram,
-  SiMastodon,
-  SiReddit,
-  SiTelegram,
-  SiTiktok,
-  SiTwitch,
-  SiX,
-} from "react-icons/si";
+  IconBrandBluesky,
+  IconBrandDiscord,
+  IconBrandGithub,
+  IconBrandInstagram,
+  IconBrandLinkedin,
+  IconBrandMastodon,
+  IconBrandReddit,
+  IconBrandTelegram,
+  IconBrandTiktok,
+  IconBrandTwitch,
+  IconBrandX,
+  IconGlobe,
+  IconX,
+} from "@tabler/icons-react";
 import { adminUpdateUser } from "@/app/actions/admins";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { Button } from "@/components/ui/kit";
 import { logger } from "@/lib/client-logger";
 
 interface User {
@@ -125,38 +128,40 @@ export default function EditUserModal({
     }
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl w-full max-w-2xl relative flex flex-col max-h-[90vh]">
-        <div className="flex items-center justify-between p-6 border-b border-zinc-800 shrink-0">
-          <h2 className="text-xl font-bold text-white">Edit User</h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 overflow-y-auto">
+      <div className="bg-surface border border-line-strong rounded-2xl w-full max-w-2xl relative flex flex-col max-h-[90vh]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-line shrink-0">
+          <h2 className="text-base font-semibold text-ink">Edit user</h2>
           <button
+            type="button"
             onClick={onClose}
-            className="text-zinc-400 hover:text-white transition-colors"
+            aria-label="Close"
+            className="inline-flex size-8 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-raised hover:text-ink"
           >
-            <HiXMark className="w-6 h-6" />
+            <IconX size={20} stroke={1.75} />
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto custom-scrollbar">
+        <div className="p-5 overflow-y-auto">
           <form
             id="edit-user-form"
             onSubmit={handleSubmit}
             className="space-y-6"
           >
             {error && (
-              <div className="bg-red-600/10 border border-red-600/20 text-red-600 px-4 py-3 rounded-lg text-sm">
+              <div className="border border-red-500/25 text-red-400 px-3 py-2.5 rounded-ctl text-sm">
                 {error}
               </div>
             )}
 
             <div className="space-y-4">
-              <h3 className="text-sm font-medium text-zinc-400 uppercase tracking-wider">
+              <h3 className="text-sm font-medium text-ink">
                 Basic Info
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-sm font-medium text-ink-2 mb-1.5">
                     Storage Limit
                   </label>
                   <div className="flex gap-2">
@@ -196,7 +201,7 @@ export default function EditUserModal({
                           });
                         }
                       }}
-                      className="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-white focus:outline-none  focus:border-red-600 transition-all"
+                      className="bg-surface border border-line rounded-ctl px-3 py-2 text-ink focus:outline-none  focus:border-line-strong transition-all"
                     >
                       <option value="53687091200">Default (50GB)</option>
                       <option value="107374182400">100GB</option>
@@ -221,9 +226,9 @@ export default function EditUserModal({
                               });
                             }
                           }}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-lg pl-3 pr-8 py-2 text-white focus:outline-none  focus:border-red-600 transition-all"
+                          className="w-full bg-surface border border-line rounded-ctl pl-3 pr-8 py-2 text-ink focus:outline-none  focus:border-line-strong transition-all"
                         />
-                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 text-sm">
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-3 text-sm">
                           GB
                         </span>
                       </div>
@@ -231,7 +236,7 @@ export default function EditUserModal({
                   </div>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-sm font-medium text-ink-2 mb-1.5">
                     Preferred Name
                   </label>
                   <input
@@ -244,16 +249,16 @@ export default function EditUserModal({
                       })
                     }
                     placeholder={user.name}
-                    className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none  focus:border-red-600 transition-all"
+                    className="w-full bg-surface border border-line rounded-ctl px-3 py-2 text-ink placeholder:text-ink-3 focus:outline-none  focus:border-line-strong transition-all"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-sm font-medium text-ink-2 mb-1.5">
                     Handle
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3">
                       @
                     </span>
                     <input
@@ -263,13 +268,13 @@ export default function EditUserModal({
                         setFormData({ ...formData, handle: e.target.value })
                       }
                       placeholder="username"
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-lg pl-7 pr-3 py-2 text-white placeholder-zinc-600 focus:outline-none  focus:border-red-600 transition-all"
+                      className="w-full bg-surface border border-line rounded-ctl pl-7 pr-3 py-2 text-ink placeholder:text-ink-3 focus:outline-none  focus:border-line-strong transition-all"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-sm font-medium text-ink-2 mb-1.5">
                     Slack ID
                   </label>
                   <input
@@ -279,13 +284,13 @@ export default function EditUserModal({
                       setFormData({ ...formData, slackId: e.target.value })
                     }
                     placeholder="U12345678"
-                    className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none  focus:border-red-600 transition-all"
+                    className="w-full bg-surface border border-line rounded-ctl px-3 py-2 text-ink placeholder:text-ink-3 focus:outline-none  focus:border-line-strong transition-all"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-zinc-300 mb-1.5">
+                <label className="block text-sm font-medium text-ink-2 mb-1.5">
                   Bio
                 </label>
                 <textarea
@@ -295,95 +300,95 @@ export default function EditUserModal({
                   }
                   placeholder="User bio..."
                   rows={3}
-                  className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none  focus:border-red-600 transition-all resize-none"
+                  className="w-full bg-surface border border-line rounded-ctl px-3 py-2 text-ink placeholder:text-ink-3 focus:outline-none  focus:border-line-strong transition-all resize-none"
                 />
               </div>
 
-              <div className="pt-4 border-t border-zinc-800">
-                <h3 className="text-sm font-medium text-zinc-400 uppercase tracking-wider mb-4">
+              <div className="pt-4 border-t border-line">
+                <h3 className="text-sm font-medium text-ink mb-4">
                   Social Links
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <SocialInput
-                    icon={<HiGlobeAlt className="w-5 h-5" />}
+                    icon={<IconGlobe size={18} stroke={1.5} />}
                     label="Website"
                     value={formData.socials.website}
                     onChange={(v) => handleSocialChange("website", v)}
                     placeholder="https://example.com"
                   />
                   <SocialInput
-                    icon={<SiGithub className="w-5 h-5" />}
+                    icon={<IconBrandGithub size={18} stroke={1.5} />}
                     label="GitHub"
                     value={formData.socials.github}
                     onChange={(v) => handleSocialChange("github", v)}
                     placeholder="username"
                   />
                   <SocialInput
-                    icon={<SiX className="w-5 h-5" />}
+                    icon={<IconBrandX size={18} stroke={1.5} />}
                     label="X (Twitter)"
                     value={formData.socials.twitter}
                     onChange={(v) => handleSocialChange("twitter", v)}
                     placeholder="username"
                   />
                   <SocialInput
-                    icon={<SiInstagram className="w-5 h-5" />}
+                    icon={<IconBrandInstagram size={18} stroke={1.5} />}
                     label="Instagram"
                     value={formData.socials.instagram}
                     onChange={(v) => handleSocialChange("instagram", v)}
                     placeholder="username"
                   />
                   <SocialInput
-                    icon={<SiBluesky className="w-5 h-5" />}
+                    icon={<IconBrandBluesky size={18} stroke={1.5} />}
                     label="Bluesky"
                     value={formData.socials.bluesky}
                     onChange={(v) => handleSocialChange("bluesky", v)}
                     placeholder="username.bsky.social"
                   />
                   <SocialInput
-                    icon={<SiMastodon className="w-5 h-5" />}
+                    icon={<IconBrandMastodon size={18} stroke={1.5} />}
                     label="Mastodon"
                     value={formData.socials.mastodon}
                     onChange={(v) => handleSocialChange("mastodon", v)}
                     placeholder="@user@instance.social"
                   />
                   <SocialInput
-                    icon={<FaLinkedin className="w-5 h-5" />}
+                    icon={<IconBrandLinkedin size={18} stroke={1.5} />}
                     label="LinkedIn"
                     value={formData.socials.linkedin}
                     onChange={(v) => handleSocialChange("linkedin", v)}
                     placeholder="username"
                   />
                   <SocialInput
-                    icon={<SiDiscord className="w-5 h-5" />}
+                    icon={<IconBrandDiscord size={18} stroke={1.5} />}
                     label="Discord"
                     value={formData.socials.discord}
                     onChange={(v) => handleSocialChange("discord", v)}
                     placeholder="username"
                   />
                   <SocialInput
-                    icon={<SiReddit className="w-5 h-5" />}
+                    icon={<IconBrandReddit size={18} stroke={1.5} />}
                     label="Reddit"
                     value={formData.socials.reddit}
                     onChange={(v) => handleSocialChange("reddit", v)}
                     placeholder="username"
                   />
                   <SocialInput
-                    icon={<SiTelegram className="w-5 h-5" />}
+                    icon={<IconBrandTelegram size={18} stroke={1.5} />}
                     label="Telegram"
                     value={formData.socials.telegram}
                     onChange={(v) => handleSocialChange("telegram", v)}
                     placeholder="username"
                   />
                   <SocialInput
-                    icon={<SiTwitch className="w-5 h-5" />}
+                    icon={<IconBrandTwitch size={18} stroke={1.5} />}
                     label="Twitch"
                     value={formData.socials.twitch}
                     onChange={(v) => handleSocialChange("twitch", v)}
                     placeholder="username"
                   />
                   <SocialInput
-                    icon={<SiTiktok className="w-5 h-5" />}
+                    icon={<IconBrandTiktok size={18} stroke={1.5} />}
                     label="TikTok"
                     value={formData.socials.tiktok}
                     onChange={(v) => handleSocialChange("tiktok", v)}
@@ -395,28 +400,21 @@ export default function EditUserModal({
           </form>
         </div>
 
-        <div className="p-6 border-t border-zinc-800 shrink-0 flex justify-end gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-sm font-medium text-zinc-400 hover:text-white transition-colors"
-            disabled={saving}
-          >
+        <div className="px-5 py-3 border-t border-line shrink-0 flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
+            variant="primary"
             form="edit-user-form"
             disabled={saving}
-            className="flex items-center gap-2 px-6 py-2 bg-red-600 hover:bg-red-700 rounded-lg text-sm font-medium text-white transition-colors disabled:opacity-50"
           >
             {saving ? (
-              <HiArrowPath className="w-5 h-5 animate-spin" />
-            ) : (
-              <HiCheck className="w-5 h-5" />
-            )}
-            Save Changes
-          </button>
+              <LoadingSpinner size="sm" />
+            ) : null}
+            Save changes
+          </Button>
         </div>
       </div>
     </div>
@@ -437,11 +435,11 @@ function SocialInput({
 }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-zinc-500 uppercase mb-1">
+      <label className="block text-[13px] font-medium text-ink-2 mb-1.5">
         {label}
       </label>
       <div className="relative group">
-        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 group-focus-within:text-zinc-300 transition-colors">
+        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3 group-focus-within:text-ink-2 transition-colors">
           {icon}
         </div>
         <input
@@ -449,7 +447,7 @@ function SocialInput({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="w-full bg-zinc-900 border border-zinc-800 rounded-lg pl-10 pr-3 py-2 text-white placeholder-zinc-700 focus:outline-none  focus:border-red-600 transition-all"
+          className="h-9 w-full bg-canvas border border-line rounded-ctl pl-10 pr-3 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong transition-colors"
         />
       </div>
     </div>

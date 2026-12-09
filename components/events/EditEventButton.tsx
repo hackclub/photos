@@ -1,8 +1,21 @@
 "use client";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { IconPencil, IconX } from "@tabler/icons-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { HiCheck, HiPencil, HiXMark } from "react-icons/hi2";
 import { updateEvent } from "@/app/actions/events";
+import {
+  Field,
+  SelectField,
+  Switch,
+  type Visibility,
+  VisibilityPicker,
+} from "@/components/admin/form";
+import { buttonClass } from "@/components/ui/button-class";
+import FormInput from "@/components/ui/FormInput";
+import FormTextarea from "@/components/ui/FormTextarea";
+import { Button } from "@/components/ui/kit";
 import { logger } from "@/lib/client-logger";
 
 interface EditEventButtonProps {
@@ -46,10 +59,7 @@ export default function EditEventButton({
     try {
       const result = await updateEvent(event.id, {
         ...formData,
-        visibility: formData.visibility as
-          | "public"
-          | "auth_required"
-          | "unlisted",
+        visibility: formData.visibility as Visibility,
         slug: event.slug,
         seriesId: formData.seriesId || undefined,
         eventDate: formData.eventDate || undefined,
@@ -58,190 +68,132 @@ export default function EditEventButton({
         router.refresh();
         setIsOpen(false);
       } else {
-        alert(result.error || "Failed to update event");
+        alert(result.error || "Failed to update album");
       }
     } catch (error) {
       logger.error("Update error:", error);
-      alert("Failed to update event");
+      alert("Failed to update album");
     } finally {
       setIsSaving(false);
     }
   };
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        className="inline-flex items-center gap-2 px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded-lg transition-all"
-      >
-        <HiPencil className="w-5 h-5" />
-        <span>Edit Event</span>
-      </button>
+      <Button onClick={() => setIsOpen(true)}>
+        <IconPencil size={16} stroke={1.75} />
+        Edit album
+      </Button>
 
       {isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/80 backdrop-blur-sm"
+          <button
+            type="button"
+            aria-label="Close"
+            className="absolute inset-0 bg-black/70"
             onClick={() => !isSaving && setIsOpen(false)}
           />
-
-          <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-zinc-900 rounded-xl border border-zinc-800 shadow-2xl">
-            <form onSubmit={handleSubmit}>
-              <div className="sticky top-0 z-10 flex items-center justify-between p-6 border-b border-zinc-800 bg-zinc-900">
-                <div>
-                  <h2 className="text-2xl font-bold text-white">Edit Event</h2>
-                  <p className="text-zinc-400 mt-1">Update event details</p>
-                </div>
+          <div className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface">
+            <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+              <div className="flex items-center justify-between border-b border-line px-5 py-4">
+                <h2 className="text-base font-semibold text-ink">
+                  Edit album
+                </h2>
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
                   disabled={isSaving}
-                  className="w-10 h-10 rounded-lg bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center transition-colors disabled:opacity-50"
+                  aria-label="Close"
+                  className="inline-flex size-8 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-raised hover:text-ink disabled:opacity-50"
                 >
-                  <HiXMark className="w-6 h-6 text-zinc-400" />
+                  <IconX size={18} stroke={1.75} />
                 </button>
               </div>
 
-              <div className="p-6 space-y-6">
-                <div>
-                  <label className="block text-sm font-medium text-zinc-300 mb-2">
-                    Event Name *
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.name}
-                    onChange={(e) =>
-                      setFormData({ ...formData, name: e.target.value })
+              <div className="space-y-4 overflow-y-auto p-5">
+                <FormInput
+                  label="Name"
+                  value={formData.name}
+                  onChange={(e) =>
+                    setFormData({ ...formData, name: e.target.value })
+                  }
+                  required
+                />
+                <FormTextarea
+                  label="Description"
+                  value={formData.description}
+                  onChange={(e) =>
+                    setFormData({ ...formData, description: e.target.value })
+                  }
+                  rows={3}
+                  placeholder="What is this album about?"
+                />
+                <FormInput
+                  label="Date"
+                  type="date"
+                  value={formData.eventDate}
+                  onChange={(e) =>
+                    setFormData({ ...formData, eventDate: e.target.value })
+                  }
+                />
+                {availableSeries.length > 0 ? (
+                  <Field label="Folder" htmlFor="quick-folder" optional>
+                    <SelectField
+                      id="quick-folder"
+                      value={formData.seriesId}
+                      onChange={(e) =>
+                        setFormData({ ...formData, seriesId: e.target.value })
+                      }
+                    >
+                      <option value="">No folder</option>
+                      {availableSeries.map((folder) => (
+                        <option key={folder.id} value={folder.id}>
+                          {folder.name}
+                        </option>
+                      ))}
+                    </SelectField>
+                  </Field>
+                ) : null}
+                <Field label="Visibility">
+                  <VisibilityPicker
+                    value={formData.visibility as Visibility}
+                    onChange={(visibility) =>
+                      setFormData({ ...formData, visibility })
                     }
-                    className="w-full px-4 py-3 bg-zinc-800 border border-zinc-700 rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-transparent"
-                    required
                   />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-zinc-300 mb-2">
-                    Description
-                  </label>
-                  <textarea
-                    value={formData.description}
-                    onChange={(e) =>
-                      setFormData({ ...formData, description: e.target.value })
-                    }
-                    rows={4}
-                    className="w-full px-4 py-3 bg-zinc-800 border border-zinc-700 rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-transparent resize-none"
-                    placeholder="Describe this event..."
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-zinc-300 mb-2">
-                    Event Date
-                  </label>
-                  <input
-                    type="date"
-                    value={formData.eventDate}
-                    onChange={(e) =>
-                      setFormData({ ...formData, eventDate: e.target.value })
-                    }
-                    className="w-full px-4 py-3 bg-zinc-800 border border-zinc-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-transparent"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-zinc-300 mb-2">
-                    Banner Image URL
-                  </label>
-                  <input
-                    type="url"
-                    value={formData.bannerUrl}
-                    onChange={(e) =>
-                      setFormData({ ...formData, bannerUrl: e.target.value })
-                    }
-                    className="w-full px-4 py-3 bg-zinc-800 border border-zinc-700 rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-transparent"
-                    placeholder="https://example.com/banner.jpg"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-zinc-300 mb-2">
-                    Series (Optional)
-                  </label>
-                  <select
-                    value={formData.seriesId}
-                    onChange={(e) =>
-                      setFormData({ ...formData, seriesId: e.target.value })
-                    }
-                    className="w-full px-4 py-3 bg-zinc-800 border border-zinc-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-transparent"
+                </Field>
+                <Switch
+                  checked={formData.requiresInvite}
+                  onChange={(requiresInvite) =>
+                    setFormData({ ...formData, requiresInvite })
+                  }
+                  label="Invite required to join"
+                  description="Only people with the invite link can join and upload."
+                />
+                <p className="text-xs text-ink-3">
+                  Banner, location and admins are in the{" "}
+                  <Link
+                    prefetch={false}
+                    href={`/admin/events/${event.id}/edit`}
+                    className="text-ink-2 underline underline-offset-2 hover:text-ink"
                   >
-                    <option value="">No Series</option>
-                    {availableSeries.map((series) => (
-                      <option key={series.id} value={series.id}>
-                        {series.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-zinc-300 mb-2">
-                    Visibility
-                  </label>
-                  <select
-                    value={formData.visibility}
-                    onChange={(e) =>
-                      setFormData({ ...formData, visibility: e.target.value })
-                    }
-                    className="w-full px-4 py-3 bg-zinc-800 border border-zinc-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-transparent"
-                  >
-                    <option value="public">Public - Anyone can view</option>
-                    <option value="auth_required">
-                      Auth Required - Only logged in users
-                    </option>
-                    <option value="unlisted">
-                      Unlisted - Only via direct link
-                    </option>
-                  </select>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <input
-                    type="checkbox"
-                    id="requiresInvite"
-                    checked={formData.requiresInvite}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        requiresInvite: e.target.checked,
-                      })
-                    }
-                    className="w-5 h-5 bg-zinc-800 border border-zinc-700 rounded-md text-red-600 focus:ring-2 focus:ring-red-600"
-                  />
-                  <label
-                    htmlFor="requiresInvite"
-                    className="text-sm text-zinc-300"
-                  >
-                    Require invite code to join
-                  </label>
-                </div>
+                    full album settings
+                  </Link>
+                  .
+                </p>
               </div>
 
-              <div className="sticky bottom-0 flex items-center justify-end gap-4 p-6 border-t border-zinc-800 bg-zinc-900">
+              <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
                   disabled={isSaving}
-                  className="px-6 py-3 bg-zinc-800 hover:bg-zinc-700 text-white font-semibold rounded-lg transition-all disabled:opacity-50"
+                  className={buttonClass("ghost")}
                 >
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="inline-flex items-center gap-2 px-6 py-3 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg transition-all disabled:opacity-50"
-                >
-                  <HiCheck className="w-5 h-5" />
-                  <span>{isSaving ? "Saving..." : "Save Changes"}</span>
-                </button>
+                <Button type="submit" variant="primary" disabled={isSaving}>
+                  {isSaving ? <LoadingSpinner size="sm" label="Saving…" /> : "Save changes"}
+                </Button>
               </div>
             </form>
           </div>

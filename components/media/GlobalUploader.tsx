@@ -1,14 +1,184 @@
 "use client";
 import {
-  HiArrowUpTray,
-  HiCheck,
-  HiChevronDown,
-  HiChevronUp,
-  HiExclamationCircle,
-  HiPhoto,
-  HiXMark,
-} from "react-icons/hi2";
+  IconAlertCircle,
+  IconCheck,
+  IconChevronDown,
+  IconChevronUp,
+  IconPhoto,
+  IconRefresh,
+  IconVideo,
+  IconX,
+} from "@tabler/icons-react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { useUpload } from "@/components/providers/UploadProvider";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { buttonClass } from "@/components/ui/button-class";
+import type { UploadFile } from "@/lib/media/browser-utils";
+
+// Decode previews one at a time so a 200-photo import never spikes memory.
+let thumbQueue: Promise<unknown> = Promise.resolve();
+function makeThumb(src: string): Promise<string | null> {
+  const run = thumbQueue.then(async () => {
+    const blob = await (await fetch(src)).blob();
+    const bitmap = await createImageBitmap(blob, {
+      resizeWidth: 160,
+      resizeQuality: "low",
+    });
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 80;
+      canvas.height = 80;
+      const ctx = canvas.getContext("2d", { alpha: false });
+      if (!ctx) return null;
+      const scale = Math.max(80 / bitmap.width, 80 / bitmap.height);
+      const w = bitmap.width * scale;
+      const h = bitmap.height * scale;
+      ctx.drawImage(bitmap, (80 - w) / 2, (80 - h) / 2, w, h);
+      const out = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.7),
+      );
+      return out ? URL.createObjectURL(out) : null;
+    } finally {
+      bitmap.close();
+    }
+  });
+  thumbQueue = run.catch(() => null);
+  return run.catch(() => null);
+}
+
+function RowThumb({ file }: { file: UploadFile }) {
+  const [thumb, setThumb] = useState<string | null>(null);
+  useEffect(() => {
+    setThumb(null);
+    if (!file.preview) return;
+    let cancelled = false;
+    let created: string | null = null;
+    void makeThumb(file.preview).then((url) => {
+      if (cancelled) {
+        if (url) URL.revokeObjectURL(url);
+        return;
+      }
+      created = url;
+      setThumb(url);
+    });
+    return () => {
+      cancelled = true;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [file.preview]);
+
+  const Icon = file.kind === "video" ? IconVideo : IconPhoto;
+  return (
+    <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-raised text-ink-3">
+      {thumb ? (
+        <img
+          src={thumb}
+          alt=""
+          className="size-full object-cover"
+          draggable={false}
+        />
+      ) : (
+        <Icon size={18} stroke={1.5} />
+      )}
+    </div>
+  );
+}
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  if (bytes < 1024 * 1024 * 1024)
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
+}
+
+function IconAction({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-raised hover:text-ink"
+    >
+      {children}
+    </button>
+  );
+}
+
+function Row({ file }: { file: UploadFile }) {
+  const { cancelFile, retryFile, removeFile, online } = useUpload();
+  const running = file.status === "uploading" || file.status === "processing";
+  const failed = file.status === "error" || file.status === "cancelled";
+
+  let status: React.ReactNode;
+  if (file.status === "success") {
+    status = (
+      <span className="flex items-center gap-1 text-ink-2">
+        <IconCheck size={14} stroke={2} /> Uploaded
+      </span>
+    );
+  } else if (file.status === "error") {
+    status = <span className="text-red-400">{file.error || "Failed"}</span>;
+  } else if (file.status === "cancelled") {
+    status = <span>Cancelled</span>;
+  } else if (file.status === "pending") {
+    status = <span>{online ? "Waiting" : "Waiting for connection"}</span>;
+  } else if (file.converting) {
+    status = <span>Converting</span>;
+  } else if (file.status === "processing") {
+    status = <span>Finishing</span>;
+  } else {
+    status = <span className="tabular-nums">{file.progress}%</span>;
+  }
+
+  return (
+    <li className="flex items-center gap-3 px-4 py-2">
+      <RowThumb file={file} />
+      {running || file.converting ? <LoadingSpinner size="sm" /> : null}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm text-ink">{file.file.name}</p>
+        <p className="mt-0.5 flex min-w-0 items-center gap-1.5 truncate text-xs text-ink-3">
+          <span className="shrink-0">{formatBytes(file.file.size)}</span>
+          <span aria-hidden>·</span>
+          <span className="min-w-0 truncate">{status}</span>
+        </p>
+        {running && (
+          <div className="mt-1.5 h-0.5 w-full overflow-hidden rounded-full bg-raised">
+            <div
+              className="h-full bg-ink-2 transition-[width] duration-300"
+              style={{ width: `${file.progress}%` }}
+            />
+          </div>
+        )}
+      </div>
+      {failed && (
+        <IconAction label="Retry" onClick={() => retryFile(file.id)}>
+          <IconRefresh size={16} stroke={1.75} />
+        </IconAction>
+      )}
+      {(running || file.status === "pending") && (
+        <IconAction label="Cancel" onClick={() => cancelFile(file.id)}>
+          <IconX size={16} stroke={1.75} />
+        </IconAction>
+      )}
+      {(failed || file.status === "success") && (
+        <IconAction label="Dismiss" onClick={() => removeFile(file.id)}>
+          <IconX size={16} stroke={1.75} />
+        </IconAction>
+      )}
+    </li>
+  );
+}
+
 export default function GlobalUploader() {
   const {
     files,
@@ -16,177 +186,228 @@ export default function GlobalUploader() {
     setIsMinimized,
     cancelUpload,
     clearCompleted,
+    retryAll,
+    removeFile,
     error,
     setError,
     uploadSpeed,
     timeRemaining,
+    online,
   } = useUpload();
-  const activeCount = files.filter(
-    (f) => f.status === "uploading" || f.status === "processing",
-  ).length;
-  const processingCount = files.filter((f) => f.status === "processing").length;
-  const successCount = files.filter((f) => f.status === "success").length;
-  const totalCount = files.length;
-  const overallProgress =
-    totalCount > 0
-      ? Math.round(files.reduce((acc, f) => acc + f.progress, 0) / totalCount)
-      : 0;
-  const formatSpeed = (bytesPerSec: number) => {
-    if (bytesPerSec === 0) return "";
-    const mbps = bytesPerSec / (1024 * 1024);
-    return `${mbps.toFixed(1)} MB/s`;
-  };
-  const formatTime = (seconds: number | null) => {
-    if (seconds === null) return "";
-    if (seconds < 60) return `${seconds}s left`;
-    const mins = Math.floor(seconds / 60);
-    return `${mins}m left`;
-  };
+  const [showDuplicates, setShowDuplicates] = useState(false);
+
+  const stats = useMemo(() => {
+    const duplicates = files.filter((f) => f.status === "duplicate");
+    const rows = files.filter((f) => f.status !== "duplicate");
+    const uploadable = rows.filter((f) => f.status !== "cancelled");
+    const active = rows.filter(
+      (f) =>
+        f.status === "pending" ||
+        f.status === "uploading" ||
+        f.status === "processing",
+    );
+    const success = rows.filter((f) => f.status === "success");
+    const failed = rows.filter((f) => f.status === "error");
+    const progress =
+      uploadable.length > 0
+        ? Math.round(
+            uploadable.reduce((acc, f) => acc + f.progress, 0) /
+              uploadable.length,
+          )
+        : 0;
+    const slugs = new Set(success.map((f) => f.eventSlug).filter(Boolean));
+    const slug = slugs.size === 1 ? [...slugs][0] : undefined;
+    return {
+      duplicates,
+      rows,
+      uploadable: uploadable.length,
+      active: active.length,
+      success: success.length,
+      failed: failed.length,
+      progress,
+      slug,
+    };
+  }, [files]);
+
   if (files.length === 0 && !error) return null;
+
+  const { duplicates, rows, active, success, failed, uploadable, slug } = stats;
+  const done = active === 0;
+
+  let title: string;
+  if (!done) {
+    title = online
+      ? `Uploading ${success} of ${uploadable}`
+      : "Waiting for connection";
+  } else if (failed > 0) {
+    title = `${failed} failed`;
+  } else if (success === 0 && duplicates.length > 0) {
+    title = "Nothing new to upload";
+  } else {
+    title = "Upload complete";
+  }
+
+  const subtitle = !done
+    ? online
+      ? [
+          uploadSpeed > 0 && `${(uploadSpeed / (1024 * 1024)).toFixed(1)} MB/s`,
+          uploadSpeed > 0 &&
+            timeRemaining !== null &&
+            (timeRemaining < 60
+              ? `${timeRemaining}s left`
+              : `${Math.floor(timeRemaining / 60)}m left`),
+          duplicates.length > 0 && `${duplicates.length} already in this album`,
+        ]
+          .filter(Boolean)
+          .join(" · ") || "Starting…"
+      : "Uploads resume automatically"
+    : `${success} uploaded${duplicates.length > 0 ? ` · ${duplicates.length} already in this album` : ""}`;
+
   return (
-    <div className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 w-auto sm:left-auto sm:right-4 sm:w-full sm:max-w-md">
+    <div className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 w-auto space-y-2 sm:left-auto sm:right-4 sm:w-full sm:max-w-sm">
       {error && (
-        <div className="mb-4 bg-zinc-900 border border-red-600/50 rounded-xl p-4 shadow-2xl flex items-start gap-3 animate-in slide-in-from-bottom-4 fade-in duration-300">
-          <HiExclamationCircle className="w-6 h-6 text-red-400 shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <h3 className="text-red-400 font-medium mb-1">Upload Failed</h3>
-            <p className="text-red-300 text-sm">{error}</p>
+        <div className="flex items-start gap-3 rounded-2xl border border-line-strong bg-surface p-3.5">
+          <IconAlertCircle
+            size={18}
+            stroke={1.75}
+            className="mt-0.5 shrink-0 text-red-400"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-ink">Upload failed</p>
+            <p className="mt-0.5 text-sm text-red-400">{error}</p>
           </div>
           <button
+            type="button"
             onClick={() => setError(null)}
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-red-400 transition-colors hover:bg-red-950/40 hover:text-red-300"
+            aria-label="Dismiss"
+            className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-raised hover:text-ink"
           >
-            <HiXMark className="w-5 h-5" />
+            <IconX size={16} stroke={1.75} />
           </button>
         </div>
       )}
 
       {files.length > 0 && (
-        <div className="bg-zinc-900 border border-zinc-800 rounded-xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 fade-in duration-300">
-          <div
-            className="flex min-h-14 cursor-pointer items-center justify-between bg-zinc-800/50 p-4 transition-colors hover:bg-zinc-800"
-            onClick={() => setIsMinimized(!isMinimized)}
-          >
-            <div className="flex items-center gap-3">
-              {activeCount > 0 ? (
-                <div className="w-8 h-8 bg-red-600/20 rounded-full flex items-center justify-center animate-pulse">
-                  <HiArrowUpTray className="w-5 h-5 text-red-400" />
-                </div>
-              ) : (
-                <div className="w-8 h-8 bg-green-500/20 rounded-full flex items-center justify-center">
-                  <HiCheck className="w-5 h-5 text-green-400" />
-                </div>
-              )}
-              <div>
-                <h3 className="font-medium text-white text-sm">
-                  {activeCount > 0
-                    ? processingCount > 0 && activeCount === processingCount
-                      ? `Processing ${processingCount} files...`
-                      : `Uploading ${activeCount} files...`
-                    : "Upload Complete"}
-                </h3>
-                <div className="flex items-center gap-2 text-xs text-zinc-400">
-                  <span>
-                    {successCount} of {totalCount} done ({overallProgress}%)
-                  </span>
-                  {activeCount > 0 && uploadSpeed > 0 && (
-                    <>
-                      <span className="w-1 h-1 rounded-full bg-zinc-600" />
-                      <span className="text-zinc-300">
-                        {formatSpeed(uploadSpeed)}
-                      </span>
-                      {timeRemaining !== null && (
-                        <>
-                          <span className="w-1 h-1 rounded-full bg-zinc-600" />
-                          <span>{formatTime(timeRemaining)}</span>
-                        </>
-                      )}
-                    </>
-                  )}
-                </div>
+        <div className="overflow-hidden rounded-2xl border border-line-strong bg-surface">
+          <div className="flex items-center gap-1 pr-2">
+            <button
+              type="button"
+              onClick={() => setIsMinimized(!isMinimized)}
+              aria-expanded={!isMinimized}
+              className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-raised"
+            >
+              {!done ? <LoadingSpinner size="sm" /> : null}
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-ink">{title}</p>
+                <p className="mt-0.5 truncate text-xs text-ink-3">{subtitle}</p>
               </div>
-            </div>
-            <div className="flex items-center gap-2">
               {isMinimized ? (
-                <HiChevronUp className="w-5 h-5 text-zinc-400" />
+                <IconChevronUp size={16} stroke={1.75} className="text-ink-2" />
               ) : (
-                <HiChevronDown className="w-5 h-5 text-zinc-400" />
+                <IconChevronDown
+                  size={16}
+                  stroke={1.75}
+                  className="text-ink-2"
+                />
               )}
-            </div>
+            </button>
+            {done && failed > 0 && (
+              <button
+                type="button"
+                onClick={retryAll}
+                className={buttonClass("primary", "sm")}
+              >
+                Retry all
+              </button>
+            )}
+            {done && (
+              <IconAction label="Close" onClick={clearCompleted}>
+                <IconX size={16} stroke={1.75} />
+              </IconAction>
+            )}
+          </div>
+
+          <div className="h-0.5 w-full bg-raised">
+            <div
+              className={`h-full transition-[width] duration-500 ease-out ${
+                !done ? "bg-accent" : failed > 0 ? "bg-red-400" : "bg-ink-3"
+              }`}
+              style={{ width: `${done ? 100 : stats.progress}%` }}
+            />
           </div>
 
           {!isMinimized && (
-            <div className="max-h-[min(20rem,55dvh)] overflow-y-auto overscroll-contain border-t border-zinc-800 p-4">
-              <div className="mb-4">
-                <div className="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full transition-all duration-500 ease-out ${
-                      activeCount > 0
-                        ? "bg-linear-to-r from-red-500 to-red-600"
-                        : "bg-green-500"
-                    }`}
-                    style={{ width: `${overallProgress}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                {files.map((file) => (
-                  <div
-                    key={file.id}
-                    className="flex items-center gap-3 p-2 rounded-lg bg-zinc-800/30"
-                  >
-                    <div className="w-10 h-10 bg-zinc-800 rounded-lg overflow-hidden shrink-0 flex items-center justify-center">
-                      <HiPhoto className="w-5 h-5 text-zinc-600" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-zinc-200 truncate">
-                        {file.file.name}
-                      </p>
-                      <div className="flex items-center justify-between mt-0.5">
-                        <span className="text-xs text-zinc-500">
-                          {(file.file.size / 1024 / 1024).toFixed(1)} MB
-                        </span>
-                        <span
-                          className={`text-xs ${
-                            file.status === "error"
-                              ? "text-red-400"
-                              : file.status === "success"
-                                ? "text-green-400"
-                                : "text-zinc-400"
-                          }`}
-                        >
-                          {file.status === "error"
-                            ? "Failed"
-                            : file.status === "success"
-                              ? "Done"
-                              : file.status === "processing"
-                                ? "Processing (Server)..."
-                                : `${file.progress}%`}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+            <div className="max-h-[min(22rem,55dvh)] overflow-y-auto overscroll-contain">
+              <ul className="divide-y divide-line">
+                {rows.map((file) => (
+                  <Row key={file.id} file={file} />
                 ))}
-              </div>
+              </ul>
 
-              <div className="mt-4 flex justify-end gap-2 pt-4 border-t border-zinc-800">
-                {activeCount > 0 ? (
+              {duplicates.length > 0 && (
+                <div className="border-t border-line">
                   <button
-                    onClick={cancelUpload}
-                    className="min-h-10 rounded-lg px-3 py-2 text-xs font-medium text-red-400 transition-colors hover:bg-red-700/10 hover:text-red-300"
+                    type="button"
+                    onClick={() => setShowDuplicates((v) => !v)}
+                    aria-expanded={showDuplicates}
+                    className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm text-ink-2 transition-colors hover:bg-raised"
                   >
-                    Cancel Upload
+                    <span>{duplicates.length} already in this album</span>
+                    {showDuplicates ? (
+                      <IconChevronUp size={16} stroke={1.75} />
+                    ) : (
+                      <IconChevronDown size={16} stroke={1.75} />
+                    )}
                   </button>
-                ) : (
-                  <button
-                    onClick={clearCompleted}
-                    className="min-h-10 rounded-lg px-3 py-2 text-xs font-medium text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white"
-                  >
-                    Close
-                  </button>
-                )}
-              </div>
+                  {showDuplicates && (
+                    <ul className="divide-y divide-line border-t border-line">
+                      {duplicates.map((file) => (
+                        <li
+                          key={file.id}
+                          className="flex items-center gap-3 px-4 py-2"
+                        >
+                          <RowThumb file={file} />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm text-ink">
+                              {file.file.name}
+                            </p>
+                            <p className="mt-0.5 text-xs text-ink-3">
+                              Already in this album
+                            </p>
+                          </div>
+                          <IconAction
+                            label="Dismiss"
+                            onClick={() => removeFile(file.id)}
+                          >
+                            <IconX size={16} stroke={1.75} />
+                          </IconAction>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              {(!done || (slug && success > 0)) && (
+                <div className="flex items-center justify-end gap-2 border-t border-line px-3 py-2">
+                  {done && slug ? (
+                    <Link
+                      href={`/events/${slug}`}
+                      className={buttonClass("secondary", "sm")}
+                    >
+                      View in album
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={cancelUpload}
+                      className="h-8 rounded-ctl px-3 text-[13px] font-medium text-ink-2 transition-colors hover:bg-raised hover:text-ink"
+                    >
+                      Cancel all
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

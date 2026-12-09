@@ -1,8 +1,9 @@
 "use client";
+import { IconPhoto } from "@tabler/icons-react";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import { useDropzone } from "react-dropzone";
-import { HiOutlinePhoto, HiXMark } from "react-icons/hi2";
 import {
   deleteEventBanner,
   deleteSeriesBanner,
@@ -10,6 +11,8 @@ import {
   uploadSeriesBanner,
 } from "@/app/actions/media";
 import ConfirmModal from "@/components/ui/ConfirmModal";
+import { Button } from "@/components/ui/kit";
+import { cn } from "@/lib/cn";
 
 interface BannerUploadProps {
   type: "event" | "series";
@@ -25,10 +28,10 @@ export default function BannerUpload({
   onUploadSuccess,
   onDeleteSuccess,
 }: BannerUploadProps) {
+  const noun = type === "series" ? "folder" : "album";
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [loadingBanner, _setLoadingBanner] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   useEffect(() => {
@@ -77,7 +80,7 @@ export default function BannerUpload({
     },
     [type, id, onUploadSuccess],
   );
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     onDrop,
     accept: {
       "image/jpeg": [".jpg", ".jpeg"],
@@ -87,6 +90,8 @@ export default function BannerUpload({
     },
     maxSize: 10 * 1024 * 1024,
     multiple: false,
+    noClick: true,
+    noKeyboard: true,
   });
   const handleDeleteConfirm = async () => {
     setDeleting(true);
@@ -114,102 +119,80 @@ export default function BannerUpload({
     }
   };
   return (
-    <div className="space-y-4">
-      <div className="block text-sm font-medium text-zinc-300">
-        Banner Image
-      </div>
-
-      {loadingBanner ? (
-        <div className="w-full h-48 bg-zinc-800 rounded-lg border border-zinc-700 flex items-center justify-center">
-          <div className="w-8 h-8 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin" />
-        </div>
-      ) : previewUrl ? (
-        <div className="relative w-full h-48">
+    <div>
+      <div
+        {...getRootProps()}
+        className={cn(
+          "relative aspect-video w-full overflow-hidden rounded-ctl border bg-surface transition-colors",
+          previewUrl ? "border-line" : "border-dashed border-line-strong",
+          isDragActive && "border-ink bg-raised",
+        )}
+      >
+        <input {...getInputProps()} />
+        {previewUrl ? (
           <Image
             src={previewUrl}
             alt="Banner preview"
             fill
-            className="object-cover rounded-lg border border-zinc-700"
-            sizes="(max-width: 768px) 100vw, 800px"
+            className="object-cover"
+            sizes="(max-width: 768px) 100vw, 672px"
             unoptimized
           />
+        ) : (
           <button
             type="button"
-            onClick={() => setShowDeleteModal(true)}
-            disabled={deleting || uploading}
-            className="absolute top-2 right-2 bg-red-600 hover:bg-red-700 text-white p-2 rounded-lg disabled:opacity-50"
+            onClick={open}
+            disabled={uploading}
+            className="flex size-full flex-col items-center justify-center gap-2 text-ink-3 transition-colors hover:text-ink-2"
           >
-            {deleting ? (
-              <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-            ) : (
-              <HiXMark className="w-5 h-5" />
-            )}
+            <IconPhoto size={28} stroke={1.5} />
+            <span className="text-sm text-ink-2">
+              {isDragActive ? "Drop to upload" : "Drop an image, or click to browse"}
+            </span>
+            <span className="text-xs">JPG, PNG, WebP or GIF, up to 10 MB</span>
           </button>
-          <div className="mt-2">
-            <div
-              {...getRootProps()}
-              className="cursor-pointer text-sm text-zinc-400 hover:text-zinc-300"
-            >
-              <input {...getInputProps()} />
-              Click or drag to replace banner
-            </div>
+        )}
+        {uploading ? (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/60">
+            <LoadingSpinner />
           </div>
-        </div>
-      ) : (
-        <div
-          {...getRootProps()}
-          className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors ${
-            isDragActive
-              ? "border-blue-500 bg-blue-500/10"
-              : "border-zinc-700 hover:border-zinc-700"
-          } ${uploading ? "opacity-50 cursor-not-allowed" : ""}`}
-        >
-          <input {...getInputProps()} disabled={uploading} />
-          {uploading ? (
-            <div className="flex flex-col items-center space-y-2">
-              <div className="w-12 h-12 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin" />
-              <p className="text-zinc-400">Uploading banner...</p>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center space-y-2">
-              <HiOutlinePhoto className="w-12 h-12 text-zinc-400" />
-              <div>
-                <p className="text-zinc-300">
-                  {isDragActive
-                    ? "Drop banner image here"
-                    : "Drag & drop banner image here"}
-                </p>
-                <p className="text-sm text-zinc-500 mt-1">or click to select</p>
-              </div>
-              <p className="text-xs text-zinc-600">
-                JPG, PNG, WebP, or GIF (max 10MB)
-              </p>
-            </div>
-          )}
-        </div>
-      )}
+        ) : null}
+      </div>
 
-      {error && (
-        <div className="bg-red-600/10 border border-red-600 rounded-lg p-3">
-          <p className="text-sm text-red-400">{error}</p>
-        </div>
-      )}
+      <div className="mt-2.5 flex items-center justify-between gap-3">
+        <p className="text-xs text-ink-3">
+          Shown at the top of this {noun}. Resized to 2000px wide.
+        </p>
+        {previewUrl ? (
+          <div className="flex shrink-0 gap-2">
+            <Button size="sm" onClick={open} disabled={uploading || deleting}>
+              Replace
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setShowDeleteModal(true)}
+              disabled={uploading || deleting}
+            >
+              {deleting ? <LoadingSpinner size="sm" label="Removing…" /> : "Remove"}
+            </Button>
+          </div>
+        ) : null}
+      </div>
 
-      <p className="text-xs text-zinc-500">
-        Banner will be automatically resized to 2000px width while maintaining
-        aspect ratio.
-      </p>
+      {error ? <p className="mt-2 text-xs text-red-400">{error}</p> : null}
 
       <ConfirmModal
         isOpen={showDeleteModal}
         onClose={() => setShowDeleteModal(false)}
         onConfirm={handleDeleteConfirm}
-        title="Delete Banner"
-        message="Are you sure you want to remove this banner? This action cannot be undone."
-        confirmText="Delete Banner"
+        title="Remove banner"
+        message="Remove this banner image? This cannot be undone."
+        confirmText="Remove banner"
         cancelText="Cancel"
         danger={true}
-        timerSeconds={3}
+        timerSeconds={0}
+        disabled={deleting}
       />
     </div>
   );

@@ -26,7 +26,7 @@ export async function deleteSeries(seriesIdOrSlug: string) {
       : eq(series.slug, seriesIdOrSlug),
   });
   if (!seriesData) {
-    return { success: false, error: "Series not found" };
+    return { success: false, error: "Folder not found" };
   }
   if (!(await can(user, "delete", "series", seriesData))) {
     return { success: false, error: "Forbidden" };
@@ -38,7 +38,7 @@ export async function deleteSeries(seriesIdOrSlug: string) {
       logger.error("Error deleting banner from S3:", error);
       return {
         success: false,
-        error: "Failed to delete series banner from S3",
+        error: "Failed to delete folder banner from S3",
       };
     }
   }
@@ -64,7 +64,7 @@ export async function updateSeries(seriesId: string, data: SeriesInput) {
     where: eq(series.id, seriesId),
   });
   if (!seriesData) {
-    return { success: false, error: "Series not found" };
+    return { success: false, error: "Folder not found" };
   }
   if (!(await can(user, "update", "series", seriesData))) {
     return { success: false, error: "Forbidden" };
@@ -92,7 +92,7 @@ export async function updateSeries(seriesId: string, data: SeriesInput) {
   } catch (error: unknown) {
     logger.error("Update series error:", error);
     const errorMessage =
-      error instanceof Error ? error.message : "Failed to update series";
+      error instanceof Error ? error.message : "Failed to update folder";
     return {
       success: false,
       error: errorMessage,
@@ -106,7 +106,7 @@ export async function getSeries(seriesId: string) {
     where: eq(series.id, seriesId),
   });
   if (!seriesData) {
-    return { success: false, error: "Series not found" };
+    return { success: false, error: "Folder not found" };
   }
   if (!(await can(user, "view", "series", seriesData))) {
     return { success: false, error: "Unauthorized" };
@@ -129,7 +129,7 @@ export async function getAllSeries() {
     return { success: true, series: accessibleSeries };
   } catch (error) {
     logger.error("Error fetching all series:", error);
-    return { success: false, error: "Failed to fetch series" };
+    return { success: false, error: "Failed to fetch folders" };
   }
 }
 export async function createSeries(data: SeriesInput) {
@@ -146,10 +146,10 @@ export async function createSeries(data: SeriesInput) {
   }
   const { name, description, visibility, slug } = data;
   if (!name.trim()) {
-    return { success: false, error: "Series name is required" };
+    return { success: false, error: "Folder name is required" };
   }
   if (!slug.trim()) {
-    return { success: false, error: "Series slug is required" };
+    return { success: false, error: "Folder slug is required" };
   }
   try {
     const [newSeries] = await db
@@ -181,15 +181,27 @@ export async function createSeries(data: SeriesInput) {
       if (error.message.includes("duplicate key")) {
         return {
           success: false,
-          error: "A series with this slug already exists.",
+          error: "A folder with this slug already exists.",
         };
       }
     }
     const errorMessage =
-      error instanceof Error ? error.message : "Failed to create series";
+      error instanceof Error ? error.message : "Failed to create folder";
     return {
       success: false,
       error: errorMessage,
     };
   }
+}
+
+export async function checkSeriesSlugAvailability(slug: string) {
+  const session = await getSession();
+  const user = await getUserContext(session?.id);
+  if (!user?.isGlobalAdmin) {
+    return { available: true };
+  }
+  const existing = await db.query.series.findFirst({
+    where: eq(series.slug, slug),
+  });
+  return { available: !existing };
 }

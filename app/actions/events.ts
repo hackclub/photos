@@ -34,7 +34,7 @@ export async function joinEvent(eventId: string, inviteCode?: string) {
     where: eq(events.id, eventId),
   });
   if (!event) {
-    return { success: false, error: "Event not found" };
+    return { success: false, error: "Album not found" };
   }
   if (!(await can(user, "join", "event", event))) {
     return { success: false, error: "Forbidden" };
@@ -87,7 +87,7 @@ export async function leaveEvent(eventId: string) {
     where: eq(events.id, eventId),
   });
   if (!event) {
-    return { success: false, error: "Event not found" };
+    return { success: false, error: "Album not found" };
   }
   if (!(await can(user, "leave", "event", event))) {
     return { success: false, error: "Forbidden" };
@@ -125,7 +125,7 @@ export async function deleteEvent(eventId: string) {
     where: eq(events.id, eventId),
   });
   if (!event) {
-    return { success: false, error: "Event not found" };
+    return { success: false, error: "Album not found" };
   }
   if (!(await can(user, "delete", "event", event))) {
     return { success: false, error: "Forbidden" };
@@ -154,7 +154,7 @@ export async function deleteEvent(eventId: string) {
     return {
       success: false,
       error:
-        "Failed to delete some files from storage. Event was not deleted, but successfully deleted files were removed.",
+        "Failed to delete some files from storage. Album was not deleted, but successfully deleted files were removed.",
     };
   }
   const faceIndex = await db.query.eventFaceIndexes.findFirst({
@@ -168,7 +168,7 @@ export async function deleteEvent(eventId: string) {
       logger.error("Failed to delete event face gallery", error);
       return {
         success: false,
-        error: "Failed to delete the event face index. Try again.",
+        error: "Failed to delete the album face index. Try again.",
       };
     }
   }
@@ -202,7 +202,7 @@ export async function updateEvent(eventId: string, data: EventInput) {
     where: eq(events.id, eventId),
   });
   if (!event) {
-    return { success: false, error: "Event not found" };
+    return { success: false, error: "Album not found" };
   }
   if (!(await can(user, "update", "event", event))) {
     return { success: false, error: "Forbidden" };
@@ -223,7 +223,7 @@ export async function updateEvent(eventId: string, data: EventInput) {
   } = data;
   const nextSeriesId = seriesId || null;
   if (nextSeriesId !== event.seriesId && !user.isGlobalAdmin) {
-    return { success: false, error: "Only global admins can move events" };
+    return { success: false, error: "Only global admins can move albums" };
   }
   let inviteCode = event.inviteCode;
   if (requiresInvite && !inviteCode) {
@@ -269,12 +269,12 @@ export async function updateEvent(eventId: string, data: EventInput) {
       ) {
         return {
           success: false,
-          error: "An event with this slug already exists.",
+          error: "An album with this slug already exists.",
         };
       }
     }
     const errorMessage =
-      error instanceof Error ? error.message : "Failed to update event";
+      error instanceof Error ? error.message : "Failed to update album";
     return { success: false, error: errorMessage };
   }
 }
@@ -288,7 +288,7 @@ export async function regenerateInviteCode(eventId: string) {
     where: eq(events.id, eventId),
   });
   if (!event) {
-    return { success: false, error: "Event not found" };
+    return { success: false, error: "Album not found" };
   }
   if (!(await can(user, "update", "event", event))) {
     return { success: false, error: "Forbidden" };
@@ -330,7 +330,7 @@ export async function getEvent(eventId: string) {
     },
   });
   if (!event) {
-    return { success: false, error: "Event not found" };
+    return { success: false, error: "Album not found" };
   }
   if (!(await can(user, "view", "event", event))) {
     return { success: false, error: "Unauthorized" };
@@ -365,7 +365,7 @@ export async function createEvent(data: EventInput) {
   } = data;
   if (!user.isGlobalAdmin) {
     if (!seriesId) {
-      return { success: false, error: "Series is required" };
+      return { success: false, error: "Folder is required" };
     }
     const canCreateInSeries = user.seriesAdmins.some(
       (admin) => admin.seriesId === seriesId,
@@ -375,10 +375,10 @@ export async function createEvent(data: EventInput) {
     }
   }
   if (!name.trim()) {
-    return { success: false, error: "Event name is required" };
+    return { success: false, error: "Album name is required" };
   }
   if (!slug.trim()) {
-    return { success: false, error: "Event slug is required" };
+    return { success: false, error: "Album slug is required" };
   }
   let inviteCode = null;
   if (requiresInvite) {
@@ -427,7 +427,7 @@ export async function createEvent(data: EventInput) {
       ) {
         return {
           success: false,
-          error: "An event with this slug already exists.",
+          error: "An album with this slug already exists.",
         };
       }
       if (error?.constraint_name === "events_invite_code_unique") {
@@ -438,7 +438,7 @@ export async function createEvent(data: EventInput) {
       }
     }
     const errorMessage =
-      error instanceof Error ? error.message : "Failed to create event";
+      error instanceof Error ? error.message : "Failed to create album";
     return { success: false, error: errorMessage };
   }
 }

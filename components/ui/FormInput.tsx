@@ -1,5 +1,4 @@
 import type React from "react";
-import { HiExclamationCircle } from "react-icons/hi2";
 
 interface FormInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label: string;
@@ -23,37 +22,30 @@ export default function FormInput({
     <div className={className}>
       <label
         htmlFor={inputId}
-        className="block text-sm font-medium text-zinc-300 mb-2 flex items-center gap-2"
+        className="mb-1.5 flex items-center gap-2 text-[13px] font-medium text-ink-2"
       >
         {icon}
         {label}
-        {props.required && <span className="text-red-600">*</span>}
+        {props.required && <span className="text-red-400">*</span>}
       </label>
-      <div className={`relative ${prefix ? "flex" : ""}`}>
+      <div className={prefix ? "flex" : undefined}>
         {prefix && (
           <span
-            className={`flex min-h-11 items-center rounded-l-lg border border-r-0 bg-zinc-900 px-4 py-3 text-sm text-zinc-400 ${error ? "border-red-600" : "border-zinc-700"}`}
+            className={`flex h-9 items-center rounded-l-ctl border border-r-0 bg-surface px-3 text-sm text-ink-3 ${error ? "border-red-500/60" : "border-line"}`}
           >
             {prefix}
           </span>
         )}
         <input
           id={inputId}
-          className={`min-h-11 w-full border bg-zinc-900 px-3 py-2 text-white placeholder-zinc-500 transition-all focus:border-red-600 focus:outline-none ${prefix ? "rounded-r-lg" : "rounded-lg"} ${error ? "border-red-600 pr-10" : "border-zinc-800"} ${props.disabled ? "cursor-not-allowed opacity-50" : ""}`}
+          className={`h-9 w-full border bg-canvas px-3 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong ${prefix ? "rounded-r-ctl" : "rounded-ctl"} ${error ? "border-red-500/60" : "border-line"} ${props.disabled ? "cursor-not-allowed opacity-50" : ""}`}
           {...props}
         />
-        {error && (
-          <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
-            <HiExclamationCircle className="w-5 h-5 text-red-600" />
-          </div>
-        )}
       </div>
       {error ? (
-        <p className="text-sm text-red-600 mt-1 animate-in slide-in-from-top-1 duration-200">
-          {error}
-        </p>
+        <p className="mt-1.5 text-xs text-red-400">{error}</p>
       ) : helperText ? (
-        <p className="text-xs text-zinc-500 mt-1.5">{helperText}</p>
+        <p className="mt-1.5 text-xs text-ink-3">{helperText}</p>
       ) : null}
     </div>
   );

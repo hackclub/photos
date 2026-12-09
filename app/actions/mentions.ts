@@ -194,6 +194,22 @@ export async function getMediaMentions(mediaId: string) {
     return {
       success: true,
       mentions: results.map((r) => toPublicUser(r.user)),
+      // Candidates only see their own unconfirmed identity, never someone else's.
+      suggestion: currentUser
+        ? await db.query.faceMatchSuggestions.findFirst({
+            where: and(
+              eq(faceMatchSuggestions.mediaId, mediaId),
+              eq(faceMatchSuggestions.userId, currentUser.id),
+              eq(faceMatchSuggestions.status, "pending"),
+            ),
+            columns: { id: true },
+            with: {
+              user: {
+                columns: { id: true, handle: true, preferredName: true, slackId: true },
+              },
+            },
+          })
+        : undefined,
     };
   } catch (error) {
     logger.error("Failed to get media mentions:", error);
@@ -209,13 +225,16 @@ export async function confirmFaceSuggestion(suggestionId: string) {
     where: eq(faceMatchSuggestions.id, suggestionId),
     with: { media: { with: { event: true } } },
   });
-  if (!suggestion || suggestion.status !== "pending") {
+  if (!suggestion) {
     return { success: false, error: "Suggestion not found" };
   }
   const allowed =
-    suggestion.userId === currentUser.id ||
-    (await can(currentUser, "manage", "event", suggestion.media.eventId));
+    suggestion.userId === currentUser.id &&
+    (await can(currentUser, "view", "event", suggestion.media.eventId));
   if (!allowed) return { success: false, error: "Forbidden" };
+  if (suggestion.status === "accepted") return { success: true };
+  if (suggestion.status !== "pending")
+    return { success: false, error: "Suggestion was already reviewed" };
   const confirmed = await db.transaction(async (tx) => {
     const [claimed] = await tx
       .update(faceMatchSuggestions)
@@ -228,6 +247,7 @@ export async function confirmFaceSuggestion(suggestionId: string) {
       .where(
         and(
           eq(faceMatchSuggestions.id, suggestion.id),
+          eq(faceMatchSuggestions.userId, currentUser.id),
           eq(faceMatchSuggestions.status, "pending"),
         ),
       )
@@ -239,8 +259,18 @@ export async function confirmFaceSuggestion(suggestionId: string) {
       .onConflictDoNothing();
     return true;
   });
-  if (!confirmed)
-    return { success: false, error: "Suggestion was already reviewed" };
+  if (!confirmed) {
+    const reviewed = await db.query.faceMatchSuggestions.findFirst({
+      where: and(
+        eq(faceMatchSuggestions.id, suggestion.id),
+        eq(faceMatchSuggestions.userId, currentUser.id),
+      ),
+      columns: { status: true },
+    });
+    return reviewed?.status === "accepted"
+      ? { success: true }
+      : { success: false, error: "Suggestion was already reviewed" };
+  }
   await auditLog(
     currentUser.id,
     "update",
@@ -269,8 +299,8 @@ export async function rejectFaceSuggestion(suggestionId: string) {
     return { success: false, error: "Suggestion not found" };
   }
   const allowed =
-    suggestion.userId === currentUser.id ||
-    (await can(currentUser, "manage", "event", suggestion.media.eventId));
+    suggestion.userId === currentUser.id &&
+    (await can(currentUser, "view", "event", suggestion.media.eventId));
   if (!allowed) return { success: false, error: "Forbidden" };
   const [rejected] = await db
     .update(faceMatchSuggestions)
@@ -283,6 +313,7 @@ export async function rejectFaceSuggestion(suggestionId: string) {
     .where(
       and(
         eq(faceMatchSuggestions.id, suggestion.id),
+        eq(faceMatchSuggestions.userId, currentUser.id),
         eq(faceMatchSuggestions.status, "pending"),
       ),
     )

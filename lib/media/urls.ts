@@ -67,6 +67,7 @@ function signedMediaUrl(
   variant: MediaVariant,
   size?: MediaImageSize | null,
   format?: MediaImageFormat | null,
+  version?: string | null,
 ): string {
   const base =
     variant === "thumbnail"
@@ -77,6 +78,7 @@ function signedMediaUrl(
   });
   if (size) params.set("size", size);
   if (format) params.set("fmt", format);
+  if (version) params.set("v", version);
   return `${base}?${params.toString()}`;
 }
 
@@ -84,23 +86,27 @@ export function getMediaThumbnailUrl(
   mediaId: string,
   size: Extract<MediaImageSize, "sm" | "md"> = "sm",
   format: MediaImageFormat | null = null,
+  version?: string | null,
 ): string {
   return signedMediaUrl(
     mediaId,
     "thumbnail",
     size,
     format === "avif" ? "avif" : null,
+    version,
   );
 }
 
 export function getMediaDisplayUrl(
   mediaId: string,
   format: MediaImageFormat = "jpg",
+  version?: string | null,
 ): string {
   return signedMediaUrl(
     mediaId,
     "original",
     "lg",
     format === "avif" ? "avif" : null,
+    version,
   );
 }

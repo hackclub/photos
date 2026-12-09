@@ -1,25 +1,12 @@
 "use client";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { format } from "date-fns";
 import { useState } from "react";
-import {
-  HiCheckCircle,
-  HiCloudArrowUp,
-  HiCommandLine,
-  HiTrash,
-  HiXCircle,
-} from "react-icons/hi2";
 import { revokeApiKeyAdmin } from "@/app/actions/admin-api-keys";
 import { AdminSearch, AdminToolbar } from "@/components/ui/AdminPageLayout";
+import { RowMenu } from "@/components/admin/RowMenu";
 import ConfirmModal from "@/components/ui/ConfirmModal";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/Table";
+import { EmptyState } from "@/components/ui/kit";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { logger } from "@/lib/client-logger";
 
@@ -80,7 +67,7 @@ export default function ApiKeyList({ initialKeys }: { initialKeys: ApiKey[] }) {
     }
   };
   return (
-    <div className="space-y-6">
+    <div>
       <AdminToolbar>
         <AdminSearch
           placeholder="Search keys by name, key, user, or ID..."
@@ -89,154 +76,100 @@ export default function ApiKeyList({ initialKeys }: { initialKeys: ApiKey[] }) {
         />
       </AdminToolbar>
 
-      <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-zinc-400">
-          Showing{" "}
-          <span className="text-white font-medium">{filteredKeys.length}</span>{" "}
-          of <span className="text-white font-medium">{keys.length}</span>{" "}
-          results
-        </p>
-      </div>
-
-      <TableContainer>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Key Details</TableHead>
-              <TableHead>User</TableHead>
-              <TableHead>Permissions</TableHead>
-              <TableHead>Usage</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="relative">
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredKeys.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={6}
-                  className="text-center py-12 text-zinc-500"
-                >
-                  No API keys found matching your search.
-                </TableCell>
-              </TableRow>
-            ) : (
-              filteredKeys.map((key) => (
-                <TableRow key={key.id}>
-                  <TableCell>
-                    <div className="flex items-center">
-                      <div className="flex-shrink-0 h-10 w-10 flex items-center justify-center bg-zinc-800 rounded-lg border border-zinc-700">
-                        <HiCommandLine className="h-5 w-5 text-zinc-400" />
-                      </div>
-                      <div className="ml-4">
-                        <div className="text-sm font-medium text-white">
-                          {key.name || "Unnamed Key"}
-                        </div>
-                        <div className="text-xs text-zinc-500 font-mono break-all">
-                          {key.key}
-                        </div>
-                        {key.note && (
-                          <div className="text-xs text-zinc-400 mt-1 italic">
-                            {key.note}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center">
-                      <UserAvatar user={key.user} size="sm" />
-                      <div className="ml-3">
-                        <div className="text-sm font-medium text-zinc-200">
-                          {key.user.name}
-                        </div>
-                        <div className="text-xs text-zinc-500">
-                          {key.user.handle
-                            ? `@${key.user.handle}`
-                            : key.user.name}
-                        </div>
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-col gap-1">
-                      {key.canUpload ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-500/10 text-green-400 border border-green-500/20 w-fit">
-                          <HiCloudArrowUp className="mr-1 h-3 w-3" />
-                          Upload
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-zinc-500/10 text-zinc-400 border border-zinc-500/20 w-fit">
-                          Read Only
-                        </span>
-                      )}
-                      {key.isAdmin && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20 w-fit">
-                          Global Admin
-                        </span>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="text-sm text-zinc-300">
-                      {key.lastUsedAt ? (
-                        <span>
-                          {format(
-                            new Date(key.lastUsedAt),
-                            "MMM d, yyyy HH:mm",
-                          )}
-                        </span>
-                      ) : (
-                        <span className="text-zinc-500">Never used</span>
-                      )}
-                    </div>
-                    <div className="text-xs text-zinc-500 mt-1">
-                      Created {format(new Date(key.createdAt), "MMM d, yyyy")}
-                    </div>
-                    <div className="text-xs text-zinc-400 mt-1 font-mono">
-                      {key.rateLimitRequestCount || 0} reqs / hr
-                    </div>
-                  </TableCell>
-                  <TableCell>
+      {filteredKeys.length === 0 ? (
+        <div className="rounded-panel border border-line">
+          <EmptyState
+            title="No API keys found"
+            description={
+              keys.length === 0 ? undefined : "Nothing matches your search."
+            }
+          />
+        </div>
+      ) : (
+        <div className="rounded-panel border border-line text-sm">
+          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+            <span className="flex-1">Key</span>
+            <span className="hidden w-40 md:block">User</span>
+            <span className="hidden w-32 sm:block">Permissions</span>
+            <span className="hidden w-40 lg:block">Usage</span>
+            <span className="w-8" />
+          </div>
+          <div className="divide-y divide-line">
+            {filteredKeys.map((key) => (
+              <div
+                key={key.id}
+                className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface"
+              >
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={`truncate ${key.isRevoked ? "text-ink-3 line-through" : "text-ink"}`}
+                  >
+                    {key.name || "Unnamed key"}
                     {key.isRevoked ? (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-900/20 text-red-400 border border-red-900/50">
-                        <HiXCircle className="mr-1 h-3 w-3" />
+                      <span className="ml-2 text-xs no-underline text-red-400">
                         Revoked
                       </span>
-                    ) : (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-900/20 text-green-400 border border-green-900/50">
-                        <HiCheckCircle className="mr-1 h-3 w-3" />
-                        Active
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right font-medium">
-                    {!key.isRevoked && (
-                      <button
-                        onClick={() => setRevokingId(key.id)}
-                        className="text-red-400 hover:text-red-300 transition-colors p-2 hover:bg-red-900/20 rounded-lg"
-                        title="Revoke Key"
-                      >
-                        <HiTrash className="h-5 w-5" />
-                      </button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+                    ) : null}
+                  </p>
+                  <p className="truncate font-mono text-xs text-ink-3">
+                    {key.key}
+                  </p>
+                  {key.note ? (
+                    <p className="truncate text-xs text-ink-2">{key.note}</p>
+                  ) : null}
+                </div>
+                <div className="hidden w-40 min-w-0 items-center gap-2 md:flex">
+                  <UserAvatar user={key.user} size="sm" />
+                  <div className="min-w-0">
+                    <p className="truncate text-ink-2">{key.user.name}</p>
+                    {key.user.handle ? (
+                      <p className="truncate text-xs text-ink-3">
+                        @{key.user.handle}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                <p className="hidden w-32 text-xs text-ink-2 sm:block">
+                  {key.canUpload ? "Upload" : "Read only"}
+                  {key.isAdmin ? " · Global admin" : ""}
+                </p>
+                <div className="hidden w-40 text-xs lg:block">
+                  <p className="text-ink-2">
+                    {key.lastUsedAt
+                      ? format(new Date(key.lastUsedAt), "MMM d, yyyy HH:mm")
+                      : "Never used"}
+                  </p>
+                  <p className="text-ink-3">
+                    Created {format(new Date(key.createdAt), "MMM d, yyyy")} ·{" "}
+                    {key.rateLimitRequestCount || 0}/hr
+                  </p>
+                </div>
+                <div className="flex w-8 justify-end">
+                  <RowMenu
+                    label={`Actions for ${key.name || "key"}`}
+                    items={[
+                      {
+                        label: "Revoke key",
+                        danger: true,
+                        hidden: key.isRevoked,
+                        onSelect: () => setRevokingId(key.id),
+                      },
+                    ]}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <ConfirmModal
         isOpen={!!revokingId}
         onClose={() => setRevokingId(null)}
         onConfirm={handleRevoke}
-        title="Revoke API Key"
+        title="Revoke API key"
         message="Are you sure you want to revoke this API key? This action cannot be undone and any applications using this key will stop working immediately."
-        confirmText="Revoke Key"
+        confirmText={isRevoking ? <LoadingSpinner size="sm" label="Revoking…" /> : "Revoke key"}
         danger={true}
         disabled={isRevoking}
       />

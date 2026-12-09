@@ -95,10 +95,10 @@ export default async function ManageUsersPage() {
   ).length;
   const bannedCount = usersWithStats.filter(({ user }) => user.isBanned).length;
   return (
-    <div className="min-h-screen pb-12">
+    <div>
       <AdminPageHeader
-        title="Manage Users"
-        description="View and manage user accounts"
+        title="Users"
+        description="Accounts, roles, bans and merges."
       />
 
       <AdminPageContent>

@@ -348,7 +348,7 @@ export async function submitFaceBlurRequests(input: {
       error: "A high-quality face scan from the last 30 days is required",
     };
   }
-  if (!eventIndex) return { success: false, error: "Event is not indexed" };
+  if (!eventIndex) return { success: false, error: "Album is not indexed" };
   const matches = await searchFaceScanInEvent({
     userId: user.id,
     scanId: scan.id,

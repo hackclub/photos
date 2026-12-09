@@ -6,23 +6,28 @@ import {
   HeadObjectCommand,
   NotFound,
 } from "@aws-sdk/client-s3";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { after } from "next/server";
 import { auditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { media } from "@/lib/db/schema";
+import { events, media } from "@/lib/db/schema";
 import { queueMediaForFaceIndexing } from "@/lib/face-indexing";
 import { logger } from "@/lib/logger";
-import {
-  type ExifData,
-  extractExifData,
-  resolveTrustedDate,
-} from "@/lib/media/exif";
+import { toClientMedia } from "@/lib/media/client-media";
+import { ensureDerivative, processImage } from "@/lib/media/derivatives";
+import type { ExifData } from "@/lib/media/exif";
 import {
   MAX_BUFFERED_IMAGE_BYTES,
-  withMediaBufferingSlot,
-  withVideoStagingSlot,
+  withFinalizeSlot,
+  withVideoMetadataSlot,
 } from "@/lib/media/image-processing";
+import {
+  assessMetadataQuality,
+  type MetadataOverride,
+  persistedMetadataOverride,
+  validCoordinates,
+} from "@/lib/media/metadata-quality";
 import {
   abortMultipartUpload,
   completeMultipartUpload,
@@ -33,7 +38,7 @@ import {
   S3_BUCKET_NAME,
   s3Client,
 } from "@/lib/media/s3";
-import { getThumbnailS3Key, processImageUpload } from "@/lib/media/thumbnail";
+import { getThumbnailS3Key } from "@/lib/media/thumbnail";
 import {
   isUnsupportedImageBuffer,
   validateMediaFile,
@@ -154,7 +159,7 @@ export async function getPresignedUrl(
       return { success: false, error: "Unauthorized" };
     }
     if (!UUID_PATTERN.test(eventId)) {
-      return { success: false, error: "Invalid event ID" };
+      return { success: false, error: "Invalid album ID" };
     }
     if (!(await can(user, "upload", "event", eventId))) {
       return {
@@ -213,7 +218,7 @@ export async function initiateMultipartUpload(
     const user = await getUserContext(session?.id);
     if (!user) return { success: false, error: "Unauthorized" };
     if (!UUID_PATTERN.test(eventId)) {
-      return { success: false, error: "Invalid event ID" };
+      return { success: false, error: "Invalid album ID" };
     }
     if (!(await can(user, "upload", "event", eventId))) {
       return { success: false, error: "Forbidden" };
@@ -394,6 +399,45 @@ export async function finalizeUpload(
     if (getMediaIdFromKey(data.s3Key) !== mediaId) {
       return { success: false, error: "Invalid upload key" };
     }
+    const eventRow = await db.query.events.findFirst({
+      where: eq(events.id, eventId),
+      columns: {
+        id: true,
+        name: true,
+        slug: true,
+        visibility: true,
+        eventDate: true,
+        latitude: true,
+        longitude: true,
+      },
+    });
+    if (!eventRow) return { success: false, error: "Album not found" };
+    const asItem = (row: typeof media.$inferSelect) =>
+      toClientMedia({
+        ...row,
+        event: eventRow,
+        uploadedBy: {
+          id: user.id,
+          handle: session?.handle ?? null,
+          preferredName: session?.name ?? null,
+          slackId: user.slackId,
+        },
+        canDelete: true,
+      });
+    // Finalizing twice (retry, double submit) must be harmless.
+    const already = await db.query.media.findFirst({
+      where: eq(media.id, mediaId),
+    });
+    if (already) {
+      if (already.eventId !== eventId || already.uploadedById !== user.id) {
+        return { success: false, error: "Invalid upload identity" };
+      }
+      return {
+        success: true,
+        media: publicMedia(already),
+        item: asItem(already),
+      };
+    }
     if (
       data.thumbnailS3Key &&
       getMediaIdFromKey(data.thumbnailS3Key) !== mediaId
@@ -414,6 +458,9 @@ export async function finalizeUpload(
     let realFileSize = data.fileSize;
     let serverExifData: Record<string, unknown> | null = null;
     let thumbnailS3Key = data.thumbnailS3Key;
+    let imageUnreadable = false;
+    let placeholderColor: string | null = null;
+    let placeholderBlur: string | null = null;
     const canonicalThumbnailS3Key = getThumbnailS3Key(mediaId);
     try {
       const headCommand = new HeadObjectCommand({
@@ -463,7 +510,7 @@ export async function finalizeUpload(
         thumbnailS3Key = canonicalThumbnailS3Key;
       }
       if (data.mimeType.startsWith("image/")) {
-        await withMediaBufferingSlot(async () => {
+        await withFinalizeSlot(async () => {
           try {
             const getCommand = new GetObjectCommand({
               Bucket: S3_BUCKET_NAME,
@@ -474,83 +521,35 @@ export async function finalizeUpload(
               const originalBuffer = await streamToBuffer(
                 s3Object.Body as Readable,
               );
-              const originalExif = await extractExifData(
-                originalBuffer,
-                data.mimeType,
+              const processed = await processImage({
+                mediaId,
+                buffer: originalBuffer,
+                mimeType: data.mimeType,
+              });
+              thumbnailS3Key = processed.thumbKey;
+              placeholderColor = processed.color;
+              placeholderBlur = processed.blurDataURL;
+              serverExifData = mergeExifData(
+                {
+                  ...(processed.exif ?? {}),
+                  width: processed.width ?? undefined,
+                  height: processed.height ?? undefined,
+                },
+                null,
               );
-              serverExifData = mergeExifData(originalExif, data.exifData);
-              if (originalExif) {
-                serverExifData = mergeExifData(
-                  {
-                    ...serverExifData,
-                    width: originalExif.width,
-                    height: originalExif.height,
-                  },
-                  null,
-                );
-              }
-              if (!serverExifData) {
-                serverExifData = mergeExifData(data.exifData, null);
-              }
-              if (!thumbnailS3Key) {
-                const imageResult = await processImageUpload(
-                  originalBuffer,
-                  mediaId,
-                  user.id,
-                  eventId,
-                  data.mimeType,
-                );
-                if (imageResult.thumbnailS3Key) {
-                  thumbnailS3Key = imageResult.thumbnailS3Key;
-                }
-                serverExifData = mergeExifData(
-                  {
-                    ...serverExifData,
-                    width: imageResult.width || serverExifData?.width,
-                    height: imageResult.height || serverExifData?.height,
-                  },
-                  data.exifData,
-                );
-              }
             }
           } catch (e) {
             logger.error("Failed to process image server-side:", e);
+            imageUnreadable = true;
           }
         });
-      } else if (data.mimeType.startsWith("video/")) {
-        try {
-          await withVideoStagingSlot(async () => {
-            const videoMetadata = await extractVideoMetadataFromS3Key(
-              data.s3Key,
-            );
-            if (videoMetadata) {
-              serverExifData = {
-                width: videoMetadata.width ?? undefined,
-                height: videoMetadata.height ?? undefined,
-                dateTimeOriginal: videoMetadata.creationTime,
-                duration: videoMetadata.duration,
-                make: videoMetadata.make,
-                model: videoMetadata.model,
-                gpsLatitude: videoMetadata.latitude,
-                gpsLongitude: videoMetadata.longitude,
-                codecName: videoMetadata.codecName,
-                codecLongName: videoMetadata.codecLongName,
-                pixelFormat: videoMetadata.pixelFormat,
-                rotation: videoMetadata.rotation,
-                frameRate: videoMetadata.frameRate,
-                formatName: videoMetadata.formatName,
-                formatLongName: videoMetadata.formatLongName,
-                ...(videoMetadata.formatTags
-                  ? { formatTags: videoMetadata.formatTags }
-                  : {}),
-                ...(videoMetadata.streamTags
-                  ? { streamTags: videoMetadata.streamTags }
-                  : {}),
-              };
-            }
-          });
-        } catch (e) {
-          logger.error("Failed to process video server-side:", e);
+        if (imageUnreadable) {
+          await deleteFromS3(data.s3Key).catch(() => {});
+          return {
+            success: false,
+            error:
+              "We couldn't read this image. Re-export it as JPEG or PNG and try again.",
+          };
         }
       }
     } catch (error) {
@@ -561,14 +560,15 @@ export async function finalizeUpload(
       };
     }
     const finalExifData = mergeExifData(serverExifData, data.exifData);
-    const dateValue =
-      (finalExifData?.dateTimeOriginal as string | undefined) ?? data.takenAt;
-    // Trust the exif capture date only if it's plausible (>= 2015),
-    // otherwise fall back to the upload time.
-    const takenAt = resolveTrustedDate(dateValue, new Date());
-    const latitude = (finalExifData?.gpsLatitude as number | undefined) ?? null;
-    const longitude =
-      (finalExifData?.gpsLongitude as number | undefined) ?? null;
+    const uploadedAt = new Date();
+    // Album context is authoritative server data, not client EXIF/metadata.
+    // Client EXIF can be the only original-camera metadata after HEIC conversion.
+    // It is a candidate, never an override of the server's quality policy.
+    const quality = assessMetadataQuality({
+      exif: finalExifData,
+      uploadedAt,
+      album: eventRow,
+    });
     const [insertedMedia] = await db
       .insert(media)
       .values({
@@ -585,12 +585,34 @@ export async function finalizeUpload(
         width: (finalExifData?.width as number | undefined) || data.width,
         height: (finalExifData?.height as number | undefined) || data.height,
         duration: (finalExifData?.duration as number | undefined) ?? null,
-        latitude,
-        longitude,
-        takenAt: takenAt,
+        latitude: quality.latitude,
+        longitude: quality.longitude,
+        takenAt: quality.takenAt,
+        uploadedAt,
+        metadata: {
+          ...(placeholderColor ? { color: placeholderColor } : {}),
+          blurDataURL: placeholderBlur,
+          placeholderTag: "none",
+          metadataQuality: quality.metadataQuality,
+          clientExif: data.exifData,
+          clientTakenAt: data.takenAt,
+        },
       })
       .returning();
     after(async () => {
+      // Heavy, non-blocking work happens after the upload is already visible.
+      if (data.mimeType.startsWith("image/")) {
+        await ensureDerivative({
+          mediaId,
+          sourceKey: data.s3Key,
+          tag: "none",
+          kind: "d",
+        }).catch((error) => {
+          logger.error({ mediaId, error }, "display derivative failed");
+        });
+      } else if (data.mimeType.startsWith("video/")) {
+        await enrichVideoMetadata(mediaId, data.s3Key);
+      }
       await auditLog(user.id, "upload", "media", insertedMedia.id, {
         eventId,
         filename: data.filename,
@@ -600,16 +622,6 @@ export async function finalizeUpload(
       await queueMediaForFaceIndexing(insertedMedia.id).catch((error) => {
         logger.error("Failed to queue face indexing:", error);
       });
-      try {
-        const { broadcastNewPhoto } = await import(
-          "@/app/api/feed/stream/route"
-        );
-        await broadcastNewPhoto(insertedMedia.id).catch((error) => {
-          logger.error("Failed to broadcast new photo:", error);
-        });
-      } catch (error) {
-        logger.error("Failed to broadcast new photo:", error);
-      }
       try {
         const { notifyUploadForFeed } = await import(
           "@/lib/slack-notifications"
@@ -629,9 +641,221 @@ export async function finalizeUpload(
         logger.error("Revalidation failed", e);
       }
     }
-    return { success: true, media: publicMedia(insertedMedia) };
+    return {
+      success: true,
+      media: publicMedia(insertedMedia),
+      item: asItem(insertedMedia),
+    };
   } catch (error) {
     logger.error("Error finalizing upload:", error);
     return { success: false, error: "Failed to finalize upload" };
   }
+}
+
+/** Reads container metadata for a video after the upload is already visible. */
+async function enrichVideoMetadata(mediaId: string, s3Key: string) {
+  try {
+    const info = await withVideoMetadataSlot(() =>
+      extractVideoMetadataFromS3Key(s3Key),
+    );
+    if (!info) return;
+    const exif: Record<string, unknown> = {
+      width: info.width ?? undefined,
+      height: info.height ?? undefined,
+      dateTimeOriginal: info.creationTime,
+      duration: info.duration,
+      make: info.make,
+      model: info.model,
+      gpsLatitude: info.latitude,
+      gpsLongitude: info.longitude,
+      codecName: info.codecName,
+      codecLongName: info.codecLongName,
+      pixelFormat: info.pixelFormat,
+      rotation: info.rotation,
+      frameRate: info.frameRate,
+      formatName: info.formatName,
+      formatLongName: info.formatLongName,
+      ...(info.formatTags ? { formatTags: info.formatTags } : {}),
+      ...(info.streamTags ? { streamTags: info.streamTags } : {}),
+    };
+    const current = await db.query.media.findFirst({
+      where: eq(media.id, mediaId),
+      with: { event: true },
+    });
+    if (!current) return;
+    const quality = assessMetadataQuality({
+      exif,
+      uploadedAt: current.uploadedAt,
+      album: current.event,
+      override: persistedMetadataOverride(current.metadata),
+    });
+    await db
+      .update(media)
+      .set({
+        exifData: mergeExifData(
+          exif,
+          current.exifData as Record<string, unknown> | null,
+        ),
+        width: info.width ?? undefined,
+        height: info.height ?? undefined,
+        duration: info.duration ?? undefined,
+        latitude: quality.latitude,
+        longitude: quality.longitude,
+        takenAt: quality.takenAt,
+        metadata: {
+          ...(current.metadata as Record<string, unknown> | null),
+          metadataQuality: quality.metadataQuality,
+        },
+      })
+      // Do not race a review action: it changes metadata atomically.
+      .where(
+        and(
+          eq(media.id, mediaId),
+          current.metadata == null
+            ? isNull(media.metadata)
+            : eq(media.metadata, current.metadata),
+        ),
+      );
+  } catch (error) {
+    logger.error({ mediaId, error }, "video metadata extraction failed");
+  }
+}
+
+/**
+ * Explicit review, never inferred from upload JSON. {} resets to automatic.
+ * Raw EXIF remains untouched; only effective columns and provenance change.
+ */
+export async function reviewMediaMetadata(
+  mediaId: string,
+  value: MetadataOverride,
+) {
+  try {
+    const session = await getSession();
+    const user = await getUserContext(session?.id);
+    if (!user || user.isBanned)
+      return { success: false, error: "Unauthorized" };
+    if (!UUID_PATTERN.test(mediaId))
+      return { success: false, error: "Invalid media ID" };
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      return { success: false, error: "Invalid metadata override" };
+    }
+    // Reconstruct rather than persist arbitrary action input.
+    const override: MetadataOverride = {};
+    if (value.date !== undefined) {
+      if (value.date === "keep-original") override.date = value.date;
+      else if (
+        value.date &&
+        typeof value.date === "object" &&
+        typeof value.date.value === "string" &&
+        Number.isFinite(new Date(value.date.value).getTime())
+      ) {
+        override.date = { value: new Date(value.date.value).toISOString() };
+      } else return { success: false, error: "Invalid capture date" };
+    }
+    if (value.location !== undefined) {
+      if (value.location === "keep-original" || value.location === "exclude") {
+        override.location = value.location;
+      } else if (
+        value.location &&
+        typeof value.location === "object" &&
+        validCoordinates(value.location.latitude, value.location.longitude)
+      ) {
+        override.location = {
+          latitude: value.location.latitude,
+          longitude: value.location.longitude,
+        };
+      } else return { success: false, error: "Invalid coordinates" };
+    }
+    const current = await db.query.media.findFirst({
+      where: eq(media.id, mediaId),
+      with: { event: true },
+    });
+    if (!current) return { success: false, error: "Media not found" };
+    const isOwner = current.uploadedById === user.id;
+    if (
+      !(
+        user.isGlobalAdmin ||
+        (isOwner &&
+          !current.globalAdminOnlyDelete &&
+          (await can(user, "view", "media", current))) ||
+        (!current.globalAdminOnlyDelete &&
+          (await can(user, "manage", "event", current.eventId)))
+      )
+    ) {
+      return { success: false, error: "Forbidden" };
+    }
+    const quality = assessMetadataQuality({
+      exif: current.exifData as Record<string, unknown> | null,
+      uploadedAt: current.uploadedAt,
+      album: current.event,
+      override,
+    });
+    const [updated] = await db
+      .update(media)
+      .set({
+        takenAt: quality.takenAt,
+        latitude: quality.latitude,
+        longitude: quality.longitude,
+        metadata: {
+          ...(current.metadata as Record<string, unknown> | null),
+          metadataQuality: quality.metadataQuality,
+          metadataQualityReview: {
+            userId: user.id,
+            reviewedAt: new Date().toISOString(),
+          },
+        },
+      })
+      .where(
+        and(
+          eq(media.id, mediaId),
+          current.metadata == null
+            ? isNull(media.metadata)
+            : eq(media.metadata, current.metadata),
+        ),
+      )
+      .returning({ id: media.id });
+    if (!updated)
+      return { success: false, error: "Metadata changed; please retry review" };
+    await auditLog(user.id, "update", "media", mediaId, {
+      metadataOverride: override,
+    }).catch((error) =>
+      logger.error({ mediaId, error }, "metadata review audit failed"),
+    );
+    const { revalidatePath } = await import("next/cache");
+    revalidatePath(`/events/${current.event.slug}`);
+    return { success: true, metadataQuality: quality.metadataQuality };
+  } catch (error) {
+    logger.error({ mediaId, error }, "metadata review failed");
+    return { success: false, error: "Could not apply metadata review" };
+  }
+}
+
+/**
+ * Which of these files already exist in the album? Matches on filename and
+ * size, so re-importing the same camera roll skips what is already there.
+ */
+export async function checkDuplicateUploads(
+  eventId: string,
+  files: { name: string; size: number }[],
+): Promise<{ duplicates: number[] }> {
+  const session = await getSession();
+  const user = await getUserContext(session?.id);
+  if (!user || !UUID_PATTERN.test(eventId) || files.length === 0) {
+    return { duplicates: [] };
+  }
+  if (!(await can(user, "upload", "event", eventId))) return { duplicates: [] };
+  const names = [...new Set(files.slice(0, 2000).map((file) => file.name))];
+  const rows = await db
+    .select({ filename: media.filename, size: media.fileSize })
+    .from(media)
+    .where(and(eq(media.eventId, eventId), inArray(media.filename, names)));
+  const known = new Set(rows.map((row) => `${row.filename}:${row.size}`));
+  return {
+    duplicates: files
+      .slice(0, 2000)
+      .map((file, index) =>
+        known.has(`${file.name}:${file.size}`) ? index : -1,
+      )
+      .filter((index) => index >= 0),
+  };
 }

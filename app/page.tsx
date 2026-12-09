@@ -1,144 +1,91 @@
-import { count, desc, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getPublicMediaIds, getRandomMediaIds } from "@/app/actions/signage";
-import LandingPage from "@/components/home/LandingPage";
-import UserDashboard from "@/components/home/UserDashboard";
-import { deleteSession, getSession, refreshUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { getLibraryPage } from "@/app/actions/library";
+import { PhotoLibrary } from "@/components/photos/PhotoLibrary";
+import { buttonClass } from "@/components/ui/button-class";
 import {
-  eventAdmins,
-  eventParticipants,
-  media,
-  seriesAdmins,
-} from "@/lib/db/schema";
-import { getAssetProxyUrl, getMediaProxyUrl } from "@/lib/media/s3";
-export default async function HomePage() {
-  const session = await getSession();
-  if (!session) {
-    const { getOnboardingSession } = await import("@/lib/auth");
-    const onboardingSession = await getOnboardingSession();
-    if (onboardingSession) {
-      redirect("/onboarding");
-    }
-    const randomMedia = await getPublicMediaIds(24);
-    const images = (randomMedia.ids ?? []).map((id) =>
-      getMediaProxyUrl(id, "thumbnail"),
-    );
-    return <LandingPage images={images} />;
-  }
-  const refreshedUser = await refreshUser(session.id);
-  if (refreshedUser?.isBanned) {
-    await deleteSession();
-    redirect("/banned");
-  }
-  const userParticipations = await db.query.eventParticipants.findMany({
-    where: eq(eventParticipants.userId, session.id),
-    with: {
-      event: {
-        with: {
-          series: true,
-        },
-      },
-    },
-    orderBy: [desc(eventParticipants.joinedAt)],
-    limit: 6,
+  deleteSession,
+  getOnboardingSession,
+  getSession,
+  refreshUser,
+} from "@/lib/auth";
+import { db } from "@/lib/db";
+import { media } from "@/lib/db/schema";
+import { createOgMetadata, createPageOgMetadata } from "@/lib/metadata";
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ photo?: string }>;
+}) {
+  const { photo } = await searchParams;
+  if (!photo) return {};
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(photo)) return createPageOgMetadata("private");
+  const item = await db.query.media.findFirst({
+    where: eq(media.id, photo),
+    columns: { id: true, caption: true, filename: true, blurStatus: true },
+    with: { event: { columns: { name: true, visibility: true } } },
   });
-  const [userMediaCount] = await db
-    .select({ value: count() })
-    .from(media)
-    .where(eq(media.uploadedById, session.id));
-  const userPhotoCount = userMediaCount?.value ?? 0;
-  const eventsJoinedCount = userParticipations.length;
-  const eventBannerUrls = new Map<string, string>();
-  const eventStats = new Map<
-    string,
-    {
-      mediaCount: number;
-      participantCount: number;
-    }
-  >();
-  const participationEventIds = userParticipations.map((item) => item.event.id);
-  const adminEventIds = new Set<string>();
-  if (session.isGlobalAdmin) {
-    for (const id of participationEventIds) {
-      adminEventIds.add(id);
-    }
-  } else if (participationEventIds.length > 0) {
-    const [directAdminEvents, seriesAdminRows] = await Promise.all([
-      db
-        .select({ eventId: eventAdmins.eventId })
-        .from(eventAdmins)
-        .where(inArray(eventAdmins.eventId, participationEventIds)),
-      db
-        .select({ seriesId: seriesAdmins.seriesId })
-        .from(seriesAdmins)
-        .where(eq(seriesAdmins.userId, session.id)),
-    ]);
-    for (const admin of directAdminEvents) {
-      adminEventIds.add(admin.eventId);
-    }
-    const adminSeriesIds = new Set(seriesAdminRows.map((row) => row.seriesId));
-    for (const participation of userParticipations) {
-      if (
-        participation.event.seriesId &&
-        adminSeriesIds.has(participation.event.seriesId)
-      ) {
-        adminEventIds.add(participation.event.id);
-      }
+  if (
+    !item ||
+    item.event.visibility !== "public" ||
+    item.blurStatus === "pending"
+  ) {
+    return createPageOgMetadata("private");
+  }
+  return createOgMetadata({
+    title: `${item.caption || item.filename} | Hack Club Photos`,
+    description: `Photos from ${item.event.name}`,
+    path: `/?photo=${item.id}`,
+    imagePath: `/api/og/photo/${item.id}.png`,
+    imageAlt: item.caption || item.filename,
+  });
+}
+
+export default async function PhotosPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ photo?: string }>;
+}) {
+  const { photo } = await searchParams;
+  const session = await getSession();
+
+  if (!session) {
+    if (await getOnboardingSession()) redirect("/onboarding");
+  } else {
+    const user = await refreshUser(session.id);
+    if (user?.isBanned) {
+      await deleteSession();
+      redirect("/banned");
     }
   }
-  for (const participation of userParticipations) {
-    if (participation.event.bannerS3Key) {
-      eventBannerUrls.set(
-        participation.event.id,
-        getAssetProxyUrl("event-banner", participation.event.id),
-      );
-    }
-  }
-  if (participationEventIds.length > 0) {
-    const [mediaCounts, participantCounts] = await Promise.all([
-      db
-        .select({ eventId: media.eventId, value: count() })
-        .from(media)
-        .where(inArray(media.eventId, participationEventIds))
-        .groupBy(media.eventId),
-      db
-        .select({ eventId: eventParticipants.eventId, value: count() })
-        .from(eventParticipants)
-        .where(inArray(eventParticipants.eventId, participationEventIds))
-        .groupBy(eventParticipants.eventId),
-    ]);
-    const mediaCountMap = new Map(
-      mediaCounts.map((item) => [item.eventId, item.value]),
-    );
-    const participantCountMap = new Map(
-      participantCounts.map((item) => [item.eventId, item.value]),
-    );
-    for (const id of participationEventIds) {
-      eventStats.set(id, {
-        mediaCount: mediaCountMap.get(id) ?? 0,
-        participantCount: participantCountMap.get(id) ?? 0,
-      });
-    }
-  }
-  const joinedEventIds = userParticipations.map((p) => p.eventId);
-  let heroImages: string[] = [];
-  if (joinedEventIds.length > 0) {
-    const randomMediaIds = await getRandomMediaIds(20);
-    heroImages = (randomMediaIds.ids ?? []).map((id) =>
-      getMediaProxyUrl(id, "thumbnail"),
-    );
-  }
+
+  const page = await getLibraryPage({ scope: { kind: "all" } });
+
   return (
-    <UserDashboard
-      session={session}
-      userParticipations={userParticipations}
-      adminEventIds={adminEventIds}
-      eventStats={eventStats}
-      eventBannerUrls={eventBannerUrls}
-      userPhotoCount={userPhotoCount}
-      eventsJoinedCount={eventsJoinedCount}
-      heroImages={heroImages}
+    <PhotoLibrary
+      initialItems={page.items}
+      initialCursor={page.nextCursor}
+      scope={{ kind: "all" }}
+      viewer={
+        session ? { id: session.id, isAdmin: session.isGlobalAdmin } : null
+      }
+      initialPhotoId={photo}
+      empty={{
+        title: session ? "No photos yet" : "Nothing public yet",
+        description: session
+          ? "Join an album and add photos — they'll all show up here, newest first."
+          : "Sign in to see photos from the albums you're part of.",
+        action: (
+          <Link
+            href={session ? "/events" : "/auth/signin"}
+            className={buttonClass("primary")}
+          >
+            {session ? "Browse albums" : "Sign in"}
+          </Link>
+        ),
+      }}
     />
   );
 }

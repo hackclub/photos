@@ -1,6 +1,7 @@
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { Metadata } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
 import { Suspense } from "react";
 import { HiWrenchScrewdriver } from "react-icons/hi2";
 import "./globals.css";
@@ -11,18 +12,11 @@ import { APP_URL } from "@/lib/constants";
 import { createOgMetadata } from "@/lib/metadata";
 import ClientLayout from "./ClientLayout";
 
-async function getHackClubLogoUrl() {
-  try {
-    const response = await fetch(
-      "https://shrimp-shuffler.a.hackclub.dev/api/current",
-      { next: { revalidate: 3600 } },
-    );
-    const url = (await response.text()).trim();
-    return url || "/hackclub-icon.png";
-  } catch {
-    return "/hackclub-icon.png";
-  }
-}
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-geist-mono",
+});
 
 export const metadata: Metadata = {
   ...createOgMetadata({
@@ -42,7 +36,6 @@ export default async function RootLayout({
   const isMaintenanceMode = await maintenanceMode();
   const isComingSoon = await comingSoon();
   const session = await getSession();
-  const hackClubLogoUrl = await getHackClubLogoUrl();
   if (isComingSoon) {
     return <ComingSoon />;
   }
@@ -77,13 +70,11 @@ export default async function RootLayout({
     );
   }
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen bg-zinc-950 text-zinc-100">
+    <html lang="en" className={`dark ${geist.variable} ${geistMono.variable}`}>
+      <body className="min-h-screen bg-canvas text-ink">
         <script type="speculationrules" src="/speculation-rules.json" />
         <Suspense fallback={null}>
-          <ClientLayout initialSession={session} logoUrl={hackClubLogoUrl}>
-            {children}
-          </ClientLayout>
+          <ClientLayout initialSession={session}>{children}</ClientLayout>
         </Suspense>
         <Analytics />
         <SpeedInsights />

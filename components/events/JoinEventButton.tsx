@@ -1,4 +1,6 @@
 "use client";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { buttonClass } from "@/components/ui/button-class";
 import { track } from "@vercel/analytics";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -42,7 +44,7 @@ export default function JoinEventButton({ eventId, requiresInvite }: Props) {
             requires_invite: requiresInvite,
             error: result.error || "unknown",
           });
-          alert(result.error || "Failed to join event");
+          alert(result.error || "Failed to join album");
         }
       } catch (_error) {
         track("event_join_failed", {
@@ -50,7 +52,7 @@ export default function JoinEventButton({ eventId, requiresInvite }: Props) {
           requires_invite: requiresInvite,
           error: "client_exception",
         });
-        alert("Failed to join event");
+        alert("Failed to join album");
       } finally {
         setLoading(false);
       }
@@ -74,29 +76,29 @@ export default function JoinEventButton({ eventId, requiresInvite }: Props) {
           track("event_invite_prompt_opened", { event_id: eventId });
           setShowInviteInput(true);
         }}
-        className="min-h-11 rounded-xl bg-red-600 px-6 py-2 text-center font-medium transition hover:bg-red-700"
+        className={buttonClass("primary")}
       >
-        Join Event (Invite Required)
+        Join album (invite required)
       </button>
     );
   }
   if (requiresInvite && showInviteInput) {
     return (
-      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+      <div className="flex items-center gap-2">
         <input
           type="text"
           value={inviteCode}
           onChange={(e) => setInviteCode(e.target.value)}
           placeholder="Enter invite code"
-          className="min-h-11 rounded-xl bg-zinc-800 px-4 py-2"
+          className="h-9 rounded-ctl border border-line bg-canvas px-3 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-line-strong"
         />
         <button
           type="button"
           onClick={() => handleJoin()}
           disabled={loading || !inviteCode}
-          className="min-h-11 rounded-xl bg-red-600 px-6 py-2 font-medium transition hover:bg-red-700 disabled:opacity-50"
+          className={buttonClass("primary")}
         >
-          {loading ? "Joining..." : "Join"}
+          {loading ? <LoadingSpinner size="sm" label="Joining…" /> : "Join"}
         </button>
       </div>
     );
@@ -106,9 +108,9 @@ export default function JoinEventButton({ eventId, requiresInvite }: Props) {
       type="button"
       onClick={() => handleJoin()}
       disabled={loading}
-      className="min-h-11 w-full rounded-xl bg-red-600 px-6 py-2 text-center font-medium transition hover:bg-red-700 disabled:opacity-50 sm:w-auto"
+      className={buttonClass("primary")}
     >
-      {loading ? "Joining..." : "Join Event"}
+      {loading ? <LoadingSpinner size="sm" label="Joining…" /> : "Join album"}
     </button>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { HiDocumentText, HiTrash, HiXMark } from "react-icons/hi2";
+import { IconFile, IconX } from "@tabler/icons-react";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import UserAvatar from "@/components/ui/UserAvatar";
 
 interface User {
@@ -116,76 +117,69 @@ export default function DeleteAccountModal({
     };
   }, [isHolding]);
   if (!isOpen) return null;
+  const secondary =
+    "h-10 w-full rounded-ctl border border-line bg-raised text-sm font-medium text-ink transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50";
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm">
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl max-w-md w-full relative shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-        <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
-          <h3 className="text-lg font-bold text-white flex items-center gap-2">
-            <HiTrash className="text-red-600" />
-            Delete Account
-          </h3>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+      <div className="relative flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface">
+        <div className="flex items-center justify-between border-b border-line px-5 py-3">
+          <h3 className="text-base font-semibold text-ink">Delete account</h3>
           {step !== 3 && (
             <button
               type="button"
               onClick={onClose}
-              className="text-zinc-400 hover:text-white transition-colors"
+              aria-label="Close"
+              className="flex size-8 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-raised hover:text-ink"
             >
-              <HiXMark className="w-5 h-5" />
+              <IconX size={18} stroke={1.75} />
             </button>
           )}
         </div>
 
-        <div className="p-6 overflow-y-auto">
+        <div className="overflow-y-auto p-5">
           {step === 0 && (
-            <div className="space-y-6 text-center">
-              <div className="flex justify-center mb-6">
-                <div className="relative">
-                  <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-zinc-800 grayscale opacity-50">
-                    {user && <UserAvatar user={user} size="xl" />}
-                  </div>
-                  <div className="absolute -bottom-2 -right-2 bg-red-600 text-white p-2 rounded-full border-4 border-zinc-900">
-                    <HiTrash className="w-5 h-5" />
-                  </div>
+            <div className="space-y-5 text-center">
+              {user && (
+                <div className="flex justify-center">
+                  <UserAvatar user={user} size="xl" className="opacity-60" />
                 </div>
-              </div>
-
-              <div className="space-y-2">
-                <h4 className="text-xl font-bold text-white">Are you sure?</h4>
-                <p className="text-zinc-400">
+              )}
+              <div className="space-y-1.5">
+                <h4 className="text-base font-semibold text-ink">
+                  Are you sure?
+                </h4>
+                <p className="text-sm text-ink-2">
                   This will permanently delete your profile, including your
                   avatar, bio, and all your settings.
                 </p>
               </div>
-
-              <div className="pt-4">
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  disabled={timer > 0}
-                  className="w-full py-3 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg font-medium transition-all"
-                >
-                  {timer > 0 ? `Please wait ${timer}s...` : "Yes, continue"}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleNext}
+                disabled={timer > 0}
+                className={secondary}
+              >
+                {timer > 0 ? `Please wait ${timer}s…` : "Yes, continue"}
+              </button>
             </div>
           )}
 
           {step === 1 && (
-            <div className="space-y-6">
-              <div className="text-center space-y-2">
-                <h4 className="text-xl font-bold text-white">Your Data</h4>
-                <p className="text-zinc-400">
+            <div className="space-y-5">
+              <div className="space-y-1.5 text-center">
+                <h4 className="text-base font-semibold text-ink">Your data</h4>
+                <p className="text-sm text-ink-2">
                   All your uploaded content will be permanently removed.
                 </p>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 my-4 opacity-75">
+              <div className="grid grid-cols-3 gap-2">
                 {uploads.slice(0, 6).map((upload, i) => {
                   const url = upload.thumbnailUrl;
                   return (
                     <div
                       key={i}
-                      className="aspect-square bg-zinc-800 rounded-lg overflow-hidden relative group"
+                      className="relative aspect-square overflow-hidden rounded-ctl bg-raised"
                     >
                       {url ? (
                         <Image
@@ -193,24 +187,23 @@ export default function DeleteAccountModal({
                           alt="Preview"
                           fill
                           sizes="128px"
-                          className="object-cover opacity-60 group-hover:opacity-100 transition-opacity"
+                          className="object-cover opacity-60"
                         />
                       ) : (
-                        <div className="absolute inset-0 flex items-center justify-center text-zinc-600">
-                          <HiDocumentText className="w-8 h-8" />
+                        <div className="absolute inset-0 flex items-center justify-center text-ink-3">
+                          <IconFile size={24} stroke={1.5} />
                         </div>
                       )}
-                      <div className="absolute inset-0 bg-red-600/20 mix-blend-overlay pointer-events-none"></div>
                     </div>
                   );
                 })}
                 {uploads.length > 6 && (
-                  <div className="aspect-square bg-zinc-800 rounded-lg flex items-center justify-center text-zinc-500 text-xs font-medium">
+                  <div className="flex aspect-square items-center justify-center rounded-ctl bg-raised text-xs font-medium text-ink-3">
                     +{uploads.length - 6} more
                   </div>
                 )}
                 {uploads.length === 0 && (
-                  <div className="col-span-3 py-8 text-center text-zinc-500 text-sm italic">
+                  <div className="col-span-3 py-6 text-center text-sm text-ink-3">
                     No files to delete
                   </div>
                 )}
@@ -218,81 +211,58 @@ export default function DeleteAccountModal({
 
               {stats && (
                 <div className="flex justify-center gap-8 text-center">
-                  <div>
-                    <span className="block text-2xl font-bold text-white">
-                      {stats.photos}
-                    </span>
-                    <span className="text-xs text-zinc-500 uppercase">
-                      Photos
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-2xl font-bold text-white">
-                      {stats.videos}
-                    </span>
-                    <span className="text-xs text-zinc-500 uppercase">
-                      Videos
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-2xl font-bold text-white">
-                      {stats.likes}
-                    </span>
-                    <span className="text-xs text-zinc-500 uppercase">
-                      Likes
-                    </span>
-                  </div>
+                  {[
+                    ["Photos", stats.photos],
+                    ["Videos", stats.videos],
+                    ["Likes", stats.likes],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <span className="block text-lg font-medium tabular-nums text-ink">
+                        {value}
+                      </span>
+                      <span className="text-xs text-ink-3">{label}</span>
+                    </div>
+                  ))}
                 </div>
               )}
 
-              <div className="pt-4">
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  disabled={timer > 0}
-                  className="w-full py-3 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg font-medium transition-all"
-                >
-                  {timer > 0
-                    ? `Reviewing files (${timer}s)...`
-                    : "I understand, delete everything"}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleNext}
+                disabled={timer > 0}
+                className={secondary}
+              >
+                {timer > 0
+                  ? `Reviewing files (${timer}s)…`
+                  : "I understand, delete everything"}
+              </button>
             </div>
           )}
 
           {step === 2 && (
-            <div className="space-y-8">
-              <div className="text-center space-y-2">
-                <h4 className="text-xl font-bold text-white">
-                  Final Confirmation
+            <div className="space-y-5">
+              <div className="space-y-1.5 text-center">
+                <h4 className="text-base font-semibold text-ink">
+                  Final confirmation
                 </h4>
-                <p className="text-zinc-400">
+                <p className="text-sm text-ink-2">
                   Hold the button below to fully delete your profile.
                 </p>
               </div>
 
-              <div className="relative h-48 flex items-center justify-center">
+              {user && (
                 <div
-                  className="relative w-32 h-32 transition-all duration-75"
+                  className="flex justify-center py-2"
                   style={{
-                    opacity: Math.max(0, 1 - holdProgress / 100),
+                    opacity: Math.max(0.2, 1 - holdProgress / 100),
                     filter: `grayscale(${holdProgress}%)`,
-                    transform: `scale(${1 - holdProgress / 200})`,
                   }}
                 >
-                  <div className="w-full h-full rounded-full overflow-hidden border-4 border-zinc-700 shadow-2xl">
-                    {user && (
-                      <UserAvatar
-                        user={user}
-                        size="xl"
-                        className="w-full h-full"
-                      />
-                    )}
-                  </div>
+                  <UserAvatar user={user} size="xl" />
                 </div>
-              </div>
+              )}
 
-              <div className="pt-4 space-y-3">
+              <div className="space-y-2">
                 <button
                   type="button"
                   onMouseDown={handleHoldStart}
@@ -300,21 +270,16 @@ export default function DeleteAccountModal({
                   onMouseLeave={handleHoldEnd}
                   onTouchStart={handleHoldStart}
                   onTouchEnd={handleHoldEnd}
-                  className={`w-full py-4 rounded-lg font-bold text-lg transition-all relative overflow-hidden ${
-                    isHolding
-                      ? "bg-zinc-800 scale-95"
-                      : "bg-zinc-800 hover:bg-zinc-700"
-                  }`}
+                  className="relative h-11 w-full select-none overflow-hidden rounded-ctl border border-line bg-raised text-sm font-medium text-ink transition-colors hover:bg-hover"
                 >
                   <div
-                    className="absolute inset-0 bg-red-600 transition-all duration-75 ease-linear"
+                    className="absolute inset-y-0 left-0 bg-red-600 transition-all duration-75 ease-linear"
                     style={{
                       width: `${holdProgress}%`,
                       opacity: isHolding ? 1 : 0,
                     }}
                   />
-
-                  <span className="relative z-10 text-white flex items-center justify-center gap-2">
+                  <span className="relative z-10">
                     {holdProgress > 0
                       ? holdProgress > 95
                         ? "Goodbye"
@@ -326,7 +291,7 @@ export default function DeleteAccountModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-full py-3 text-zinc-500 hover:text-white transition-colors text-sm"
+                  className="h-9 w-full rounded-ctl text-sm text-ink-2 transition-colors hover:text-ink"
                 >
                   Cancel
                 </button>
@@ -335,58 +300,14 @@ export default function DeleteAccountModal({
           )}
 
           {step === 3 && (
-            <div className="flex flex-col items-center justify-center py-12 space-y-8 overflow-hidden min-h-100">
-              <div className="relative w-48 h-48 flex items-center justify-center">
-                <div className="absolute inset-0 border-4 border-zinc-800 rounded-full animate-pulse"></div>
-                <HiTrash className="w-24 h-24 text-red-600" />
-
-                {uploads.slice(0, 50).map((upload, i) => {
-                  const url = upload.thumbnailUrl;
-                  const isDeleting = deletingIndex > i;
-                  const randomX = (i % 5) * 20 - 40;
-                  return (
-                    <div
-                      key={i}
-                      className={`absolute w-12 h-12 bg-zinc-800 rounded-lg overflow-hidden border border-zinc-700 shadow-xl transition-all duration-700 ease-in-out ${
-                        isDeleting
-                          ? "opacity-0 scale-0 translate-y-12 rotate-180"
-                          : "opacity-100 scale-100 -translate-y-32"
-                      }`}
-                      style={{
-                        left: `calc(50% + ${randomX}px)`,
-                        top: "50%",
-                        marginLeft: "-24px",
-                        marginTop: "-24px",
-                        transitionDelay: `${i * 50}ms`,
-                        zIndex: 50 - i,
-                      }}
-                    >
-                      {url ? (
-                        <Image
-                          src={url}
-                          alt=""
-                          fill
-                          sizes="192px"
-                          className="object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <HiDocumentText className="w-6 h-6 text-zinc-500" />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="text-center space-y-1 relative z-10">
-                <h4 className="text-white font-medium animate-pulse">
-                  Deleting your data...
-                </h4>
-                <p className="text-sm text-zinc-500">
-                  Goodbye, {user?.name?.split(" ")[0]}
-                </p>
-              </div>
+            <div className="flex flex-col items-center space-y-3 py-10 text-center">
+              <LoadingSpinner size="lg" />
+              <h4 className="text-sm font-medium text-ink">
+                Deleting your data…
+              </h4>
+              <p className="text-xs text-ink-3">
+                Goodbye, {user?.name?.split(" ")[0]}
+              </p>
             </div>
           )}
         </div>

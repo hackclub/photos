@@ -1,12 +1,13 @@
 "use client";
 import Image from "next/image";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
-import { HiCheck, HiPlus, HiXMark } from "react-icons/hi2";
+import { IconCheck, IconPlus, IconX } from "@tabler/icons-react";
 import {
   getBlurRequests,
   getBlurRequestUrls,
   resolveBlurRequest,
 } from "@/app/actions/blur-requests";
+import { Button, EmptyState } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -83,8 +84,8 @@ export default function BlurRequestsClient() {
     <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
       <div className="space-y-2">
         {requests.length === 0 ? (
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-8 text-center text-zinc-400">
-            No blur requests.
+          <div className="rounded-panel border border-line">
+            <EmptyState title="No blur requests" />
           </div>
         ) : (
           requests.map((request, index) => (
@@ -92,10 +93,10 @@ export default function BlurRequestsClient() {
               key={request.id}
               type="button"
               onClick={() => setSelectedIndex(index)}
-              className={`w-full rounded-xl border p-4 text-left transition ${selected?.id === request.id ? "border-red-600 bg-red-950/20" : "border-zinc-800 bg-zinc-900 hover:border-red-600/50"}`}
+              className={`w-full rounded-panel border p-3 text-left transition-colors ${selected?.id === request.id ? "border-line-strong bg-raised" : "border-line hover:bg-surface"}`}
             >
               <div className="flex items-center justify-between gap-3">
-                <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-zinc-800">
+                <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-ctl bg-raised">
                   <Image
                     src={`/media/${request.media.id}/thumbnail`}
                     alt=""
@@ -113,16 +114,16 @@ export default function BlurRequestsClient() {
                   />
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate font-medium text-white">
+                  <p className="truncate font-medium text-ink">
                     {request.media?.filename || "Deleted media"}
                   </p>
-                  <p className="truncate text-sm text-zinc-500">
+                  <p className="truncate text-sm text-ink-3">
                     {request.requester?.preferredName ||
                       request.requester?.handle ||
                       "User"}
                   </p>
                   {request.source !== "manual" ? (
-                    <span className="mt-1 inline-block rounded-full border border-cyan-500/30 bg-cyan-950/40 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">
+                    <span className="mt-0.5 block text-xs text-ink-2">
                       {request.source === "face"
                         ? "Face match"
                         : "Automatic face match"}
@@ -131,7 +132,7 @@ export default function BlurRequestsClient() {
                 </div>
                 <StatusBadge status={request.status} />
               </div>
-              <p className="mt-2 text-xs text-zinc-500">
+              <p className="mt-2 text-xs text-ink-3">
                 {request.regions?.length || 0} regions ·{" "}
                 {new Date(request.createdAt).toLocaleString()}
               </p>
@@ -158,7 +159,7 @@ export default function BlurRequestsClient() {
           }}
         />
       ) : (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-8 text-zinc-400">
+        <div className="rounded-2xl border border-line bg-surface p-8 text-ink-2">
           Select request.
         </div>
       )}
@@ -296,45 +297,40 @@ function ReviewPanel({
   };
 
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
-      <div className="border-b border-zinc-800 p-4">
+    <div className="rounded-panel border border-line bg-canvas">
+      <div className="border-b border-line p-4">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div>
-            <h2 className="text-xl font-bold text-white">Review blur</h2>
-            <p className="text-sm text-zinc-400">
+            <h2 className="text-base font-semibold text-ink">Review blur</h2>
+            <p className="text-sm text-ink-2">
               Move boxes, add missing boxes, approve or reject. Keys: A approve,
               R reject, arrows next/prev, 1-9 select, Delete remove, +/- blur.
             </p>
             {request.source !== "manual" ? (
-              <p className="mt-2 text-xs font-medium text-cyan-300">
+              <p className="mt-2 text-xs text-ink-2">
                 Submitted from a high-confidence face match. Verify the person
                 and box before approval.
               </p>
             ) : null}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={reject}
-              disabled={busy}
-              className="rounded-xl bg-zinc-800 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
-            >
-              <HiXMark className="mr-1 inline h-4 w-4" />
+            {busy ? <LoadingSpinner size="sm" label="Updating request…" /> : null}
+            <Button onClick={reject} disabled={busy}>
+              <IconX size={16} stroke={1.75} />
               Reject
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
               onClick={approve}
               disabled={busy || regions.length === 0}
-              className="rounded-xl bg-red-600 px-5 py-2 text-sm font-bold text-white disabled:bg-zinc-700"
             >
-              <HiCheck className="mr-1 inline h-4 w-4" />
+              <IconCheck size={16} stroke={1.75} />
               Approve
-            </button>
+            </Button>
           </div>
         </div>
         {error ? (
-          <p className="mt-3 rounded-lg border border-red-900 bg-red-950/30 p-3 text-sm text-red-300">
+          <p className="mt-3 rounded-ctl border border-red-500/25 p-3 text-sm text-red-400">
             {error}
           </p>
         ) : null}
@@ -358,15 +354,15 @@ function ReviewPanel({
             </div>
           )}
         </div>
-        <aside className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900 p-3">
-          <div className="text-sm font-bold text-white">Blur boxes</div>
-          <label className="block space-y-2 rounded-lg bg-zinc-950 p-3 text-sm text-zinc-300">
+        <aside className="space-y-3 rounded-panel border border-line bg-surface p-3">
+          <div className="text-sm font-medium text-ink">Blur boxes</div>
+          <label className="block space-y-2 rounded-ctl bg-canvas p-3 text-sm text-ink-2">
             <div className="flex items-center justify-between">
               <span>Blur intensity</span>
-              <span className="font-mono text-zinc-500">{blurIntensity}px</span>
+              <span className="font-mono text-ink-3">{blurIntensity}px</span>
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span className="text-cyan-300">
+              <span className="text-ink-2">
                 {manuallyAdjusted
                   ? "Manual setting"
                   : "Suggested for this photo"}
@@ -377,7 +373,7 @@ function ReviewPanel({
                   setBlurIntensity(suggestedIntensity);
                   setManuallyAdjusted(false);
                 }}
-                className="text-zinc-500 underline hover:text-white"
+                className="text-ink-3 underline hover:text-ink"
               >
                 Use {suggestedIntensity}px
               </button>
@@ -392,11 +388,11 @@ function ReviewPanel({
                 setBlurIntensity(Number(event.target.value));
                 setManuallyAdjusted(true);
               }}
-              className="w-full accent-red-600"
+              className="w-full accent-accent"
             />
           </label>
           {regions.length === 0 ? (
-            <p className="text-sm text-zinc-500">
+            <p className="text-sm text-ink-3">
               No boxes selected. Drag on photo to add one before approving.
             </p>
           ) : (
@@ -405,7 +401,7 @@ function ReviewPanel({
                 key={`${region.x}-${region.y}-${index}`}
                 type="button"
                 onClick={() => setSelectedRegion(index)}
-                className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-sm ${selectedRegion === index ? "border-red-600 bg-red-950/30 text-white" : "border-zinc-800 bg-zinc-950 text-zinc-300"}`}
+                className={`flex w-full items-center justify-between rounded-ctl border px-3 py-2 text-sm ${selectedRegion === index ? "border-line-strong bg-raised text-ink" : "border-line bg-canvas text-ink-2"}`}
               >
                 <span>Region {index + 1}</span>
                 <button
@@ -414,14 +410,14 @@ function ReviewPanel({
                     event.stopPropagation();
                     setRegions((prev) => prev.filter((_, i) => i !== index));
                   }}
-                  className="text-zinc-500 hover:text-red-400"
+                  className="text-ink-3 hover:text-red-400"
                 >
                   deny
                 </button>
               </button>
             ))
           )}
-          <div className="rounded-lg bg-zinc-950 p-3 text-xs text-zinc-400">
+          <div className="rounded-ctl bg-canvas p-3 text-xs text-ink-2">
             Partial accept = delete unwanted boxes, move boxes around, add
             missing boxes, then approve.
           </div>
@@ -466,7 +462,7 @@ function RegionEditor({
   const shown = draft ? [...regions, draft] : regions;
   return (
     <div
-      className="relative overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 touch-none"
+      className="relative overflow-hidden rounded-panel border border-line bg-surface touch-none"
       onPointerDown={(event) => {
         dragRef.current = true;
         const p = point(event);
@@ -542,7 +538,7 @@ function RegionEditor({
               offsetY: p.y - region.y,
             });
           }}
-          className={`absolute border-2 backdrop-blur-sm ${selectedRegion === index ? "border-red-400 bg-red-500/25" : "border-white/80 bg-white/10"}`}
+          className={`absolute border-2  ${selectedRegion === index ? "border-red-400 bg-red-500/25" : "border-white/80 bg-white/10"}`}
           style={{
             left: `${region.x * 100}%`,
             top: `${region.y * 100}%`,
@@ -552,13 +548,13 @@ function RegionEditor({
           }}
           aria-label={`Select region ${index + 1}`}
         >
-          <span className="absolute -left-2 -top-2 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+          <span className="absolute -left-2 -top-2 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-ink">
             {index + 1}
           </span>
         </button>
       ))}
-      <div className="absolute bottom-3 left-3 rounded-full bg-black/70 px-3 py-1 text-xs font-bold text-white">
-        <HiPlus className="mr-1 inline h-3 w-3" />
+      <div className="absolute bottom-3 left-3 rounded-full bg-black/70 px-3 py-1 text-xs font-medium text-ink">
+        <IconPlus size={12} stroke={2} className="mr-1 inline" />
         Drag to add region
       </div>
     </div>
@@ -568,7 +564,7 @@ function RegionEditor({
 function StatusBadge({ status }: { status: string }) {
   return (
     <span
-      className={`rounded-full px-2 py-1 text-xs font-bold ${status === "pending" ? "bg-yellow-500/10 text-yellow-400" : status === "approved" ? "bg-green-500/10 text-green-400" : "bg-zinc-700 text-zinc-300"}`}
+      className={`shrink-0 text-xs capitalize ${status === "pending" ? "text-ink" : "text-ink-3"}`}
     >
       {status}
     </span>

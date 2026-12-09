@@ -84,42 +84,6 @@ export async function cleanupGhostFiles(cursor?: string) {
   }
 }
 
-export async function repairThumbnails(cursor?: string) {
-  const session = await getSession();
-  const user = await getUserContext(session?.id);
-  if (!user) return { success: false, error: "Unauthorized" };
-  if (!(await can(user, "manage", "storage", null))) {
-    return { success: false, error: "Forbidden" };
-  }
-  try {
-    const cronSecret = process.env.CRON_SECRET;
-    if (!cronSecret) throw new Error("CRON_SECRET is not configured");
-    const url = new URL(`${APP_URL}/api/cron/repair-thumbnails`);
-    if (cursor) url.searchParams.set("cursor", cursor);
-    const response = await fetch(url.toString(), {
-      headers: { Authorization: `Bearer ${cronSecret}` },
-      cache: "no-store",
-    });
-    if (!response.ok) {
-      throw new Error(
-        `Thumbnail repair failed: ${response.status} ${await response.text()}`,
-      );
-    }
-    const result = await response.json();
-    await auditLog(user.id, "update", "storage", "thumbnails", { result });
-    return { success: true, ...result };
-  } catch (error) {
-    logger.error(
-      { userId: user.id, cursor, error: serializeError(error) },
-      "manual thumbnail repair failed",
-    );
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Thumbnail repair failed",
-    };
-  }
-}
-
 export async function repairExifData(cursor?: string) {
   const session = await getSession();
   const user = await getUserContext(session?.id);

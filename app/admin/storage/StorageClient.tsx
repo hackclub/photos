@@ -1,26 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import {
-  Bar,
-  BarChart,
-  Cell,
-  Legend,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/Table";
+import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 import { formatBytes } from "@/lib/format";
 
@@ -28,26 +9,11 @@ interface StorageStats {
   totalSize: number;
   totalFiles: number;
   breakdown: {
-    events: {
-      size: number;
-      count: number;
-    };
-    thumbnails: {
-      size: number;
-      count: number;
-    };
-    exports: {
-      size: number;
-      count: number;
-    };
-    banners: {
-      size: number;
-      count: number;
-    };
-    other: {
-      size: number;
-      count: number;
-    };
+    events: { size: number; count: number };
+    thumbnails: { size: number; count: number };
+    exports: { size: number; count: number };
+    banners: { size: number; count: number };
+    other: { size: number; count: number };
   };
   eventBreakdown: {
     id: string;
@@ -64,18 +30,9 @@ interface StorageStats {
     isGlobalAdmin: boolean;
   }[];
 }
-const COLORS = [
-  "#ef4444",
-  "#f97316",
-  "#eab308",
-  "#8b5cf6",
-  "#10b981",
-  "#3b82f6",
-];
 
-function formatChartBytes(value: unknown): [string, string] {
-  return [formatBytes(typeof value === "number" ? value : 0), "Size"];
-}
+const SHADES = ["bg-ink", "bg-ink/70", "bg-ink/50", "bg-ink/35", "bg-ink/20"];
+
 export default function StorageClient() {
   const [stats, setStats] = useState<StorageStats | null>(null);
   const [statsError, setStatsError] = useState<string | null>(null);
@@ -89,33 +46,38 @@ export default function StorageClient() {
     );
   }, []);
 
+  const maintenance = (
+    <section>
+      <div className="mb-3">
+        <h2 className="text-sm font-medium text-ink">Maintenance</h2>
+        <p className="mt-0.5 text-xs text-ink-3">
+          These scan storage and can take a few minutes.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <CleanupButton />
+        <RepairExifButton />
+      </div>
+    </section>
+  );
+
   if (!stats) {
     return (
-      <div className="space-y-8">
-        <div className="flex flex-wrap gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-6">
-          <CleanupButton />
-          <RepairThumbnailsButton />
-          <RepairExifButton />
-        </div>
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-12 text-center text-zinc-400">
-          {statsError || "Loading storage stats..."}
-        </div>
+      <div className="space-y-6">
+        {maintenance}
+        <p className="rounded-panel border border-line py-12 text-center text-sm text-ink-3">
+          {statsError || <LoadingSpinner label="Loading storage stats…" />}
+        </p>
       </div>
     );
   }
-  const sizeData = [
-    { name: "Events", value: stats.breakdown.events.size },
-    { name: "Thumbnails", value: stats.breakdown.thumbnails.size },
-    { name: "Exports", value: stats.breakdown.exports.size },
-    { name: "Banners", value: stats.breakdown.banners.size },
-    { name: "Other", value: stats.breakdown.other.size },
-  ];
-  const countData = [
-    { name: "Events", value: stats.breakdown.events.count },
-    { name: "Thumbnails", value: stats.breakdown.thumbnails.count },
-    { name: "Exports", value: stats.breakdown.exports.count },
-    { name: "Banners", value: stats.breakdown.banners.count },
-    { name: "Other", value: stats.breakdown.other.count },
+
+  const types = [
+    { name: "Albums", ...stats.breakdown.events },
+    { name: "Thumbnails", ...stats.breakdown.thumbnails },
+    { name: "Exports", ...stats.breakdown.exports },
+    { name: "Banners", ...stats.breakdown.banners },
+    { name: "Other", ...stats.breakdown.other },
   ];
   const topEvents = [...stats.eventBreakdown]
     .sort((a, b) => b.size - a.size)
@@ -123,559 +85,171 @@ export default function StorageClient() {
   const topUsers = [...stats.userBreakdown]
     .sort((a, b) => b.size - a.size)
     .slice(0, 10);
+  const pct = (value: number, total: number) =>
+    total > 0 ? (value / total) * 100 : 0;
+
   return (
-    <div className="space-y-8">
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-4">
-            <h3 className="text-lg font-semibold text-white">Storage Usage</h3>
-            <CleanupButton />
-            <RepairThumbnailsButton />
-            <RepairExifButton />
-          </div>
-          <div className="text-right">
-            <p className="text-2xl font-bold text-white">
+    <div className="space-y-6">
+      <section>
+        <div className="mb-3 flex items-baseline justify-between gap-4">
+          <h2 className="text-sm font-medium text-ink">Usage</h2>
+          <p className="text-sm tabular-nums text-ink-2">
+            <span className="font-medium text-ink">
               {formatBytes(stats.totalSize)}
-            </p>
-            <p className="text-sm text-zinc-400">
-              {stats.totalFiles.toLocaleString()} files total
-            </p>
-          </div>
+            </span>{" "}
+            · {stats.totalFiles.toLocaleString()} files
+          </p>
         </div>
-
-        <div className="h-8 w-full bg-zinc-800 rounded-full overflow-hidden flex mb-6">
-          {sizeData.map((item, index) => {
-            const percentage = (item.value / stats.totalSize) * 100;
-            if (percentage < 0.5) return null;
-            return (
-              <div
-                key={item.name}
-                style={{
-                  width: `${percentage}%`,
-                  backgroundColor: COLORS[index % COLORS.length],
-                }}
-                className="h-full first:rounded-l-full last:rounded-r-full transition-all duration-500 hover:opacity-80 relative group"
-              >
-                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-1 bg-zinc-800 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none z-10 border border-zinc-700">
-                  {item.name}: {formatBytes(item.value)}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap gap-6">
-          {sizeData.map((item, index) => (
-            <div key={item.name} className="flex items-center gap-2">
-              <div
-                className="w-3 h-3 rounded-full"
-                style={{ backgroundColor: COLORS[index % COLORS.length] }}
-              />
-              <div className="text-sm">
-                <span className="text-zinc-300 font-medium">{item.name}</span>
-                <span className="text-zinc-500 ml-2">
-                  {formatBytes(item.value)}
-                </span>
-              </div>
-            </div>
+        <div className="mb-3 flex h-2 w-full overflow-hidden rounded-full bg-raised">
+          {types.map((item, index) => (
+            <div
+              key={item.name}
+              className={SHADES[index % SHADES.length]}
+              style={{ width: `${pct(item.size, stats.totalSize)}%` }}
+              title={`${item.name}: ${formatBytes(item.size)}`}
+            />
           ))}
         </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-          <h3 className="text-lg font-semibold text-white mb-6">
-            Storage Distribution
-          </h3>
-          <div className="h-75 w-full min-w-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={sizeData}
-                  cx="50%"
-                  cy="50%"
-                  labelLine={false}
-                  outerRadius={100}
-                  fill="#8884d8"
-                  dataKey="value"
-                >
-                  {sizeData.map((entry, index) => (
-                    <Cell
-                      key={`cell-${index}`}
-                      fill={COLORS[index % COLORS.length]}
-                    />
-                  ))}
-                </Pie>
-                <Tooltip
-                  formatter={formatChartBytes}
-                  contentStyle={{
-                    backgroundColor: "#18181b",
-                    borderColor: "#27272a",
-                    color: "#fff",
-                  }}
-                />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
+        <div className="rounded-panel border border-line text-sm">
+          <div className="flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+            <span className="flex-1">Type</span>
+            <span className="w-24 text-right">Files</span>
+            <span className="w-24 text-right">Size</span>
+            <span className="hidden w-16 text-right sm:block">Share</span>
+          </div>
+          <div className="divide-y divide-line">
+            {types.map((item, index) => (
+              <div
+                key={item.name}
+                className="flex items-center gap-3 px-4 py-2.5"
+              >
+                <span className="flex flex-1 items-center gap-2 text-ink">
+                  <span
+                    className={`size-2 rounded-full ${SHADES[index % SHADES.length]}`}
+                  />
+                  {item.name}
+                </span>
+                <span className="w-24 text-right tabular-nums text-ink-2">
+                  {item.count.toLocaleString()}
+                </span>
+                <span className="w-24 text-right tabular-nums text-ink-2">
+                  {formatBytes(item.size)}
+                </span>
+                <span className="hidden w-16 text-right tabular-nums text-ink-3 sm:block">
+                  {pct(item.size, stats.totalSize).toFixed(1)}%
+                </span>
+              </div>
+            ))}
           </div>
         </div>
+      </section>
 
-        <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-          <h3 className="text-lg font-semibold text-white mb-6">
-            File Count Distribution
-          </h3>
-          <div className="h-75 w-full min-w-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={countData}>
-                <XAxis dataKey="name" stroke="#71717a" fontSize={12} />
-                <YAxis stroke="#71717a" fontSize={12} />
-                <Tooltip
-                  cursor={{ fill: "#27272a" }}
-                  contentStyle={{
-                    backgroundColor: "#18181b",
-                    borderColor: "#27272a",
-                    color: "#fff",
-                  }}
-                />
-                <Bar dataKey="value" fill="#ef4444" radius={[4, 4, 0, 0]}>
-                  {countData.map((entry, index) => (
-                    <Cell
-                      key={`cell-${index}`}
-                      fill={COLORS[index % COLORS.length]}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+      <section>
+        <div className="mb-3">
+          <h2 className="text-sm font-medium text-ink">Largest albums</h2>
+          <p className="mt-0.5 text-xs text-ink-3">
+            {formatBytes(stats.breakdown.events.size)} across all albums.
+          </p>
         </div>
-      </div>
-
-      <div className="space-y-6">
-        <h2 className="text-xl font-bold text-white">Events Breakdown</h2>
-
-        <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold text-white">
-              Top Events Usage
-            </h3>
-            <div className="text-right">
-              <p className="text-2xl font-bold text-white">
-                {formatBytes(stats.breakdown.events.size)}
-              </p>
-              <p className="text-sm text-zinc-400">Total Event Storage</p>
-            </div>
+        <div className="rounded-panel border border-line text-sm">
+          <div className="flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+            <span className="flex-1">Album</span>
+            <span className="hidden w-32 sm:block" />
+            <span className="w-20 text-right">Files</span>
+            <span className="w-24 text-right">Size</span>
           </div>
-
-          <div className="h-8 w-full bg-zinc-800 rounded-full overflow-hidden flex mb-6">
-            {topEvents.map((event, index) => {
-              const percentage =
-                (event.size / stats.breakdown.events.size) * 100;
-              if (percentage < 1) return null;
-              return (
+          <div className="divide-y divide-line">
+            {topEvents.length === 0 ? (
+              <p className="px-4 py-6 text-center text-ink-3">No albums yet.</p>
+            ) : (
+              topEvents.map((event) => (
                 <div
                   key={event.id}
-                  style={{
-                    width: `${percentage}%`,
-                    backgroundColor: COLORS[index % COLORS.length],
-                  }}
-                  className="h-full first:rounded-l-full last:rounded-r-full transition-all duration-500 hover:opacity-80 relative group"
+                  className="flex items-center gap-3 px-4 py-2.5"
                 >
-                  <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-1 bg-zinc-800 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none z-10 border border-zinc-700">
-                    {event.name}: {formatBytes(event.size)}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap gap-6">
-            {topEvents.slice(0, 5).map((event, index) => (
-              <div key={event.id} className="flex items-center gap-2">
-                <div
-                  className="w-3 h-3 rounded-full"
-                  style={{ backgroundColor: COLORS[index % COLORS.length] }}
-                />
-                <div className="text-sm">
-                  <span className="text-zinc-300 font-medium">
+                  <span className="min-w-0 flex-1 truncate text-ink">
                     {event.name}
                   </span>
-                  <span className="text-zinc-500 ml-2">
+                  <div className="hidden h-1 w-32 overflow-hidden rounded-full bg-raised sm:block">
+                    <div
+                      className="h-full bg-ink-2"
+                      style={{
+                        width: `${pct(event.size, topEvents[0]?.size || 0)}%`,
+                      }}
+                    />
+                  </div>
+                  <span className="w-20 text-right tabular-nums text-ink-2">
+                    {event.count.toLocaleString()}
+                  </span>
+                  <span className="w-24 text-right tabular-nums text-ink-2">
                     {formatBytes(event.size)}
                   </span>
                 </div>
-              </div>
-            ))}
-            {topEvents.length > 5 && (
-              <div className="text-sm text-zinc-500 flex items-center">
-                + {topEvents.length - 5} more...
-              </div>
+              ))
             )}
           </div>
         </div>
+      </section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-            <h3 className="text-lg font-semibold text-white mb-6">
-              Events Storage Distribution
-            </h3>
-            <div className="h-75 w-full min-w-0">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={topEvents}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    outerRadius={100}
-                    fill="#8884d8"
-                    dataKey="size"
-                  >
-                    {topEvents.map((entry, index) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={COLORS[index % COLORS.length]}
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    formatter={formatChartBytes}
-                    contentStyle={{
-                      backgroundColor: "#18181b",
-                      borderColor: "#27272a",
-                      color: "#fff",
-                    }}
-                  />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-            <h3 className="text-lg font-semibold text-white mb-6">
-              Top 10 Events by Storage
-            </h3>
-            <div className="h-75 w-full min-w-0">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={topEvents}
-                  layout="vertical"
-                  margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
-                >
-                  <XAxis type="number" hide />
-                  <YAxis
-                    dataKey="name"
-                    type="category"
-                    stroke="#71717a"
-                    fontSize={12}
-                    width={150}
-                  />
-                  <Tooltip
-                    formatter={formatChartBytes}
-                    cursor={{ fill: "#27272a" }}
-                    contentStyle={{
-                      backgroundColor: "#18181b",
-                      borderColor: "#27272a",
-                      color: "#fff",
-                    }}
-                  />
-                  <Bar dataKey="size" fill="#ef4444" radius={[0, 4, 4, 0]}>
-                    {topEvents.map((entry, index) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={COLORS[index % COLORS.length]}
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+      <section>
+        <div className="mb-3">
+          <h2 className="text-sm font-medium text-ink">Largest users</h2>
         </div>
-      </div>
-
-      <div className="space-y-4">
-        <h3 className="text-lg font-semibold text-white">Category Breakdown</h3>
-        <TableContainer>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Category</TableHead>
-                <TableHead>Size</TableHead>
-                <TableHead>Files</TableHead>
-                <TableHead>Avg. File Size</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sizeData.map((item, index) => {
-                const count = countData[index].value;
-                const avgSize = count > 0 ? item.value / count : 0;
-                return (
-                  <TableRow key={item.name}>
-                    <TableCell className="font-medium text-white">
-                      <div className="flex items-center gap-2">
-                        <div
-                          className="w-3 h-3 rounded-full"
-                          style={{ backgroundColor: COLORS[index] }}
-                        />
-                        {item.name}
-                      </div>
-                    </TableCell>
-                    <TableCell>{formatBytes(item.value)}</TableCell>
-                    <TableCell>{count.toLocaleString()}</TableCell>
-                    <TableCell>{formatBytes(avgSize)}</TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </div>
-
-      <div className="space-y-4">
-        <h3 className="text-lg font-semibold text-white">
-          Event Storage Breakdown
-        </h3>
-        <TableContainer>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Event Name</TableHead>
-                <TableHead>Size</TableHead>
-                <TableHead>Files</TableHead>
-                <TableHead>Avg. File Size</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {topEvents.map((event) => {
-                const avgSize = event.count > 0 ? event.size / event.count : 0;
-                return (
-                  <TableRow key={event.id}>
-                    <TableCell className="font-medium text-white">
-                      {event.name}
-                    </TableCell>
-                    <TableCell>{formatBytes(event.size)}</TableCell>
-                    <TableCell>{event.count.toLocaleString()}</TableCell>
-                    <TableCell>{formatBytes(avgSize)}</TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </div>
-
-      <div className="space-y-6">
-        <h2 className="text-xl font-bold text-white">Users Breakdown</h2>
-
-        <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold text-white">
-              Top Users Usage
-            </h3>
-            <div className="text-right">
-              <p className="text-2xl font-bold text-white">
-                {formatBytes(
-                  stats.userBreakdown.reduce((acc, u) => acc + u.size, 0),
-                )}
-              </p>
-              <p className="text-sm text-zinc-400">Total User Storage</p>
-            </div>
+        <div className="rounded-panel border border-line text-sm">
+          <div className="flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+            <span className="flex-1">User</span>
+            <span className="w-40 text-right">Usage / limit</span>
+            <span className="hidden w-20 text-right sm:block">Files</span>
+            <span className="hidden w-24 text-right md:block">Avg. file</span>
           </div>
-
-          <div className="h-8 w-full bg-zinc-800 rounded-full overflow-hidden flex mb-6">
-            {topUsers.map((user, index) => {
-              const totalUserSize = stats.userBreakdown.reduce(
-                (acc, u) => acc + u.size,
-                0,
-              );
-              const percentage = (user.size / totalUserSize) * 100;
-              if (percentage < 1) return null;
+          <div className="divide-y divide-line">
+            {topUsers.map((user) => {
+              const isUnlimited =
+                user.storageLimit === -1 || user.isGlobalAdmin;
+              const used = isUnlimited
+                ? 0
+                : Math.min(100, pct(user.size, user.storageLimit));
               return (
                 <div
                   key={user.id}
-                  style={{
-                    width: `${percentage}%`,
-                    backgroundColor: COLORS[index % COLORS.length],
-                  }}
-                  className="h-full first:rounded-l-full last:rounded-r-full transition-all duration-500 hover:opacity-80 relative group"
+                  className="flex items-center gap-3 px-4 py-2.5"
                 >
-                  <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-1 bg-zinc-800 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none z-10 border border-zinc-700">
-                    {user.name}: {formatBytes(user.size)}
+                  <span className="min-w-0 flex-1 truncate text-ink">
+                    {user.name}
+                  </span>
+                  <div className="w-40 text-right">
+                    <p className="tabular-nums text-ink-2">
+                      {formatBytes(user.size)}{" "}
+                      <span className="text-ink-3">
+                        /{" "}
+                        {isUnlimited
+                          ? "Unlimited"
+                          : formatBytes(user.storageLimit)}
+                      </span>
+                    </p>
+                    {isUnlimited ? null : (
+                      <div className="ml-auto mt-1 h-1 w-full overflow-hidden rounded-full bg-raised">
+                        <div
+                          className={`h-full ${used > 90 ? "bg-red-400" : "bg-ink-2"}`}
+                          style={{ width: `${used}%` }}
+                        />
+                      </div>
+                    )}
                   </div>
+                  <span className="hidden w-20 text-right tabular-nums text-ink-2 sm:block">
+                    {user.count.toLocaleString()}
+                  </span>
+                  <span className="hidden w-24 text-right tabular-nums text-ink-3 md:block">
+                    {formatBytes(user.count > 0 ? user.size / user.count : 0)}
+                  </span>
                 </div>
               );
             })}
           </div>
-
-          <div className="flex flex-wrap gap-6">
-            {topUsers.slice(0, 5).map((user, index) => (
-              <div key={user.id} className="flex items-center gap-2">
-                <div
-                  className="w-3 h-3 rounded-full"
-                  style={{ backgroundColor: COLORS[index % COLORS.length] }}
-                />
-                <div className="text-sm">
-                  <span className="text-zinc-300 font-medium">{user.name}</span>
-                  <span className="text-zinc-500 ml-2">
-                    {formatBytes(user.size)}
-                  </span>
-                </div>
-              </div>
-            ))}
-            {topUsers.length > 5 && (
-              <div className="text-sm text-zinc-500 flex items-center">
-                + {topUsers.length - 5} more...
-              </div>
-            )}
-          </div>
         </div>
+      </section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-            <h3 className="text-lg font-semibold text-white mb-6">
-              Users Storage Distribution
-            </h3>
-            <div className="h-75 w-full min-w-0">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={topUsers}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    outerRadius={100}
-                    fill="#8884d8"
-                    dataKey="size"
-                  >
-                    {topUsers.map((entry, index) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={COLORS[index % COLORS.length]}
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    formatter={formatChartBytes}
-                    contentStyle={{
-                      backgroundColor: "#18181b",
-                      borderColor: "#27272a",
-                      color: "#fff",
-                    }}
-                  />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-            <h3 className="text-lg font-semibold text-white mb-6">
-              Top 10 Users by Storage
-            </h3>
-            <div className="h-75 w-full min-w-0">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={topUsers}
-                  layout="vertical"
-                  margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
-                >
-                  <XAxis type="number" hide />
-                  <YAxis
-                    dataKey="name"
-                    type="category"
-                    stroke="#71717a"
-                    fontSize={12}
-                    width={150}
-                  />
-                  <Tooltip
-                    formatter={formatChartBytes}
-                    cursor={{ fill: "#27272a" }}
-                    contentStyle={{
-                      backgroundColor: "#18181b",
-                      borderColor: "#27272a",
-                      color: "#fff",
-                    }}
-                  />
-                  <Bar dataKey="size" fill="#ef4444" radius={[0, 4, 4, 0]}>
-                    {topUsers.map((entry, index) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={COLORS[index % COLORS.length]}
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <h3 className="text-lg font-semibold text-white">
-            User Storage Breakdown
-          </h3>
-          <TableContainer>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>User Name</TableHead>
-                  <TableHead>Usage / Limit</TableHead>
-                  <TableHead>Files</TableHead>
-                  <TableHead>Avg. File Size</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {topUsers.map((user) => {
-                  const avgSize = user.count > 0 ? user.size / user.count : 0;
-                  const limit = user.storageLimit;
-                  const isUnlimited = limit === -1 || user.isGlobalAdmin;
-                  const percentage = isUnlimited
-                    ? 0
-                    : Math.min(100, (user.size / limit) * 100);
-                  return (
-                    <TableRow key={user.id}>
-                      <TableCell className="font-medium text-white">
-                        {user.name}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-col gap-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-white">
-                              {formatBytes(user.size)}
-                            </span>
-                            <span className="text-zinc-500">/</span>
-                            <span className="text-zinc-400">
-                              {isUnlimited ? "Unlimited" : formatBytes(limit)}
-                            </span>
-                          </div>
-                          {!isUnlimited && (
-                            <div className="w-32 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
-                              <div
-                                className={`h-full rounded-full ${
-                                  percentage > 90
-                                    ? "bg-red-600"
-                                    : percentage > 75
-                                      ? "bg-yellow-500"
-                                      : "bg-green-500"
-                                }`}
-                                style={{ width: `${percentage}%` }}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell>{user.count.toLocaleString()}</TableCell>
-                      <TableCell>{formatBytes(avgSize)}</TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </div>
-      </div>
+      {maintenance}
     </div>
   );
 }
@@ -737,14 +311,10 @@ function CleanupButton() {
   };
 
   return (
-    <button
-      onClick={handleCleanup}
-      disabled={isCleaning}
-      className="px-3 py-1.5 text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-    >
+    <Button onClick={handleCleanup} disabled={isCleaning}>
       {isCleaning ? (
         <>
-          <span className="w-3 h-3 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin" />
+          <LoadingSpinner size="sm" />
           {progress
             ? `Cleaning (${progress.checked} checked)...`
             : "Cleaning..."}
@@ -752,81 +322,7 @@ function CleanupButton() {
       ) : (
         "Cleanup Ghost Files"
       )}
-    </button>
-  );
-}
-
-function RepairThumbnailsButton() {
-  const [isRepairing, setIsRepairing] = useState(false);
-  const [progress, setProgress] = useState<{
-    checked: number;
-    repaired: number;
-    failed: number;
-  } | null>(null);
-
-  const handleRepair = async () => {
-    if (
-      !confirm(
-        "Find and repair missing or broken thumbnails? This scans DB and S3 and may take a while.",
-      )
-    )
-      return;
-    setIsRepairing(true);
-    setProgress({ checked: 0, repaired: 0, failed: 0 });
-    try {
-      const { repairThumbnails } = await import("@/app/actions/storage");
-      let cursor: string | undefined;
-      let totalChecked = 0;
-      let totalRepaired = 0;
-      let totalFailed = 0;
-      let completed = false;
-      while (!completed) {
-        const result = await repairThumbnails(cursor);
-        if (!result.success) throw new Error(result.error);
-        totalChecked += result.checked;
-        totalRepaired += result.repaired;
-        totalFailed += result.failed;
-        setProgress({
-          checked: totalChecked,
-          repaired: totalRepaired,
-          failed: totalFailed,
-        });
-        completed = result.completed;
-        cursor = result.nextCursor;
-      }
-      alert(
-        `Thumbnail repair complete!\nChecked: ${totalChecked}\nSucceeded: ${totalRepaired}\nFailed: ${totalFailed}`,
-      );
-      window.location.reload();
-    } catch (error) {
-      logger.error("Thumbnail repair error:", error);
-      alert(
-        `Thumbnail repair failed: ${error instanceof Error ? error.message : "Unknown error"}`,
-      );
-    } finally {
-      setIsRepairing(false);
-      setProgress(null);
-    }
-  };
-
-  return (
-    <button
-      type="button"
-      onClick={handleRepair}
-      disabled={isRepairing}
-      className="px-3 py-1.5 text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-    >
-      {isRepairing ? (
-        <>
-          <span className="w-3 h-3 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin" />
-          {progress
-            ? `Repairing (${progress.checked} checked, ${progress.repaired} fixed, ${progress.failed} failed)...`
-            : "Repairing..."}
-        </>
-      ) : (
-        "Find and repair thumbnails"
-      )}
-    </button>
+    </Button>
   );
 }
 
@@ -892,15 +388,10 @@ function RepairExifButton() {
   };
 
   return (
-    <button
-      type="button"
-      onClick={handleRepair}
-      disabled={isRepairing}
-      className="px-3 py-1.5 text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-    >
+    <Button onClick={handleRepair} disabled={isRepairing}>
       {isRepairing ? (
         <>
-          <span className="w-3 h-3 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin" />
+          <LoadingSpinner size="sm" />
           {progress
             ? `Repairing metadata (${progress.checked} checked, ${progress.repaired} fixed, ${progress.failed} failed)...`
             : "Repairing metadata..."}
@@ -908,6 +399,6 @@ function RepairExifButton() {
       ) : (
         "Scan and repair metadata"
       )}
-    </button>
+    </Button>
   );
 }

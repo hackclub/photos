@@ -1,6 +1,7 @@
 "use client";
+import { buttonClass } from "@/components/ui/button-class";
 import { useRef, useState } from "react";
-import { HiArrowDownTray } from "react-icons/hi2";
+import { IconDownload } from "@tabler/icons-react";
 import ServerActionModal from "@/components/ui/ServerActionModal";
 import { logger } from "@/lib/client-logger";
 
@@ -94,23 +95,19 @@ export default function DownloadAllButton({
   };
   return (
     <>
-      <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-end">
+      <div className="flex flex-col items-end gap-1">
         <button
           type="button"
           onClick={handleDownload}
           disabled={downloading}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-6 py-3 font-semibold text-white transition-all hover:border-zinc-700 hover:bg-zinc-700 disabled:cursor-not-allowed disabled:bg-zinc-900"
+          title="Up to 10,000 files / 50GB, 3 downloads per hour"
+          className={buttonClass("secondary")}
         >
-          <HiArrowDownTray className="w-5 h-5" />
-          <span>Download All ({mediaCount})</span>
+          <IconDownload size={16} stroke={1.75} />
+          <span>Download all</span>
         </button>
         {error && (
           <p className="text-sm text-red-400 max-w-xs text-right">{error}</p>
-        )}
-        {!error && !downloading && (
-          <p className="text-xs text-zinc-400">
-            Up to 10,000 files/50GB • 3 downloads per hour
-          </p>
         )}
       </div>
 

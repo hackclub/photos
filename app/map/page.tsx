@@ -1,19 +1,37 @@
-"use client";
-import dynamic from "next/dynamic";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { getMapPoints } from "@/app/actions/map";
+import { createPageOgMetadata } from "@/lib/metadata";
+import MapClient from "./MapClient";
+export const metadata = createPageOgMetadata("map");
 
-const PhotoMap = dynamic(() => import("@/components/map/PhotoMap"), {
-  ssr: false,
-  loading: () => (
-    <div className="flex items-center justify-center h-[calc(100vh-4rem)] bg-[#0a0a0a]">
-      <LoadingSpinner size="xl" label="Loading map..." center />
-    </div>
-  ),
-});
-export default function MapPage() {
+type SP = Record<string, string | string[] | undefined>;
+
+const first = (v: string | string[] | undefined) =>
+  Array.isArray(v) ? v[0] : v;
+const num = (v: string | string[] | undefined) => {
+  const raw = first(v);
+  if (!raw) return undefined;
+  const n = Number.parseFloat(raw);
+  return Number.isFinite(n) ? n : undefined;
+};
+
+export default async function MapPage({
+  searchParams,
+}: {
+  searchParams: Promise<SP>;
+}) {
+  const sp = await searchParams;
+  // Data is loaded on the server so the map can paint at its final position.
+  const result = await getMapPoints();
   return (
-    <div className="w-full h-full">
-      <PhotoMap />
-    </div>
+    <MapClient
+      initialData={result.success ? result.data : null}
+      params={{
+        album: first(sp.album),
+        photo: first(sp.photo),
+        lat: num(sp.lat),
+        lng: num(sp.lng),
+        zoom: num(sp.zoom),
+      }}
+    />
   );
 }

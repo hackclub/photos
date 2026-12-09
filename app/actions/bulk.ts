@@ -1,6 +1,5 @@
 "use server";
 import { eq, inArray } from "drizzle-orm";
-import { broadcastPhotoDeleted } from "@/app/api/feed/stream/route";
 import { auditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -147,9 +146,6 @@ export async function bulkDeleteMedia(mediaIds: string[]) {
       count: successfullyDeletedIds.length,
       ids: successfullyDeletedIds,
     });
-    for (const mediaId of successfullyDeletedIds) {
-      broadcastPhotoDeleted(mediaId);
-    }
     return {
       success: true,
       deleted: successfullyDeletedIds.length,
@@ -188,7 +184,7 @@ export async function bulkCreateEvents(
     return { success: false, error: "Unauthorized" };
   }
   if (!Array.isArray(eventsData) || eventsData.length > 500) {
-    return { success: false, error: "Too many events requested" };
+    return { success: false, error: "Too many albums requested" };
   }
   const seriesData = await db.query.series.findFirst({
     where: eq(series.id, seriesId),
@@ -197,7 +193,7 @@ export async function bulkCreateEvents(
     },
   });
   if (!seriesData) {
-    return { success: false, error: "Series not found" };
+    return { success: false, error: "Folder not found" };
   }
   if (!(await can(user, "manage", "series", seriesData))) {
     return { success: false, error: "Forbidden" };

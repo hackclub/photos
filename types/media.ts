@@ -4,6 +4,7 @@ export interface MediaItem {
   s3Key?: string;
   thumbnailS3Key?: string | null;
   thumbnailUrl?: string | null;
+  thumbnailLargeUrl?: string | null;
   thumbnailAvifUrl?: string | null;
   displayUrl?: string | null;
   displayAvifUrl?: string | null;
@@ -16,6 +17,10 @@ export interface MediaItem {
   latitude?: number | null;
   longitude?: number | null;
   uploadedAt: Date;
+  takenAt?: string;
+  blurStatus?: string | null;
+  color?: string | null;
+  blurDataURL?: string | null;
   eventId?: string;
   event?: {
     id: string;

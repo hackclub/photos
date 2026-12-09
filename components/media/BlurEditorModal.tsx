@@ -1,6 +1,7 @@
 "use client";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { type PointerEvent, useEffect, useState } from "react";
-import { HiXMark } from "react-icons/hi2";
+import { IconX } from "@tabler/icons-react";
 import type { MediaItem } from "@/types/media";
 
 export type BlurRect = { x: number; y: number; width: number; height: number };
@@ -36,6 +37,8 @@ export function BlurEditorModal({
   const [regions, setRegions] = useState<BlurRect[]>(existing?.regions ?? []);
   const [start, setStart] = useState<{ x: number; y: number } | null>(null);
   const [current, setCurrent] = useState<BlurRect | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const activeRegions = current ? [...regions, current] : regions;
 
   useEffect(() => {
@@ -53,26 +56,33 @@ export function BlurEditorModal({
   };
   const save = async () => {
     if (!imageUrl || activeRegions.length === 0) return;
-    const previewDataUrl = await buildBlurPreview(imageUrl, activeRegions);
-    onSave({ media, regions: activeRegions, previewDataUrl });
+    setSaving(true);
+    setError(null);
+    try {
+      const previewDataUrl = await buildBlurPreview(imageUrl, regions);
+      onSave({ media, regions, previewDataUrl });
+    } catch {
+      setError("Couldn't prepare the preview. Reload the photo and try again.");
+    } finally { setSaving(false); }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/95 p-2 sm:p-4">
-      <div className="mx-auto flex h-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-zinc-800 p-3">
+    <div role="dialog" aria-modal="true" aria-label="Choose blur regions" className="fixed inset-0 z-[90] bg-black/80 p-2 sm:p-4">
+      <div className="mx-auto flex h-full max-w-7xl flex-col overflow-hidden rounded-panel border border-line bg-surface">
+        <div className="flex items-center justify-between border-b border-line p-4">
           <div>
-            <p className="font-bold text-white">Blur Me</p>
-            <p className="text-xs text-zinc-400">
-              Draw boxes, save, then keep moving through photos.
+            <p className="font-medium text-ink">Choose what to blur</p>
+            <p className="mt-1 text-xs text-ink-2">
+              Drag a box over yourself. Save to review before sending a request.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+            aria-label="Close blur editor"
+            className="rounded-full p-2 text-ink-2 hover:bg-raised hover:text-ink"
           >
-            <HiXMark className="h-6 w-6" />
+            <IconX size={20} stroke={1.5} />
           </button>
         </div>
         <div className="relative flex min-h-0 flex-1 items-center justify-center p-3">
@@ -126,6 +136,7 @@ export function BlurEditorModal({
                 setStart(null);
                 setCurrent(null);
               }}
+              onPointerCancel={() => { setStart(null); setCurrent(null); }}
             >
               <img
                 src={imageUrl}
@@ -137,7 +148,7 @@ export function BlurEditorModal({
               {activeRegions.map((r, index) => (
                 <div
                   key={`${r.x}-${r.y}-${index}`}
-                  className="absolute border-2 border-red-400 bg-red-500/20 shadow-[0_0_0_9999px_rgba(0,0,0,0.02)]"
+                   className="pointer-events-none absolute border border-blue-400 bg-blue-400/15 backdrop-blur-md"
                   style={{
                     left: `${r.x * 100}%`,
                     top: `${r.y * 100}%`,
@@ -148,14 +159,16 @@ export function BlurEditorModal({
               ))}
             </div>
           ) : (
-            <div className="text-zinc-400">Loading photo...</div>
+            <LoadingSpinner label="Loading photo…" />
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 p-3">
+        {error ? <p role="alert" className="px-4 pb-3 text-sm text-red-400">{error}</p> : null}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-4">
           <button
             type="button"
             onClick={() => setRegions([])}
-            className="rounded-xl bg-zinc-800 px-4 py-2 text-sm font-bold text-white hover:bg-zinc-700"
+            disabled={saving}
+            className="min-h-10 rounded-ctl bg-raised px-4 py-2 text-sm font-medium text-ink hover:bg-hover disabled:opacity-50"
           >
             Clear
           </button>
@@ -163,16 +176,16 @@ export function BlurEditorModal({
             <button
               type="button"
               onClick={save}
-              disabled={activeRegions.length === 0 || !imageUrl}
-              className="rounded-xl bg-red-600 px-5 py-2 text-sm font-bold text-white hover:bg-red-700 disabled:bg-zinc-700 disabled:text-zinc-400"
+              disabled={regions.length === 0 || !imageUrl || saving || !!current}
+              className="min-h-10 rounded-ctl bg-ink px-5 py-2 text-sm font-medium text-canvas hover:opacity-90 disabled:opacity-50"
             >
-              Save blur
+              {saving ? <LoadingSpinner size="sm" label="Preparing…" /> : "Save for review"}
             </button>
             {hasNext && (
               <button
                 type="button"
                 onClick={onNext}
-                className="rounded-xl bg-zinc-800 px-4 py-2 text-sm font-bold text-white hover:bg-zinc-700"
+                className="min-h-10 rounded-ctl bg-raised px-4 py-2 text-sm font-medium text-ink hover:bg-hover"
               >
                 Next
               </button>

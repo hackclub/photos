@@ -19,7 +19,7 @@ export async function GET(
   },
 ) {
   const { token } = await params;
-  const result = await getSharedMedia(token);
+  const result = await getSharedMedia(token, { countView: false });
   if (!result.success || !result.link || !result.link.media) {
     return new NextResponse("Not Found", { status: 404 });
   }
@@ -58,18 +58,17 @@ export async function GET(
     if (s3Response.LastModified) {
       headers.set("Last-Modified", s3Response.LastModified.toUTCString());
     }
+    // Shared links are revocable. Long-lived public caching would keep serving
+    // a revoked image, so revalidate quickly instead of caching for a year.
     headers.set(
       "Cache-Control",
-      "public, max-age=86400, stale-while-revalidate=604800",
+      "public, max-age=60, stale-while-revalidate=60",
     );
     headers.set(
       "CDN-Cache-Control",
-      "public, max-age=31536000, stale-while-revalidate=604800",
+      "public, max-age=300, stale-while-revalidate=60",
     );
-    headers.set(
-      "Cloudflare-CDN-Cache-Control",
-      "public, max-age=31536000, stale-while-revalidate=604800",
-    );
+    headers.set("Cloudflare-CDN-Cache-Control", "public, max-age=300");
     headers.set(
       "Content-Disposition",
       `inline; filename="${contentDispositionFilename(media.filename)}"`,

@@ -25,9 +25,9 @@ export default async function AdminApiKeysPage() {
     );
   }
   return (
-    <div className="min-h-screen pb-12">
+    <div>
       <AdminPageHeader
-        title="API Keys"
+        title="API keys"
         description="Manage all API keys across the platform"
       />
 

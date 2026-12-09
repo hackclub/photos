@@ -2,35 +2,24 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import {
-  HiCheck,
-  HiExclamationTriangle,
-  HiEye,
-  HiTrash,
-  HiXMark,
-} from "react-icons/hi2";
+import { IconEye, IconTrash } from "@tabler/icons-react";
 import { getBulkMediaUrls } from "@/app/actions/bulk";
+import { getLibraryItem } from "@/app/actions/library";
+import type { MediaItem } from "@/types/media";
 import { deleteMedia } from "@/app/actions/media";
 import { getReports, resolveReport } from "@/app/actions/reports";
 import { banUser } from "@/app/actions/users";
+import { RowMenu } from "@/components/admin/RowMenu";
 import VideoIndicator from "@/components/media/VideoIndicator";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/Table";
+import { EmptyState } from "@/components/ui/kit";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { useAuth } from "@/hooks/useAuth";
 import { logger } from "@/lib/client-logger";
 
-const PhotoDetailModal = dynamic(
-  () => import("@/components/media/PhotoDetailModal"),
+const Lightbox = dynamic(
+  () => import("@/components/photos/Lightbox").then((m) => m.Lightbox),
   { ssr: false },
 );
 
@@ -76,7 +65,7 @@ export default function ReportsClient() {
   const [selectedMedia, setSelectedMedia] = useState<Report["media"] | null>(
     null,
   );
-  const [fullSizeUrl, setFullSizeUrl] = useState<string | null>(null);
+  const [reviewItem, setReviewItem] = useState<MediaItem | null>(null);
   const [presignedUrls, setPresignedUrls] = useState<Record<string, string>>(
     {},
   );
@@ -119,20 +108,17 @@ export default function ReportsClient() {
     loadThumbnails();
   }, [reports]);
   useEffect(() => {
-    const loadFullSize = async () => {
-      if (!selectedMedia) {
-        setFullSizeUrl(null);
-        return;
-      }
-      try {
-        const data = await getBulkMediaUrls(undefined, [selectedMedia.id]);
-        const url = data.urls?.[selectedMedia.id] ?? null;
-        setFullSizeUrl(url);
-      } catch (error) {
-        logger.error("Failed to load full-size image:", error);
-      }
+    if (!selectedMedia) {
+      setReviewItem(null);
+      return;
+    }
+    let cancelled = false;
+    void getLibraryItem(selectedMedia.id).then((item) => {
+      if (!cancelled) setReviewItem(item);
+    });
+    return () => {
+      cancelled = true;
     };
-    loadFullSize();
   }, [selectedMedia]);
   const handleResolve = async (
     reportId: string,
@@ -173,7 +159,6 @@ export default function ReportsClient() {
         );
         if (selectedMedia?.id === selectedReport.mediaId) {
           setSelectedMedia(null);
-          setFullSizeUrl(null);
         }
       }
     } catch (error) {
@@ -212,212 +197,179 @@ export default function ReportsClient() {
     return <LoadingSpinner center />;
   }
   return (
-    <div className="space-y-6">
-      <TableContainer>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Status</TableHead>
-              <TableHead>Content</TableHead>
-              <TableHead>Reason</TableHead>
-              <TableHead>Reporter</TableHead>
-              <TableHead>Uploader</TableHead>
-              <TableHead>Date</TableHead>
-              <TableHead>Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {sortedReports.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={7}
-                  className="text-center py-12 text-zinc-400"
+    <div>
+      {sortedReports.length === 0 ? (
+        <div className="rounded-panel border border-line">
+          <EmptyState
+            title="No reports"
+            description="Nothing has been reported. Check back later."
+          />
+        </div>
+      ) : (
+        <div className="rounded-panel border border-line text-sm">
+          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+            <span className="w-20">Content</span>
+            <span className="flex-1">Reason</span>
+            <span className="hidden w-36 md:block">Reporter</span>
+            <span className="hidden w-36 lg:block">Uploader</span>
+            <span className="hidden w-24 sm:block">Status</span>
+            <span className="w-8" />
+          </div>
+          <div className="divide-y divide-line">
+            {sortedReports.map((report) => {
+              const busy = actionLoading === report.id;
+              return (
+                <div
+                  key={report.id}
+                  className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface"
                 >
-                  <div className="flex flex-col items-center justify-center">
-                    <HiCheck className="w-12 h-12 text-green-500 mb-3" />
-                    <p>No reports found. All good!</p>
+                  <div className="w-20 shrink-0">
+                    {report.media ? (
+                      <button
+                        type="button"
+                        aria-label="Review reported content"
+                        className="group relative block aspect-video w-full overflow-hidden rounded-md bg-raised"
+                        onClick={() => {
+                          setSelectedMedia(report.media);
+                          setSelectedReport(report);
+                        }}
+                      >
+                        {report.media.thumbnailS3Key &&
+                        presignedUrls[report.media.thumbnailS3Key] ? (
+                          <Image
+                            src={presignedUrls[report.media.thumbnailS3Key]}
+                            alt="Reported content"
+                            fill
+                            sizes="80px"
+                            className="object-cover"
+                          />
+                        ) : (
+                          <span className="flex size-full items-center justify-center text-ink-3">
+                            <LoadingSpinner size="sm" />
+                          </span>
+                        )}
+                        {report.media.mimeType.startsWith("video/") && (
+                          <VideoIndicator />
+                        )}
+                        <span className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 opacity-0 transition-opacity group-hover:opacity-100">
+                          <IconEye size={18} stroke={1.75} className="text-ink" />
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="flex aspect-video w-full flex-col items-center justify-center rounded-md border border-line text-ink-3">
+                        <IconTrash size={14} stroke={1.5} />
+                        <span className="text-[10px]">Deleted</span>
+                      </div>
+                    )}
                   </div>
-                </TableCell>
-              </TableRow>
-            ) : (
-              sortedReports.map((report) => (
-                <TableRow key={report.id}>
-                  <TableCell>
-                    <span
-                      className={`px-2 py-0.5 text-xs font-medium rounded-full border ${
-                        report.status === "pending"
-                          ? "bg-red-600/10 text-red-400 border-red-600/20"
-                          : report.status === "resolved"
-                            ? "bg-green-500/10 text-green-400 border-green-500/20"
-                            : "bg-zinc-500/10 text-zinc-400 border-zinc-500/20"
-                      }`}
-                    >
-                      {report.status.toUpperCase()}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <div className="w-24 flex-shrink-0">
-                      {report.media ? (
-                        <div
-                          className="aspect-video bg-zinc-800 rounded-lg overflow-hidden relative cursor-pointer group"
-                          onClick={() => {
-                            setSelectedMedia(report.media);
-                            setSelectedReport(report);
-                          }}
-                        >
-                          {report.media.thumbnailS3Key &&
-                          presignedUrls[report.media.thumbnailS3Key] ? (
-                            <Image
-                              src={presignedUrls[report.media.thumbnailS3Key]}
-                              alt="Reported content"
-                              fill
-                              sizes="96px"
-                              className="object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-zinc-600">
-                              <LoadingSpinner size="sm" />
-                            </div>
-                          )}
-
-                          {report.media.mimeType.startsWith("video/") && (
-                            <VideoIndicator />
-                          )}
-
-                          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center z-10">
-                            <HiEye className="w-5 h-5 text-white" />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="aspect-video bg-zinc-800/50 rounded-lg border border-zinc-800 flex flex-col items-center justify-center text-zinc-500 p-2 text-center">
-                          <HiTrash className="w-4 h-4 mb-1 opacity-50" />
-                          <span className="text-[10px]">Deleted</span>
-                        </div>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <p
-                      className="text-white text-sm max-w-xs truncate"
-                      title={report.reason}
-                    >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-ink" title={report.reason}>
                       {report.reason}
                     </p>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <UserAvatar user={report.reporter} size="sm" />
-                      <div className="max-w-[120px]">
-                        <p className="text-white text-sm truncate">
-                          {report.reporter.name}
-                        </p>
-                        <p className="text-zinc-500 text-xs truncate">
-                          @{report.reporter.handle || "user"}
-                        </p>
-                      </div>
+                    <p className="truncate text-xs text-ink-3">
+                      {new Date(report.createdAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <div className="hidden w-36 min-w-0 items-center gap-2 md:flex">
+                    <UserAvatar user={report.reporter} size="sm" />
+                    <div className="min-w-0">
+                      <p className="truncate text-ink-2">{report.reporter.name}</p>
+                      <p className="truncate text-xs text-ink-3">
+                        @{report.reporter.handle || "user"}
+                      </p>
                     </div>
-                  </TableCell>
-                  <TableCell>
+                  </div>
+                  <div className="hidden w-36 min-w-0 items-center gap-2 lg:flex">
                     {report.media ? (
-                      <div className="flex items-center gap-2">
+                      <>
                         <UserAvatar user={report.media.uploadedBy} size="sm" />
-                        <div className="max-w-[120px]">
-                          <p className="text-white text-sm truncate">
+                        <div className="min-w-0">
+                          <p className="truncate text-ink-2">
                             {report.media.uploadedBy.name}
                           </p>
-                          <p className="text-zinc-500 text-xs truncate">
+                          <p className="truncate text-xs text-ink-3">
                             @{report.media.uploadedBy.handle || "user"}
                           </p>
                         </div>
-                      </div>
+                      </>
                     ) : (
-                      <span className="text-zinc-500 text-sm italic">
-                        Unknown
-                      </span>
+                      <span className="text-ink-3">Unknown</span>
                     )}
-                  </TableCell>
-                  <TableCell>
-                    <span className="text-zinc-400 text-sm">
-                      {new Date(report.createdAt).toLocaleDateString()}
-                    </span>
-                  </TableCell>
-                  <TableCell>
+                  </div>
+                  <span
+                    className={`hidden w-24 text-xs capitalize sm:block ${
+                      report.status === "pending" ? "text-red-400" : "text-ink-3"
+                    }`}
+                  >
+                    {report.status}
+                  </span>
+                  <div className="flex w-8 justify-end">
                     {report.status === "pending" ? (
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => handleResolve(report.id, "ignored")}
-                          disabled={actionLoading === report.id}
-                          className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors"
-                          title="Ignore Report"
-                        >
-                          <HiXMark className="w-4 h-4" />
-                        </button>
-                        {report.media && (
-                          <>
-                            <button
-                              onClick={() => {
-                                setSelectedReport(report);
-                                setShowDeleteModal(true);
-                              }}
-                              disabled={actionLoading === report.id}
-                              className="p-1.5 text-zinc-400 hover:text-red-400 hover:bg-red-700/10 rounded-lg transition-colors"
-                              title="Delete Media"
-                            >
-                              <HiTrash className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => {
-                                setSelectedReport(report);
-                                setBanTarget("uploader");
-                                setShowBanModal(true);
-                              }}
-                              disabled={actionLoading === report.id}
-                              className="p-1.5 text-zinc-400 hover:text-red-400 hover:bg-red-700/10 rounded-lg transition-colors"
-                              title="Ban Uploader"
-                            >
-                              <HiExclamationTriangle className="w-4 h-4" />
-                            </button>
-                          </>
-                        )}
-                        <button
-                          onClick={() => handleResolve(report.id, "resolved")}
-                          disabled={actionLoading === report.id}
-                          className="p-1.5 text-green-400 hover:bg-green-500/10 rounded-lg transition-colors"
-                          title="Resolve Report"
-                        >
-                          <HiCheck className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="text-zinc-500 text-sm italic">
-                        Resolved
-                      </span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+                      <RowMenu
+                        label="Report actions"
+                        items={[
+                          {
+                            label: "Mark resolved",
+                            disabled: busy,
+                            onSelect: () => handleResolve(report.id, "resolved"),
+                          },
+                          {
+                            label: "Ignore",
+                            disabled: busy,
+                            onSelect: () => handleResolve(report.id, "ignored"),
+                          },
+                          {
+                            label: "Delete media",
+                            danger: true,
+                            hidden: !report.media,
+                            disabled: busy,
+                            onSelect: () => {
+                              setSelectedReport(report);
+                              setShowDeleteModal(true);
+                            },
+                          },
+                          {
+                            label: "Ban uploader",
+                            danger: true,
+                            hidden: !report.media,
+                            disabled: busy,
+                            onSelect: () => {
+                              setSelectedReport(report);
+                              setBanTarget("uploader");
+                              setShowBanModal(true);
+                            },
+                          },
+                        ]}
+                      />
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
-      {selectedMedia && (
-        <PhotoDetailModal
-          media={selectedMedia as any}
-          fullSizeUrl={fullSizeUrl}
-          downloading={false}
-          currentUserId={user?.id}
+      {selectedMedia && reviewItem ? (
+        <Lightbox
+          items={[reviewItem]}
+          currentId={reviewItem.id}
+          origin={null}
+          getThumb={() => null}
+          onChange={() => {}}
           onClose={() => {
             setSelectedMedia(null);
-            setFullSizeUrl(null);
             setSelectedReport(null);
           }}
-          onDownload={() => {}}
-          onDelete={() => setShowDeleteModal(true)}
-          onNext={() => {}}
-          onPrevious={() => {}}
+          onGhost={() => {}}
+          viewer={user ? { id: user.id, isAdmin: true } : null}
+          onDeleted={() => {
+            setSelectedMedia(null);
+            setSelectedReport(null);
+          }}
+          onPatched={() => {}}
         />
-      )}
+      ) : null}
 
       <ConfirmModal
         isOpen={showDeleteModal}
@@ -426,9 +378,9 @@ export default function ReportsClient() {
           setSelectedReport(null);
         }}
         onConfirm={handleDeleteMedia}
-        title="Delete Reported Media"
+        title="Delete reported media"
         message="Are you sure you want to delete this media? This action cannot be undone."
-        confirmText="Delete Media"
+        confirmText="Delete media"
         cancelText="Cancel"
         danger
       />

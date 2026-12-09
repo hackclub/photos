@@ -3,17 +3,27 @@ import {
   type GetObjectCommandOutput,
 } from "@aws-sdk/client-s3";
 import { eq } from "drizzle-orm";
-import { after, type NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import { verifySessionToken } from "@/lib/auth";
 import { getUserContext } from "@/lib/auth-api";
 import { db } from "@/lib/db";
 import { media, users } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
-import { getSignedUploadUrl, S3_BUCKET_NAME, s3Client } from "@/lib/media/s3";
+import { mediaCachePolicy } from "@/lib/media/cache-policy";
 import {
-  generateThumbnailDerivative,
+  type DerivativeKind,
+  derivativeKey,
+  ensureDerivative,
+} from "@/lib/media/derivatives";
+import {
+  getSignedOriginalUrl,
+  getSignedUploadUrl,
+  S3_BUCKET_NAME,
+  s3Client,
+} from "@/lib/media/s3";
+import { isMissingObject } from "@/lib/media/storage-errors";
+import {
   getDerivativeSourceTag,
-  getThumbnailDerivativeS3Key,
   getThumbnailS3Key,
 } from "@/lib/media/thumbnail";
 import {
@@ -43,19 +53,6 @@ async function fetchMediaObject(
     }),
     { abortSignal: request.signal },
   );
-}
-
-async function readS3ObjectToBuffer(key: string): Promise<Buffer> {
-  const response = await s3Client.send(
-    new GetObjectCommand({
-      Bucket: S3_BUCKET_NAME,
-      Key: key,
-    }),
-  );
-  const body = response.Body as unknown as {
-    transformToByteArray(): Promise<Uint8Array>;
-  };
-  return Buffer.from(await body.transformToByteArray());
 }
 
 async function isAllowedToViewMedia(
@@ -105,6 +102,141 @@ async function isAllowedToViewMedia(
     return await can(user, "view", "media", mediaItem);
   }
   return false;
+}
+
+const BROWSER_SAFE_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+]);
+const MAX_FALLBACK_BYTES = 30 * 1024 * 1024;
+
+function imageHeaders(
+  s3Response: GetObjectCommandOutput,
+  cache: string,
+  contentType: string,
+) {
+  const headers = new Headers();
+  headers.set("Content-Type", contentType);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Cache-Control", cache);
+  headers.set(
+    "CDN-Cache-Control",
+    cache.startsWith("public") ? cache : "no-store",
+  );
+  if (s3Response.ContentLength) {
+    headers.set("Content-Length", String(s3Response.ContentLength));
+  }
+  if (s3Response.ETag) headers.set("ETag", s3Response.ETag);
+  if (s3Response.LastModified) {
+    headers.set("Last-Modified", s3Response.LastModified.toUTCString());
+  }
+  headers.set("Content-Disposition", "inline");
+  return headers;
+}
+
+// Image thumbnails/display sizes. A derivative that does not exist yet is
+// generated before responding. Temporary failures remain retryable.
+async function serveDerivative({
+  request,
+  kind,
+  mediaItem,
+}: {
+  request: NextRequest;
+  kind: DerivativeKind;
+  mediaItem: {
+    id: string;
+    mimeType: string;
+    s3Key: string;
+    blurStatus: string | null;
+    event: { visibility: string };
+  };
+}) {
+  const tag = getDerivativeSourceTag(mediaItem.blurStatus);
+  const key = derivativeKey(mediaItem.id, tag, kind);
+  // A signature authorizes this request; it does not make private media public.
+  // Keep moderation/privacy changes revalidatable rather than immutable for a year.
+  const cache = mediaCachePolicy(
+    mediaItem.event.visibility,
+    mediaItem.blurStatus,
+  );
+  const notModified = () =>
+    new NextResponse(null, {
+      status: 304,
+      headers: {
+        "Cache-Control": cache,
+        "CDN-Cache-Control": cache.startsWith("public") ? cache : "no-store",
+      },
+    });
+  let response: GetObjectCommandOutput | null = null;
+  let fetchError: unknown = null;
+  try {
+    response = await fetchMediaObject(key, request);
+  } catch (error: any) {
+    if (error?.$metadata?.httpStatusCode === 304) {
+      return notModified();
+    }
+    fetchError = error;
+  }
+  // Regeneration cannot fix an outage or permission error; it only adds a
+  // full-size download and decode in front of the same failure.
+  if (!response && (!fetchError || isMissingObject(fetchError))) {
+    try {
+      await ensureDerivative({
+        mediaId: mediaItem.id,
+        // Small thumbnails can be made from the stored 720px derivative, avoiding
+        // another full original download/decode on a cold request.
+        sourceKey:
+          kind === "s"
+            ? await ensureDerivative({
+                mediaId: mediaItem.id,
+                sourceKey: mediaItem.s3Key,
+                tag,
+                kind: "t",
+              })
+            : mediaItem.s3Key,
+        tag,
+        kind,
+      });
+      response = await fetchMediaObject(key, request);
+    } catch (error: any) {
+      if (error?.$metadata?.httpStatusCode === 304) {
+        return notModified();
+      }
+      logger.error(
+        { mediaId: mediaItem.id, kind, error },
+        "derivative unavailable; falling back to original",
+      );
+    }
+  }
+  if (response) {
+    return new NextResponse(response.Body as ReadableStream, {
+      status: 200,
+      headers: imageHeaders(response, cache, "image/jpeg"),
+    });
+  }
+  // Last resort: stream the original when the browser can render it as-is.
+  if (kind === "d" && BROWSER_SAFE_IMAGE_TYPES.has(mediaItem.mimeType)) {
+    try {
+      const original = await fetchMediaObject(mediaItem.s3Key, request);
+      if ((original.ContentLength ?? 0) <= MAX_FALLBACK_BYTES) {
+        return new NextResponse(original.Body as ReadableStream, {
+          status: 200,
+          headers: imageHeaders(
+            original,
+            "private, no-store",
+            original.ContentType || mediaItem.mimeType,
+          ),
+        });
+      }
+    } catch {}
+  }
+  return new NextResponse("Image temporarily unavailable", {
+    status: 503,
+    headers: { "Cache-Control": "no-store", "Retry-After": "2" },
+  });
 }
 
 const videoThumbnailUploadGlobal = globalThis as typeof globalThis & {
@@ -290,6 +422,23 @@ export async function GET(
   ) {
     return new NextResponse("Thumbnail not available", { status: 404 });
   }
+  if (mediaItem.mimeType.startsWith("image/") && !download) {
+    const kind: DerivativeKind | null =
+      variant === "thumbnail"
+        ? size === "md"
+          ? "t"
+          : "s"
+        : size === "lg" || size === "md"
+          ? "d"
+          : null;
+    if (kind) {
+      return await serveDerivative({
+        request,
+        kind,
+        mediaItem,
+      });
+    }
+  }
   let s3Key = mediaItem.s3Key;
   let filename = contentDispositionFilename(mediaItem.filename);
   if (variant === "thumbnail") {
@@ -302,35 +451,34 @@ export async function GET(
       s3Key = getThumbnailS3Key(mediaItem.id);
     }
   }
-  const sourceTag = getDerivativeSourceTag(mediaItem.blurStatus);
-  const isImage = mediaItem.mimeType.startsWith("image/");
-  const wantsSm = variant === "thumbnail" && size === "sm";
-  const wantsLg = variant !== "thumbnail" && size === "lg" && isImage;
-  let derivativeKind: "thumb-sm" | "display" | null = null;
-  let derivativeKey: string | null = null;
-  if (wantsSm) {
-    derivativeKind = "thumb-sm";
-    derivativeKey = getThumbnailDerivativeS3Key(
-      mediaItem.id,
-      "thumb-sm",
-      sourceTag,
-      format === "avif" ? "avif" : "jpg",
-    );
-  } else if (wantsLg) {
-    derivativeKind = "display";
-    derivativeKey = getThumbnailDerivativeS3Key(
-      mediaItem.id,
-      "display",
-      sourceTag,
-      format === "avif" ? "avif" : "jpg",
-    );
-    const baseName =
-      filename.substring(0, filename.lastIndexOf(".")) || filename;
-    filename = `display_${baseName}.${format === "avif" ? "avif" : "jpg"}`;
+  // Original bytes (videos, downloads): hand the browser a short-lived signed
+  // storage URL so large files never stream through this server. Seeking in a
+  // video then goes straight to storage too.
+  if (variant !== "thumbnail") {
+    try {
+      const url = await getSignedOriginalUrl(s3Key, {
+        contentType: mediaItem.mimeType,
+        disposition: download
+          ? `attachment; filename="${filename}"`
+          : `inline; filename="${filename}"`,
+        expiresIn: 3600,
+      });
+      return NextResponse.redirect(url, {
+        status: 307,
+        headers: {
+          "Cache-Control": "private, no-store",
+          "CDN-Cache-Control": "no-store",
+        },
+      });
+    } catch (error) {
+      logger.error(
+        { mediaId, error },
+        "could not sign original URL; proxying instead",
+      );
+    }
   }
   let s3Response: GetObjectCommandOutput;
   let responseBody: BodyInit | ReadableStream;
-  let servedDerivative = false;
   try {
     if (!mediaItem.thumbnailS3Key && variant === "thumbnail") {
       await db
@@ -338,42 +486,20 @@ export async function GET(
         .set({ thumbnailS3Key: s3Key })
         .where(eq(media.id, mediaItem.id));
     }
-    if (derivativeKey && derivativeKind) {
-      try {
-        s3Response = await fetchMediaObject(
-          derivativeKey,
-          request,
-          requestRange,
-        );
-        servedDerivative = true;
-      } catch (error: any) {
-        if (error?.$metadata?.httpStatusCode === 304) throw error;
-        s3Response = await fetchMediaObject(s3Key, request, requestRange);
-        const backgroundKind = derivativeKind;
-        after(async () => {
-          const sourceBuffer = await readS3ObjectToBuffer(s3Key).catch(
-            () => null,
-          );
-          if (!sourceBuffer || !backgroundKind) return;
-          await generateThumbnailDerivative({
-            mediaId,
-            kind: backgroundKind,
-            sourceTag,
-            sourceBuffer,
-            tags: {
-              uploadedBy: mediaItem.uploadedById,
-              eventId: mediaItem.eventId ?? "",
-            },
-          });
-        });
-      }
-    } else {
-      s3Response = await fetchMediaObject(s3Key, request, requestRange);
-    }
+    s3Response = await fetchMediaObject(s3Key, request, requestRange);
     responseBody = s3Response.Body as ReadableStream;
   } catch (error: any) {
     if (error?.$metadata?.httpStatusCode === 304) {
-      return new NextResponse(null, { status: 304 });
+      return new NextResponse(null, {
+        status: 304,
+        headers: {
+          "Cache-Control": mediaCachePolicy(
+            mediaItem.event.visibility,
+            mediaItem.blurStatus,
+          ),
+          "CDN-Cache-Control": "no-store",
+        },
+      });
     }
     logger.error(`Failed to fetch from S3:`, error);
     return new NextResponse("Failed to fetch media", { status: 502 });
@@ -381,12 +507,8 @@ export async function GET(
   const headers = new Headers();
   headers.set(
     "Content-Type",
-    servedDerivative
-      ? format === "avif"
-        ? "image/avif"
-        : "image/jpeg"
-      : s3Response.ContentType ||
-          (variant === "thumbnail" ? "image/jpeg" : mediaItem.mimeType),
+    s3Response.ContentType ||
+      (variant === "thumbnail" ? "image/jpeg" : mediaItem.mimeType),
   );
   headers.set("X-Content-Type-Options", "nosniff");
   if (s3Response.ContentLength) {
@@ -408,44 +530,16 @@ export async function GET(
   if (isPartialContent) {
     headers.set("Cache-Control", "private, no-store");
     headers.set("CDN-Cache-Control", "no-store");
-  } else if (servedDerivative) {
-    if (signatureValid) {
-      const immutable = "public, max-age=31536000, immutable";
-      headers.set("Cache-Control", immutable);
-      headers.set("CDN-Cache-Control", immutable);
-    } else {
-      headers.set(
-        "Cache-Control",
-        "private, max-age=86400, stale-while-revalidate=604800",
-      );
-      headers.set("CDN-Cache-Control", "no-store");
-    }
-  } else if (mediaItem.blurStatus === "approved") {
-    headers.set("Cache-Control", "no-store, max-age=0");
-    headers.set("CDN-Cache-Control", "no-store");
-  } else if (mediaItem.event.visibility === "public") {
-    const browserCache = "public, max-age=3600, stale-while-revalidate=86400";
-    const cdnCache = "public, max-age=3600, stale-while-revalidate=86400";
-    headers.set("Cache-Control", browserCache);
-    headers.set("CDN-Cache-Control", cdnCache);
-  } else if (variant === "thumbnail") {
-    if (signatureValid) {
-      const cached = "public, max-age=3600, stale-while-revalidate=86400";
-      headers.set("Cache-Control", cached);
-      headers.set("CDN-Cache-Control", cached);
-    } else {
-      headers.set(
-        "Cache-Control",
-        "private, max-age=86400, stale-while-revalidate=604800",
-      );
-      headers.set("CDN-Cache-Control", "no-store");
-    }
   } else {
-    headers.set(
-      "Cache-Control",
-      "private, max-age=3600, stale-while-revalidate=86400",
+    const cache = mediaCachePolicy(
+      mediaItem.event.visibility,
+      mediaItem.blurStatus,
     );
-    headers.set("CDN-Cache-Control", "no-store");
+    headers.set("Cache-Control", cache);
+    headers.set(
+      "CDN-Cache-Control",
+      cache.startsWith("public") ? cache : "no-store",
+    );
   }
   if (download) {
     headers.set("Content-Disposition", `attachment; filename="${filename}"`);

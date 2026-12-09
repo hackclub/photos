@@ -1,10 +1,6 @@
 "use server";
 import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
 import { after } from "next/server";
-import {
-  broadcastNewComment,
-  broadcastNewLike,
-} from "@/app/api/feed/stream/route";
 import { auditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -59,11 +55,6 @@ export async function toggleMediaLike(mediaId: string) {
       eq(mediaLikes.mediaId, mediaId),
     );
     if (!existingLike) {
-      after(async () => {
-        await broadcastNewLike(mediaId, user.id).catch((error) => {
-          logger.error("Failed to broadcast new like:", error);
-        });
-      });
       try {
         const { notifyMediaLike } = await import("@/lib/slack-notifications");
         notifyMediaLike(mediaId, user.id).catch((error) => {
@@ -302,9 +293,6 @@ export async function createComment(
       replies: [],
     };
     after(async () => {
-      await broadcastNewComment(comment.id).catch((error) => {
-        logger.error("Failed to broadcast new comment:", error);
-      });
       try {
         const { notifyComment } = await import("@/lib/slack-notifications");
         await notifyComment(comment.id).catch((error) => {

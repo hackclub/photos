@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import { useState } from "react";
-import { HiUser } from "react-icons/hi2";
+import { IconUser } from "@tabler/icons-react";
 import { getInitials } from "@/lib/avatar";
 import { getSlackAvatarUrl } from "@/lib/user-display";
 
@@ -43,7 +43,7 @@ export default function UserAvatar({
   const initials = getInitials(user.name);
   return (
     <div
-      className={`relative rounded-full overflow-hidden flex items-center justify-center shrink-0 ${sizeClasses[size]} ${className} ${!avatarUrl || error ? "bg-zinc-800 border border-zinc-700" : "bg-zinc-900"}`}
+      className={`relative rounded-full overflow-hidden flex items-center justify-center shrink-0 ${sizeClasses[size]} ${className} bg-raised`}
     >
       {avatarUrl && !error ? (
         <Image
@@ -56,8 +56,8 @@ export default function UserAvatar({
           unoptimized
         />
       ) : (
-        <span className="font-medium text-zinc-400 select-none">
-          {initials || <HiUser className={iconSizes[size]} />}
+        <span className="font-medium text-ink-2 select-none">
+          {initials || <IconUser className={iconSizes[size]} stroke={1.5} />}
         </span>
       )}
     </div>

@@ -1,8 +1,8 @@
 "use client";
 
+import { IconUsers, IconX } from "@tabler/icons-react";
 import Link from "next/link";
 import { useState } from "react";
-import { HiUsers, HiXMark } from "react-icons/hi2";
 import UserAvatar from "@/components/ui/UserAvatar";
 
 interface Participant {
@@ -30,60 +30,62 @@ export default function ParticipantsList({
   return (
     <>
       <button
+        type="button"
         onClick={() => setIsOpen(true)}
-        className="flex items-center gap-2 text-zinc-300 hover:text-white transition-colors"
+        className="inline-flex items-center gap-1.5 text-ink-2 transition-colors hover:text-ink"
       >
-        <HiUsers className="w-5 h-5 sm:w-6 sm:h-6" />
-        <span className="font-medium text-xs sm:text-sm">
+        <IconUsers size={16} stroke={1.75} />
+        <span>
           {count} {count === 1 ? "participant" : "participants"}
         </span>
       </button>
 
       {isOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
-          onClick={() => setIsOpen(false)}
-        >
-          <div
-            className="bg-zinc-900 border border-zinc-800 rounded-xl max-w-md w-full max-h-[80vh] flex flex-col shadow-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between shrink-0 bg-zinc-900">
-              <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                <HiUsers className="text-red-600" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close"
+            className="absolute inset-0 bg-black/70"
+            onClick={() => setIsOpen(false)}
+          />
+          <div className="relative flex max-h-[80vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface">
+            <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-4">
+              <h3 className="text-base font-semibold text-ink">
                 Participants
               </h3>
               <button
+                type="button"
                 onClick={() => setIsOpen(false)}
-                className="text-zinc-400 hover:text-white transition-colors"
+                aria-label="Close"
+                className="inline-flex size-8 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-raised hover:text-ink"
               >
-                <HiXMark className="w-5 h-5" />
+                <IconX size={18} stroke={1.75} />
               </button>
             </div>
 
-            <div className="overflow-y-auto p-2 bg-zinc-900">
+            <div className="overflow-y-auto p-2">
               {participants.length === 0 ? (
-                <div className="p-8 text-center text-zinc-500">
+                <p className="p-8 text-center text-sm text-ink-3">
                   No participants yet.
-                </div>
+                </p>
               ) : (
-                <div className="space-y-1">
+                <div className="space-y-0.5">
                   {participants.map(({ user }) => (
                     <Link
                       prefetch={false}
                       key={user.id}
                       href={`/users/${user.handle || user.id}`}
-                      className="flex items-center gap-3 p-3 hover:bg-zinc-800 rounded-lg transition-colors group"
+                      className="flex items-center gap-3 rounded-ctl px-3 py-2 transition-colors hover:bg-raised"
                     >
                       <UserAvatar user={user} size="md" />
-                      <div className="flex-1 min-w-0">
-                        <div className="font-medium text-white truncate group-hover:text-red-400 transition-colors">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm text-ink">
                           {user.name}
-                        </div>
+                        </p>
                         {user.handle && (
-                          <div className="text-sm text-zinc-500 truncate">
+                          <p className="truncate text-xs text-ink-3">
                             @{user.handle}
-                          </div>
+                          </p>
                         )}
                       </div>
                     </Link>

@@ -340,7 +340,7 @@ export default function ChangeOwnerModal({
             className="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:bg-zinc-700 disabled:text-zinc-500 disabled:cursor-not-allowed transition"
           >
             {submitting
-              ? "Processing..."
+              ? <LoadingSpinner size="sm" label="Processing…" />
               : selectedUser
                 ? `Transfer to ${selectedUser.name}`
                 : resolvedSlackIdOnly

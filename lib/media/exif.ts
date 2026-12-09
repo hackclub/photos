@@ -1,3 +1,5 @@
+import { assessMetadataQuality, dateQualityIssue } from "./metadata-quality";
+
 export interface ExifData {
   [key: string]: unknown;
   make?: string;
@@ -16,11 +18,8 @@ export interface ExifData {
   orientation?: number | string;
 }
 
-// EXIF capture dates before this are considered untrustworthy. Hack Club
-// photos have no media from before 2015, so when a photo claims to be older
-// it almost always means the camera clock / exif wasn't set correctly. In
-// those cases we fall back to the upload date instead. The raw exif date is
-// still stored in exifData so it is not lost, we just don't use it.
+// Retained for compatibility; the actual policy also preserves plausible
+// historical dates rather than treating every pre-2015 date as corrupt.
 export const MIN_TRUSTED_TAKEN_MS = Date.UTC(2015, 0, 1);
 
 export function resolveTrustedDate(
@@ -29,7 +28,7 @@ export function resolveTrustedDate(
 ): Date | null {
   if (candidate != null && candidate !== "") {
     const d = new Date(candidate);
-    if (!Number.isNaN(d.getTime()) && d.getTime() >= MIN_TRUSTED_TAKEN_MS) {
+    if (!dateQualityIssue(d, new Date())) {
       return d;
     }
   }
@@ -38,18 +37,13 @@ export function resolveTrustedDate(
   return Number.isNaN(fb.getTime()) ? null : fb;
 }
 
-// Resolve a sortable/settable capture date from a media item's exif, falling
-// back to the upload date for untrustworthy (pre-2015) exif capture dates.
+// Legacy read fallback; callers with a media row should prefer its persisted
+// takenAt / metadataQuality.effective (including explicit review overrides).
 export function resolveMediaDate(
   exifData: Record<string, unknown> | null | undefined,
   uploadedAt: Date | string,
 ): Date {
-  const exif = exifData as
-    | { DateTimeOriginal?: string; dateTimeOriginal?: string }
-    | null
-    | undefined;
-  const candidate = exif?.DateTimeOriginal || exif?.dateTimeOriginal;
-  return resolveTrustedDate(candidate, uploadedAt) ?? new Date(uploadedAt);
+  return assessMetadataQuality({ exif: exifData, uploadedAt }).takenAt;
 }
 
 function toIsoDate(value: unknown) {

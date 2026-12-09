@@ -27,6 +27,22 @@ export const withMediaBufferingSlot = createLimiter(
   "media-buffering",
 );
 
+// Upload finalization must never reject with "busy": a user dropping 300
+// photos queues them instead of failing the tail of the batch.
+export const withFinalizeSlot = createLimiter(
+  4,
+  1_000_000,
+  "Upload finalize",
+  "finalize",
+);
+
+export const withVideoMetadataSlot = createLimiter(
+  1,
+  1_000_000,
+  "Video metadata",
+  "video-metadata",
+);
+
 export const withVideoStagingSlot = createLimiter(
   1,
   4,

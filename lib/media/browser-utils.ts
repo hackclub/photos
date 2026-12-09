@@ -6,15 +6,35 @@ import {
 } from "@/app/actions/upload";
 import { logger } from "@/lib/client-logger";
 import type { ExifData } from "./exif";
+import { decodeHeic } from "./heic-client";
+
+export type UploadStatus =
+  | "pending"
+  | "preparing"
+  | "uploading"
+  | "processing"
+  | "success"
+  | "error"
+  | "duplicate"
+  | "cancelled";
+
 export interface UploadFile {
   id: string;
+  /** The file exactly as the user picked it. */
   file: File;
+  /** Object URL for a local preview ("" when none is available). */
   preview: string;
-  status: "pending" | "uploading" | "processing" | "success" | "error";
+  status: UploadStatus;
   progress: number;
   error?: string;
   abortController?: AbortController;
   eventId: string;
+  eventSlug?: string;
+  /** True while paused waiting for the network to come back. */
+  waiting?: boolean;
+  /** Set when a HEIC photo is being converted to JPEG. */
+  converting?: boolean;
+  kind: "image" | "video";
 }
 export const ALLOWED_IMAGE_TYPES = [
   "image/jpeg",
@@ -36,20 +56,137 @@ export const MAX_VIDEO_SIZE = 5 * 1024 * 1024 * 1024;
 export const MAX_CONCURRENT_UPLOADS = 40;
 export const MAX_CONCURRENT_PROCESSING = 40;
 
-const MAX_UPLOAD_ATTEMPTS = 4;
-const THUMBNAIL_SIZE = 400;
+export const MAX_UPLOAD_ATTEMPTS = 4;
+const POSTER_MAX_SIZE = 720;
+const STALL_TIMEOUT_MS = 60_000;
 
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+export class UploadError extends Error {
+  retryable: boolean;
+  status?: number;
+  constructor(
+    message: string,
+    options: { retryable?: boolean; status?: number } = {},
+  ) {
+    super(message);
+    this.name = "UploadError";
+    this.retryable = options.retryable ?? false;
+    this.status = options.status;
+  }
+}
+
+export function isCancelledError(error: unknown) {
+  return error instanceof Error && error.message === "Upload cancelled";
 }
 
 function isRetryableStatus(status: number) {
   return status === 408 || status === 429 || status >= 500;
 }
 
-function throwIfAborted(signal?: AbortSignal) {
-  if (signal?.aborted) {
-    throw new Error("Upload cancelled");
+/** Network failures and unknown errors are retried; permanent ones are not. */
+export function isRetryableError(error: unknown) {
+  if (isCancelledError(error)) return false;
+  if (error instanceof UploadError) return error.retryable;
+  return true;
+}
+
+/**
+ * Server actions return `{ success: false, error }` instead of throwing.
+ * Only the generic "Failed to ..." messages are transient; auth, validation
+ * and quota errors will not get better on a retry.
+ */
+export function serverError(message: string | undefined, fallback: string) {
+  const text = message || fallback;
+  return new UploadError(text, { retryable: /^Failed to/i.test(text) });
+}
+
+export function sleep(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error("Upload cancelled"));
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error("Upload cancelled"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+export function isOnline() {
+  return typeof navigator === "undefined" || navigator.onLine !== false;
+}
+
+/** Resolves immediately when online, otherwise when the browser reconnects. */
+export function waitForOnline(signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error("Upload cancelled"));
+    if (isOnline()) return resolve();
+    const cleanup = () => {
+      window.removeEventListener("online", onOnline);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const onOnline = () => {
+      cleanup();
+      resolve();
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(new Error("Upload cancelled"));
+    };
+    window.addEventListener("online", onOnline);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/** Exponential backoff with jitter: ~0.5s, 1s, 2s, 4s ... capped at 8s. */
+export function backoffDelay(attempt: number) {
+  return Math.min(8000, 500 * 2 ** (attempt - 1)) + Math.random() * 400;
+}
+
+/**
+ * Runs `fn` up to `attempts` times with backoff. Time spent offline does not
+ * use up attempts; we simply wait for the connection to return.
+ */
+export async function withRetry<T>(
+  fn: (attempt: number) => Promise<T>,
+  options: {
+    signal?: AbortSignal;
+    attempts?: number;
+    shouldRetry?: (error: unknown) => boolean;
+    onWaiting?: (waiting: boolean) => void;
+  } = {},
+): Promise<T> {
+  const {
+    signal,
+    attempts = MAX_UPLOAD_ATTEMPTS,
+    shouldRetry = isRetryableError,
+    onWaiting,
+  } = options;
+  let attempt = 1;
+  for (;;) {
+    if (!isOnline()) {
+      onWaiting?.(true);
+      try {
+        await waitForOnline(signal);
+      } finally {
+        onWaiting?.(false);
+      }
+    }
+    if (signal?.aborted) throw new Error("Upload cancelled");
+    try {
+      return await fn(attempt);
+    } catch (error) {
+      if (isCancelledError(error) || signal?.aborted) {
+        throw new Error("Upload cancelled");
+      }
+      if (!shouldRetry(error)) throw error;
+      // A failure while offline is the network's fault, not the file's.
+      if (isOnline() && attempt >= attempts) throw error;
+      if (isOnline()) attempt += 1;
+      await sleep(backoffDelay(attempt - 1), signal);
+    }
   }
 }
 
@@ -101,76 +238,79 @@ function getAdaptiveMultipartSettings(fileSize: number) {
   };
 }
 
+function putOnce(
+  url: string,
+  file: File | Blob,
+  contentType: string,
+  onProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error("Upload cancelled"));
+    const xhr = new XMLHttpRequest();
+    let stallTimer: ReturnType<typeof setTimeout> | undefined;
+    let done = false;
+    const finish = (error?: Error, etag: string | null = null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(stallTimer);
+      signal?.removeEventListener("abort", onAbort);
+      if (error) reject(error);
+      else resolve(etag);
+    };
+    const armStall = () => {
+      clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        xhr.abort();
+        finish(new UploadError("Upload stalled", { retryable: true }));
+      }, STALL_TIMEOUT_MS);
+    };
+    const onAbort = () => {
+      xhr.abort();
+      finish(new Error("Upload cancelled"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    xhr.open("PUT", url);
+    xhr.setRequestHeader("Content-Type", contentType);
+    xhr.upload.onprogress = (e) => {
+      armStall();
+      if (e.lengthComputable) onProgress((e.loaded / e.total) * 100);
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        const etag = xhr.getResponseHeader("ETag");
+        finish(undefined, etag ? etag.replace(/"/g, "") : null);
+      } else {
+        finish(
+          new UploadError(`Upload failed with status ${xhr.status}`, {
+            retryable: isRetryableStatus(xhr.status),
+            status: xhr.status,
+          }),
+        );
+      }
+    };
+    xhr.onerror = () =>
+      finish(new UploadError("Network error", { retryable: true }));
+    xhr.onabort = () => finish(new Error("Upload cancelled"));
+    armStall();
+    xhr.send(file);
+  });
+}
+
+/**
+ * PUT a file or part to a presigned URL, retrying network errors and 5xx.
+ * A 403 (usually an expired URL) is thrown with `status: 403` so the caller
+ * can fetch a fresh URL and try again.
+ */
 export function uploadToPresignedUrl(
   url: string,
   file: File | Blob,
   contentType: string,
   onProgress: (percent: number) => void,
   signal?: AbortSignal,
-  attempt = 1,
 ): Promise<string | null> {
-  return new Promise((resolve, reject) => {
-    throwIfAborted(signal);
-    const xhr = new XMLHttpRequest();
-    let settled = false;
-    const cleanup = () => {
-      signal?.removeEventListener("abort", abortUpload);
-    };
-    const fail = async (error: Error, retryable: boolean) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      if (retryable && attempt < MAX_UPLOAD_ATTEMPTS && !signal?.aborted) {
-        const delay = Math.min(5000, 300 * 2 ** (attempt - 1));
-        await sleep(delay + Math.random() * 250);
-        try {
-          const etag = await uploadToPresignedUrl(
-            url,
-            file,
-            contentType,
-            onProgress,
-            signal,
-            attempt + 1,
-          );
-          resolve(etag);
-        } catch (retryError) {
-          reject(retryError);
-        }
-        return;
-      }
-      reject(error);
-    };
-    const abortUpload = () => {
-      xhr.abort();
-      void fail(new Error("Upload cancelled"), false);
-    };
-    xhr.open("PUT", url);
-    xhr.timeout = 120000;
-    xhr.setRequestHeader("Content-Type", contentType);
-    signal?.addEventListener("abort", abortUpload, { once: true });
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) {
-        const percent = (e.loaded / e.total) * 100;
-        onProgress(percent);
-      }
-    };
-    xhr.onload = () => {
-      if (settled) return;
-      if (xhr.status >= 200 && xhr.status < 300) {
-        settled = true;
-        cleanup();
-        const etag = xhr.getResponseHeader("ETag");
-        resolve(etag ? etag.replace(/"/g, "") : null);
-      } else {
-        void fail(
-          new Error(`Upload failed with status ${xhr.status}`),
-          isRetryableStatus(xhr.status),
-        );
-      }
-    };
-    xhr.onerror = () => void fail(new Error("Upload failed"), true);
-    xhr.ontimeout = () => void fail(new Error("Upload timed out"), true);
-    xhr.send(file);
+  return withRetry(() => putOnce(url, file, contentType, onProgress, signal), {
+    signal,
   });
 }
 export async function uploadMultipartToS3(
@@ -191,7 +331,7 @@ export async function uploadMultipartToS3(
     file.size,
   );
   if (init.error || !init.success || !init.uploadId) {
-    throw new Error(init.error || "Failed to initiate multipart upload");
+    throw serverError(init.error, "Failed to initiate multipart upload");
   }
   const { uploadId, s3Key, thumbnailS3Key, thumbnailUploadUrl, mediaId } = init;
   try {
@@ -210,7 +350,7 @@ export async function uploadMultipartToS3(
       const batch = partNumbers.slice(i, i + URL_BATCH_SIZE);
       const result = await getMultipartPresignedUrls(s3Key, uploadId, batch);
       if (result.error || !result.urls) {
-        throw new Error(result.error || "Failed to get part URLs");
+        throw serverError(result.error, "Failed to get part URLs");
       }
       partUrls.push(...result.urls);
     }
@@ -250,7 +390,7 @@ export async function uploadMultipartToS3(
     parts.sort((a, b) => a.PartNumber - b.PartNumber);
     const complete = await completeMultipart(s3Key, uploadId, parts);
     if (complete.error) {
-      throw new Error(complete.error || "Failed to complete multipart upload");
+      throw serverError(complete.error, "Failed to complete multipart upload");
     }
     return { s3Key, thumbnailS3Key, thumbnailUploadUrl, mediaId };
   } catch (error) {
@@ -262,39 +402,49 @@ export async function uploadMultipartToS3(
     throw error;
   }
 }
-export async function generateThumbnail(
+/**
+ * A single poster frame for a video: at most 720px on the long side, JPEG
+ * q0.7. Never throws (except on cancel) and never loads the file into memory;
+ * the video element streams from an object URL.
+ */
+export async function generateVideoPoster(
   file: File,
   signal?: AbortSignal,
-): Promise<Blob | null> {
+): Promise<{ blob: Blob | null; width: number | null; height: number | null }> {
+  const empty = { blob: null, width: null, height: null };
+  const video = document.createElement("video");
+  const url = URL.createObjectURL(file);
   try {
-    throwIfAborted(signal);
-    const { lowEndDevice } = getConnectionProfile();
-    if (lowEndDevice && file.type.startsWith("video/")) {
-      return null;
-    }
-    if (file.type.startsWith("image/")) {
-      return await generateImageThumbnail(file);
-    }
-    if (file.type.startsWith("video/")) {
-      return await generateVideoThumbnail(file, signal);
-    }
-  } catch (error) {
-    logger.warn("Client thumbnail generation failed:", error);
-  }
-  return null;
-}
-
-async function generateImageThumbnail(file: File): Promise<Blob | null> {
-  const bitmap = await createImageBitmap(file, {
-    colorSpaceConversion: "default",
-    imageOrientation: "from-image",
-  });
-  try {
-    return await drawThumbnail(bitmap.width, bitmap.height, (ctx, size) => {
-      ctx.drawImage(bitmap, 0, 0, size.width, size.height);
+    video.preload = "metadata";
+    video.muted = true;
+    video.playsInline = true;
+    video.src = url;
+    await waitForVideoEvent(video, "loadedmetadata", signal);
+    const width = video.videoWidth || null;
+    const height = video.videoHeight || null;
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    video.currentTime = duration > 2 ? 1 : duration / 2;
+    await waitForVideoEvent(video, "seeked", signal);
+    if (!width || !height) return empty;
+    const scale = Math.min(1, POSTER_MAX_SIZE / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) return { ...empty, width, height };
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, "image/jpeg", 0.7);
     });
+    return { blob, width, height };
+  } catch (error) {
+    if (isCancelledError(error)) throw error;
+    logger.warn("Video poster generation failed:", error);
+    return empty;
   } finally {
-    bitmap.close();
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(url);
   }
 }
 
@@ -330,35 +480,6 @@ function waitForVideoEvent(
   });
 }
 
-async function generateVideoThumbnail(file: File, signal?: AbortSignal) {
-  const video = document.createElement("video");
-  const url = URL.createObjectURL(file);
-  try {
-    video.preload = "metadata";
-    video.muted = true;
-    video.playsInline = true;
-    video.src = url;
-    await waitForVideoEvent(video, "loadedmetadata", signal);
-    const seekTo = Number.isFinite(video.duration)
-      ? Math.min(1, Math.max(0, video.duration / 10))
-      : 0;
-    video.currentTime = seekTo;
-    await waitForVideoEvent(video, "seeked", signal);
-    throwIfAborted(signal);
-    return await drawThumbnail(
-      video.videoWidth,
-      video.videoHeight,
-      (ctx, size) => {
-        ctx.drawImage(video, 0, 0, size.width, size.height);
-      },
-    );
-  } finally {
-    video.removeAttribute("src");
-    video.load();
-    URL.revokeObjectURL(url);
-  }
-}
-
 export async function generateVideoThumbnailFromUrl(
   src: string,
   signal?: AbortSignal,
@@ -375,7 +496,7 @@ export async function generateVideoThumbnailFromUrl(
       : 0;
     video.currentTime = seekTo;
     await waitForVideoEvent(video, "seeked", signal);
-    throwIfAborted(signal);
+    if (signal?.aborted) throw new Error("Upload cancelled");
     return await drawThumbnail(
       video.videoWidth,
       video.videoHeight,
@@ -388,6 +509,8 @@ export async function generateVideoThumbnailFromUrl(
     video.load();
   }
 }
+
+const THUMBNAIL_SIZE = 400;
 
 async function drawThumbnail(
   sourceWidth: number,
@@ -459,7 +582,7 @@ export async function extractMetadata(file: File): Promise<{
   takenAt: Date | null;
   duration?: number;
 }> {
-  if (file.type.startsWith("image/")) {
+  if (file.type.startsWith("image/") || looksLikeHeic(file)) {
     try {
       const exifr = await import("exifr");
       const exif = await exifr.parse(file, {
@@ -510,4 +633,125 @@ export async function extractMetadata(file: File): Promise<{
     height: null,
     takenAt: new Date(file.lastModified),
   };
+}
+
+const EXTENSION_MIME: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  avif: "image/avif",
+  tif: "image/tiff",
+  tiff: "image/tiff",
+  mp4: "video/mp4",
+  m4v: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+  avi: "video/x-msvideo",
+  mkv: "video/x-matroska",
+};
+
+export function looksLikeHeic(file: Pick<File, "name" | "type">) {
+  return (
+    /^image\/hei[cf]/i.test(file.type) || /\.(heic|heif)$/i.test(file.name)
+  );
+}
+
+/** Some browsers hand over files with an empty type; recover it by extension. */
+export function withInferredType(file: File): File {
+  if (file.type) return file;
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const type = EXTENSION_MIME[ext];
+  return type
+    ? new File([file], file.name, { type, lastModified: file.lastModified })
+    : file;
+}
+
+export function isSupportedUploadType(file: Pick<File, "name" | "type">) {
+  return (
+    looksLikeHeic(file) ||
+    ALLOWED_IMAGE_TYPES.includes(file.type) ||
+    ALLOWED_VIDEO_TYPES.includes(file.type)
+  );
+}
+
+export type PreparedImage = {
+  file: File;
+  metadata: Awaited<ReturnType<typeof extractMetadata>>;
+};
+
+/**
+ * HEIC/HEIF -> JPEG in the browser. EXIF is read from the original first
+ * (the converted JPEG carries none), then the decoder is loaded lazily so it
+ * costs nothing unless a HEIC photo is actually picked.
+ */
+export async function convertHeicToJpeg(
+  original: File,
+  signal?: AbortSignal,
+): Promise<PreparedImage> {
+  if (signal?.aborted) throw new Error("Upload cancelled");
+  try {
+    // Metadata must not block an otherwise readable photo indefinitely.
+    let metadataTimer: ReturnType<typeof setTimeout> | undefined;
+    const fallbackMetadata = {
+      exifData: null,
+      width: null,
+      height: null,
+      takenAt: new Date(original.lastModified),
+    };
+    const metadataJob = Promise.race([
+      extractMetadata(original),
+      new Promise<typeof fallbackMetadata>((resolve) => {
+        metadataTimer = setTimeout(() => resolve(fallbackMetadata), 5000);
+      }),
+    ]).finally(() => clearTimeout(metadataTimer));
+    const [metadata, blob] = await Promise.all([
+      metadataJob,
+      decodeHeic(original, signal),
+    ]);
+    if (signal?.aborted) throw new Error("Upload cancelled");
+    const file = new File(
+      [blob],
+      original.name.replace(/\.(heic|heif)$/i, "") + ".jpg",
+      { type: "image/jpeg", lastModified: original.lastModified },
+    );
+    let width: number | null = null;
+    let height: number | null = null;
+    try {
+      const bitmap = await createImageBitmap(file);
+      width = bitmap.width;
+      height = bitmap.height;
+      bitmap.close();
+    } catch {
+      // Dimensions are optional; the server reads them again anyway.
+    }
+    const exifData = metadata.exifData
+      ? {
+          ...metadata.exifData,
+          width: width ?? undefined,
+          height: height ?? undefined,
+          // Pixels are already upright after conversion.
+          orientation: undefined,
+        }
+      : null;
+    return {
+      file,
+      metadata: {
+        exifData,
+        width,
+        height,
+        takenAt: metadata.takenAt,
+      },
+    };
+  } catch (error) {
+    if (isCancelledError(error)) throw error;
+    logger.warn("HEIC conversion failed:", error);
+    throw new UploadError(
+      error instanceof Error && error.message.includes("timed out")
+        ? error.message
+        : "Couldn't read this HEIC photo. Retry, or export it as JPEG if it keeps failing.",
+      { retryable: true },
+    );
+  }
 }

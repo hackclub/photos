@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { and, eq, inArray, isNull, lte } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, lte, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   media,
@@ -626,7 +626,7 @@ function personalBlocks(rows: QueueRow[]): SlackBlock[] {
   const count = rows.length;
   const actors = unique(rows.map((r) => actorLabel(r, true))).slice(0, 3);
   const event = linked(
-    first.metadata?.eventName || "event",
+    first.metadata?.eventName || "an album",
     eventUrl(first.metadata?.eventSlug, first.eventId),
   );
   const photos = unique(
@@ -685,7 +685,7 @@ function feedBlocks(rows: QueueRow[]): SlackBlock[] {
   const count = rows.length;
   const actor = actorLabel(first, false);
   const event = linked(
-    first.metadata?.eventName || "event",
+    first.metadata?.eventName || "an album",
     eventUrl(first.metadata?.eventSlug, first.eventId),
   );
   const commentPreview = quoteCommentPreview(rows[0]?.metadata?.commentPreview);
@@ -741,54 +741,72 @@ async function destinationFor(rows: QueueRow[]) {
 }
 
 export async function flushSlackNotificationBatches(limit = 50) {
+  const now = new Date();
   const due = (await db.query.slackNotificationQueue.findMany({
     where: and(
       eq(slackNotificationQueue.status, "pending"),
-      lte(slackNotificationQueue.scheduledFor, new Date()),
+      lte(slackNotificationQueue.scheduledFor, now),
     ),
+    orderBy: [slackNotificationQueue.scheduledFor],
     limit,
   })) as QueueRow[];
-  const keys = unique(
-    due.map(
-      (r) =>
-        `${r.recipientUserId || ""}|${r.channelId || ""}|${r.category}|${r.actionKey}`,
-    ),
-  );
+  // Group in one pass instead of re-querying once per batch.
+  const groups = new Map<string, QueueRow[]>();
+  for (const row of due) {
+    const key = `${row.recipientUserId || ""}|${row.channelId || ""}|${row.category}|${row.actionKey}`;
+    const rows = groups.get(key) ?? [];
+    if (rows.length < MAX_BATCH_ITEMS) rows.push(row);
+    groups.set(key, rows);
+  }
+  // A previous invocation may have died after claiming a batch. Reclaim only
+  // after a grace period so a slow Slack call is not sent twice.
+  const staleBefore = new Date(now.getTime() - 5 * 60_000);
   let sent = 0;
-  for (const key of keys) {
-    const [recipientUserId, channelId, category, actionKey] = key.split("|");
-    const rows = (await db.query.slackNotificationQueue.findMany({
-      where: and(
-        eq(slackNotificationQueue.status, "pending"),
-        eq(slackNotificationQueue.category, category as Category),
-        eq(slackNotificationQueue.actionKey, actionKey),
-        lte(slackNotificationQueue.scheduledFor, new Date()),
-        recipientUserId
-          ? eq(slackNotificationQueue.recipientUserId, recipientUserId)
-          : eq(slackNotificationQueue.channelId, channelId),
-      ),
-      limit: MAX_BATCH_ITEMS,
-    })) as QueueRow[];
-    if (!rows.length) continue;
-    const ids = rows.map((r) => r.id);
-    await db
+  for (const rows of groups.values()) {
+    const ids = rows.map((row) => row.id);
+    const claimed = (await db
       .update(slackNotificationQueue)
       .set({ status: "sending", updatedAt: new Date() })
-      .where(inArray(slackNotificationQueue.id, ids));
+      .where(
+        and(
+          inArray(slackNotificationQueue.id, ids),
+          or(
+            eq(slackNotificationQueue.status, "pending"),
+            and(
+              eq(slackNotificationQueue.status, "sending"),
+              lt(slackNotificationQueue.updatedAt, staleBefore),
+            ),
+          ),
+        ),
+      )
+      .returning()) as QueueRow[];
+    if (claimed.length === 0) continue;
     try {
-      const channel = await destinationFor(rows);
+      const channel = await destinationFor(claimed);
       if (!channel) throw new Error("No Slack destination for batch");
       await slackApi("chat.postMessage", {
         channel,
-        text: isFeedRow(rows[0]) ? "Photos feed update" : "Photos notification",
+        text: isFeedRow(claimed[0])
+          ? "Photos feed update"
+          : "Photos notification",
         unfurl_links: false,
         unfurl_media: false,
-        blocks: isFeedRow(rows[0]) ? feedBlocks(rows) : personalBlocks(rows),
+        blocks: isFeedRow(claimed[0])
+          ? feedBlocks(claimed)
+          : personalBlocks(claimed),
       });
       await db
         .update(slackNotificationQueue)
         .set({ status: "sent", sentAt: new Date(), updatedAt: new Date() })
-        .where(inArray(slackNotificationQueue.id, ids));
+        .where(
+          and(
+            inArray(
+              slackNotificationQueue.id,
+              claimed.map((row) => row.id),
+            ),
+            eq(slackNotificationQueue.status, "sending"),
+          ),
+        );
       sent++;
     } catch (error) {
       logger.error({ error }, "Failed to send Slack notification batch");
@@ -799,10 +817,18 @@ export async function flushSlackNotificationBatches(limit = 50) {
           error: error instanceof Error ? error.message : "Unknown error",
           updatedAt: new Date(),
         })
-        .where(inArray(slackNotificationQueue.id, ids));
+        .where(
+          and(
+            inArray(
+              slackNotificationQueue.id,
+              claimed.map((row) => row.id),
+            ),
+            eq(slackNotificationQueue.status, "sending"),
+          ),
+        );
     }
   }
-  return { batches: keys.length, sent };
+  return { batches: groups.size, sent };
 }
 
 export async function publishSlackAppHome(slackUserId: string) {
@@ -824,7 +850,7 @@ export async function publishSlackAppHome(slackUserId: string) {
       type: "section",
       text: {
         type: "mrkdwn",
-        text: ":bell: Photos waits until nothing related to you has happened for *10 minutes*, then sends one short summary. Feed posts are also grouped, and private or unlisted events are never posted.",
+        text: ":bell: Photos waits until nothing related to you has happened for *10 minutes*, then sends one short summary. Feed posts are also grouped, and private or unlisted albums are never posted.",
       },
     },
     { type: "divider" },

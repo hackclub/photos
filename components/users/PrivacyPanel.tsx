@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { HiShieldCheck, HiTrash } from "react-icons/hi2";
 import {
   deleteAllFaceData,
   getPrivacyOverview,
   updatePrivacyPreferences,
 } from "@/app/actions/privacy";
 import ConfirmModal from "@/components/ui/ConfirmModal";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { Button } from "@/components/ui/kit";
 
 type Overview = Awaited<ReturnType<typeof getPrivacyOverview>>;
 
@@ -25,8 +26,8 @@ export default function PrivacyPanel() {
 
   if (!overview) {
     return (
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-6 text-zinc-500">
-        {error || "Loading privacy settings..."}
+      <div className="rounded-panel border border-line bg-surface p-5 text-sm text-ink-3">
+        {error || <LoadingSpinner label="Loading privacy settings…" />}
       </div>
     );
   }
@@ -56,7 +57,7 @@ export default function PrivacyPanel() {
   return (
     <div className="space-y-4">
       {error ? (
-        <p className="rounded-xl border border-red-900 bg-red-950/30 p-3 text-sm text-red-300">
+        <p className="rounded-ctl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
           {error}
         </p>
       ) : null}
@@ -71,7 +72,8 @@ export default function PrivacyPanel() {
           value={overview.counts.mentions}
         />
       </div>
-      <div className="divide-y divide-zinc-800 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
+      {isPending ? <LoadingSpinner size="sm" label="Updating privacy settings…" /> : null}
+      <div className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
         <Preference
           label="Public profile"
           description="Anyone can open your profile."
@@ -108,24 +110,22 @@ export default function PrivacyPanel() {
           onChange={(value) => update("autoSuggestionsEnabled", value)}
         />
       </div>
-      <div className="flex items-start justify-between gap-4 rounded-xl border border-red-950 bg-red-950/20 p-4">
+      <div className="flex items-start justify-between gap-4 rounded-panel border border-line bg-surface p-4">
         <div>
-          <p className="flex items-center gap-2 font-medium text-white">
-            <HiShieldCheck className="h-5 w-5 text-red-400" /> Face data
-          </p>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="text-sm font-medium text-ink">Face data</p>
+          <p className="mt-1 text-xs text-ink-3">
             Delete every saved template, pending suggestion, and future blur
             subscription.
           </p>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="danger"
+          size="sm"
           onClick={() => setConfirmDelete(true)}
           disabled={overview.counts.faceScans === 0 || isPending}
-          className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-red-900 px-3 py-2 text-sm font-medium text-red-300 disabled:opacity-40"
         >
-          <HiTrash className="h-4 w-4" /> Delete
-        </button>
+          Delete
+        </Button>
       </div>
       <ConfirmModal
         isOpen={confirmDelete}
@@ -149,9 +149,9 @@ export default function PrivacyPanel() {
 
 function DataCount({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-      <p className="text-2xl font-bold text-white">{value}</p>
-      <p className="mt-1 text-xs text-zinc-500">{label}</p>
+    <div className="rounded-panel border border-line bg-surface px-4 py-3">
+      <p className="text-sm text-ink-3">{label}</p>
+      <p className="mt-0.5 text-lg font-medium tabular-nums text-ink">{value}</p>
     </div>
   );
 }
@@ -170,10 +170,10 @@ function Preference({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex items-center justify-between gap-5 p-4">
+    <label className="flex items-center justify-between gap-5 px-4 py-3">
       <span>
-        <span className="block text-sm font-medium text-white">{label}</span>
-        <span className="mt-1 block text-xs text-zinc-500">{description}</span>
+        <span className="block text-sm font-medium text-ink">{label}</span>
+        <span className="mt-0.5 block text-xs text-ink-3">{description}</span>
       </span>
       <input
         type="checkbox"
@@ -181,7 +181,7 @@ function Preference({
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
-        className="h-4 w-4 accent-red-600 disabled:opacity-40"
+        className="size-4 accent-accent disabled:opacity-40"
       />
     </label>
   );

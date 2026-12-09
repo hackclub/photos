@@ -1,17 +1,13 @@
-import { count, desc, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
+import { getLibraryPage } from "@/app/actions/library";
+import { getAlbumsAndFolders } from "@/lib/albums";
 import { getSession } from "@/lib/auth";
 import { APP_URL } from "@/lib/constants";
 import { db } from "@/lib/db";
-import { leanMediaColumns } from "@/lib/db/lean-columns";
-import { media, mediaLikes, series } from "@/lib/db/schema";
-import { logger } from "@/lib/logger";
-import { toClientMedia } from "@/lib/media/client-media";
-import { getAssetProxyUrl, getMediaProxyUrl } from "@/lib/media/s3";
-import { createOgMetadata } from "@/lib/metadata";
-import { can, getAccessibleEventIds, getUserContext } from "@/lib/policy";
-
-const MAX_SERIES_PAGE_MEDIA = 2_000;
+import { media, series } from "@/lib/db/schema";
+import { createOgMetadata, createPageOgMetadata } from "@/lib/metadata";
+import { can, getUserContext } from "@/lib/policy";
 
 import SeriesDetailClient from "./SeriesDetailClient";
 export async function generateMetadata({
@@ -40,20 +36,25 @@ export async function generateMetadata({
       title: "Series Not Found",
     };
   }
+  if (seriesData.visibility !== "public")
+    return createPageOgMetadata("private");
   const title = `${seriesData.name} | Hack Club Photos`;
   const description =
     seriesData.description || `Photo series: ${seriesData.name}`;
   if (photo) {
     const photoMedia = await db.query.media.findFirst({
       where: eq(media.id, photo),
+      with: { event: { columns: { visibility: true } } },
     });
     const eventIds = new Set(seriesData.events.map((event) => event.id));
     if (
       photoMedia &&
+      photoMedia.blurStatus !== "pending" &&
+      photoMedia.event.visibility === "public" &&
       eventIds.has(photoMedia.eventId) &&
       (await can(ctx, "view", "media", photoMedia))
     ) {
-      const imagePath = `/media/${photoMedia.id}`;
+      const imagePath = `/api/og/photo/${photoMedia.id}.png`;
       return createOgMetadata({
         title: `${photoMedia.caption || photoMedia.filename} | ${seriesData.name}`,
         description,
@@ -76,129 +77,46 @@ export async function generateMetadata({
 }
 export default async function SeriesDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{
     slug: string;
+  }>;
+  searchParams: Promise<{
+    photo?: string;
   }>;
 }) {
   const session = await getSession();
   const ctx = await getUserContext(session?.id);
   const { slug } = await params;
+  const { photo: photoId } = await searchParams;
   const seriesData = await db.query.series.findFirst({
     where: eq(series.slug, slug),
-    with: {
-      events: {
-        orderBy: (events, { desc }) => [desc(events.createdAt)],
-      },
-    },
   });
-  if (!seriesData) {
-    notFound();
-  }
-  const canView = await can(ctx, "view", "series", seriesData);
-  if (!canView) {
+  if (!seriesData || !(await can(ctx, "view", "series", seriesData))) {
     notFound();
   }
   const canEdit = await can(ctx, "manage", "series", seriesData.id);
-  const accessibleEventIds = await getAccessibleEventIds(
-    ctx?.id,
-    seriesData.events,
-  );
-  const accessibleEvents = seriesData.events.filter((event) =>
-    accessibleEventIds.has(event.id),
-  );
-  const seriesEvents = accessibleEvents.map((event) => ({
-    ...(({ inviteCode: _inviteCode, ...safeEvent }) => safeEvent)(event),
-    isAdmin:
-      canEdit || !!ctx?.eventAdmins.some((admin) => admin.eventId === event.id),
-  }));
-  const eventIds = accessibleEvents.map((e) => e.id);
-  const allMedia =
-    eventIds.length > 0
-      ? await db.query.media.findMany({
-          where: inArray(media.eventId, eventIds),
-          columns: leanMediaColumns,
-          with: {
-            uploadedBy: {
-              columns: {
-                id: true,
-                preferredName: true,
-                handle: true,
-                slackId: true,
-              },
-            },
-          },
-          orderBy: desc(media.uploadedAt),
-          limit: MAX_SERIES_PAGE_MEDIA,
-        })
-      : [];
-  const likeCounts =
-    allMedia.length > 0
-      ? await db
-          .select({ mediaId: mediaLikes.mediaId, count: count() })
-          .from(mediaLikes)
-          .where(
-            inArray(
-              mediaLikes.mediaId,
-              allMedia.map((m) => m.id),
-            ),
-          )
-          .groupBy(mediaLikes.mediaId)
-      : [];
-  const likeCountByMediaId = new Map(
-    likeCounts.map((item) => [item.mediaId, item.count]),
-  );
-  const photoCount = allMedia.filter((m) =>
-    m.mimeType.startsWith("image/"),
-  ).length;
-  const videoCount = allMedia.filter((m) =>
-    m.mimeType.startsWith("video/"),
-  ).length;
-  const eventMediaUrls = new Map<string, string>();
-  for (const event of accessibleEvents) {
-    if (!event.bannerS3Key) {
-      const firstMedia = allMedia.find((m) => m.eventId === event.id);
-      if (firstMedia) {
-        try {
-          const url = getMediaProxyUrl(
-            firstMedia.id,
-            firstMedia.thumbnailS3Key ? "thumbnail" : "original",
-          );
-          eventMediaUrls.set(event.id, url);
-        } catch (error) {
-          logger.error(
-            `Error fetching URL for event ${event.id} media:`,
-            error,
-          );
-        }
-      }
-    }
-  }
-  let bannerUrl: string | null = null;
-  if (seriesData.bannerS3Key) {
-    bannerUrl = getAssetProxyUrl("series-banner", seriesData.id);
-  }
-  const eventBannerUrls = new Map<string, string>();
-  for (const event of accessibleEvents) {
-    if (event.bannerS3Key) {
-      eventBannerUrls.set(event.id, getAssetProxyUrl("event-banner", event.id));
-    }
-  }
+  const [{ albums }, page] = await Promise.all([
+    getAlbumsAndFolders(),
+    getLibraryPage({ scope: { kind: "series", seriesId: seriesData.id } }),
+  ]);
   return (
     <SeriesDetailClient
-      series={{ ...seriesData, events: seriesEvents }}
-      allMedia={allMedia.map((m) => ({
-        ...toClientMedia(m),
-        likeCount: likeCountByMediaId.get(m.id) ?? 0,
-      }))}
-      photoCount={photoCount}
-      videoCount={videoCount}
-      bannerUrl={bannerUrl}
-      eventBannerUrls={Object.fromEntries(eventBannerUrls)}
-      eventMediaUrls={Object.fromEntries(eventMediaUrls)}
+      series={{
+        id: seriesData.id,
+        name: seriesData.name,
+        description: seriesData.description,
+        visibility: seriesData.visibility,
+      }}
+      albums={albums.filter((album) => album.folder?.slug === seriesData.slug)}
       canEdit={canEdit}
-      currentUserId={session?.id}
-      isAdmin={canEdit}
+      viewer={
+        session ? { id: session.id, isAdmin: session.isGlobalAdmin } : null
+      }
+      initialItems={page.items}
+      initialCursor={page.nextCursor}
+      initialPhotoId={photoId}
     />
   );
 }

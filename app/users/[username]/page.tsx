@@ -1,11 +1,10 @@
 import { eq } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
-import { HiExclamationCircle } from "react-icons/hi2";
 import { getSession } from "@/lib/auth";
 import { APP_URL } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { facePrivacyPreferences, media, users } from "@/lib/db/schema";
-import { createOgMetadata } from "@/lib/metadata";
+import { createOgMetadata, createPageOgMetadata } from "@/lib/metadata";
 import { getUserContext } from "@/lib/policy";
 import { getUserDisplayName } from "@/lib/user-display";
 import UserProfileClient from "./UserProfileClient";
@@ -35,31 +34,30 @@ export async function generateMetadata({
     });
     if (target) user = target;
   }
-  if (!user) {
+  if (!user || user.isBanned || user.deletedAt) {
     return {
       title: "User Not Found",
     };
   }
-  const [privacy, viewerSession] = await Promise.all([
-    db.query.facePrivacyPreferences.findFirst({
-      where: eq(facePrivacyPreferences.userId, user.id),
-      columns: { hideProfile: true },
-    }),
-    getSession(),
-  ]);
-  if (privacy?.hideProfile && viewerSession?.id !== user.id) {
-    const viewer = await getUserContext(viewerSession?.id);
-    if (!viewer?.isGlobalAdmin) return { title: "User Not Found" };
-  }
+  const privacy = await db.query.facePrivacyPreferences.findFirst({
+    where: eq(facePrivacyPreferences.userId, user.id),
+    columns: { hideProfile: true },
+  });
+  if (privacy?.hideProfile) return createPageOgMetadata("private");
   const displayName = getUserDisplayName(user);
   const title = `${displayName}${user.handle ? ` (@${user.handle})` : ""} | Hack Club Photos`;
   const description = user.bio || `@${user.handle} on Hack Club Photos`;
   if (photo) {
     const photoMedia = await db.query.media.findFirst({
       where: eq(media.id, photo),
+      with: { event: { columns: { visibility: true } } },
     });
-    if (photoMedia?.uploadedById === user.id) {
-      const imagePath = `/media/${photoMedia.id}`;
+    if (
+      photoMedia?.uploadedById === user.id &&
+      photoMedia.blurStatus !== "pending" &&
+      photoMedia.event.visibility === "public"
+    ) {
+      const imagePath = `/api/og/photo/${photoMedia.id}.png`;
       return createOgMetadata({
         title: `${photoMedia.caption || photoMedia.filename} | ${displayName}`,
         description,
@@ -145,29 +143,20 @@ export default async function UserProfilePage({
   }
   if (user.isBanned) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-zinc-900 rounded-xl border border-zinc-800 p-8 text-center">
-          <div className="w-24 h-24 rounded-full bg-red-600/10 flex items-center justify-center mx-auto mb-6 border-4 border-zinc-900 shadow-xl">
-            <HiExclamationCircle className="w-12 h-12 text-red-600" />
-          </div>
-          <h1 className="text-2xl font-bold text-white mb-1">User Banned</h1>
-          {user.handle && (
-            <p className="text-lg text-zinc-500 font-medium mb-6">
-              @{user.handle}
-            </p>
-          )}
-          <p className="text-zinc-400 mb-8">
-            This user has been banned from Hack Club Photos.
+      <div className="mx-auto max-w-sm px-6 py-12 text-center">
+        <p className="text-base font-medium text-ink">User banned</p>
+        {user.handle ? (
+          <p className="mt-1 text-sm text-ink-3">@{user.handle}</p>
+        ) : null}
+        <p className="mt-3 text-sm text-ink-2">
+          This user has been banned from Hack Club Photos.
+        </p>
+        {isAdmin && user.banReason ? (
+          <p className="mt-5 rounded-ctl border border-line bg-surface p-3 text-left text-sm text-ink-2">
+            <span className="mb-1 block text-xs text-ink-3">Reason</span>
+            {user.banReason}
           </p>
-          {isAdmin && user.banReason && (
-            <div className="bg-black/50 rounded-lg p-4 text-sm text-zinc-300 border border-zinc-800">
-              <span className="font-medium text-zinc-500 block mb-1 uppercase text-xs tracking-wider">
-                Reason
-              </span>
-              {user.banReason}
-            </div>
-          )}
-        </div>
+        ) : null}
       </div>
     );
   }

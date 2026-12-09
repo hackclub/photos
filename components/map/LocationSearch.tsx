@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { HiArrowPath, HiMagnifyingGlass, HiMapPin } from "react-icons/hi2";
+import { HiMagnifyingGlass, HiMapPin } from "react-icons/hi2";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 import { NOMINATIM_API_URL } from "@/lib/constants";
 
@@ -144,7 +145,7 @@ export default function LocationSearch({
       <div className="relative">
         <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
           {loading ? (
-            <HiArrowPath className="w-5 h-5 text-zinc-500 animate-spin" />
+            <LoadingSpinner size="sm" />
           ) : (
             <HiMagnifyingGlass className="w-5 h-5 text-zinc-500" />
           )}

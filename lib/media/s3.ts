@@ -216,6 +216,29 @@ export async function getSignedDownloadUrl(
   return await getSignedUrl(s3Client, command, { expiresIn });
 }
 
+/**
+ * Signed GET for the original bytes. Lets the browser stream videos and
+ * downloads straight from storage instead of through the app server.
+ */
+export async function getSignedOriginalUrl(
+  key: string,
+  options: {
+    contentType?: string;
+    disposition?: string;
+    expiresIn?: number;
+  } = {},
+): Promise<string> {
+  const command = new GetObjectCommand({
+    Bucket: s3BucketName,
+    Key: key,
+    ResponseContentType: options.contentType,
+    ResponseContentDisposition: options.disposition,
+  });
+  return await getSignedUrl(s3Client, command, {
+    expiresIn: options.expiresIn ?? 3600,
+  });
+}
+
 export async function createMultipartUpload(
   key: string,
   contentType: string,
@@ -442,6 +465,10 @@ async function computeDetailedStorageStats(): Promise<{
             }
           }
         } else if (key.startsWith("thumbnails/")) {
+          breakdown.thumbnails.size += size;
+          breakdown.thumbnails.count++;
+        } else if (key.startsWith("derived/")) {
+          // Generated thumbnails and display sizes share one derivative prefix.
           breakdown.thumbnails.size += size;
           breakdown.thumbnails.count++;
         } else if (key.startsWith("users/")) {

@@ -11,37 +11,63 @@ import {
   useRef,
   useState,
 } from "react";
-import { finalizeUpload, getPresignedUrl } from "@/app/actions/upload";
+import {
+  checkDuplicateUploads,
+  finalizeUpload,
+  getPresignedUrl,
+} from "@/app/actions/upload";
 import { logger } from "@/lib/client-logger";
 import {
-  ALLOWED_IMAGE_TYPES,
   ALLOWED_VIDEO_TYPES,
+  convertHeicToJpeg,
   extractMetadata,
-  generateThumbnail,
+  generateVideoPoster,
   getAdaptiveUploadLimits,
+  isCancelledError,
+  isOnline,
+  isRetryableError,
+  isSupportedUploadType,
+  looksLikeHeic,
   MAX_CONCURRENT_PROCESSING,
   MAX_CONCURRENT_UPLOADS,
   MAX_IMAGE_SIZE,
   MAX_VIDEO_SIZE,
+  serverError,
+  UploadError,
   type UploadFile,
   uploadMultipartToS3,
   uploadToPresignedUrl,
+  withInferredType,
+  withRetry,
 } from "@/lib/media/browser-utils";
 import type { ExifData } from "@/lib/media/exif";
+import { dispatchPhotosUploaded } from "@/lib/media/upload-events";
 
 interface UploadContextType {
   files: UploadFile[];
-  addFiles: (files: File[], eventId: string) => void;
+  addFiles: (
+    files: File[],
+    eventId: string,
+    options?: { eventSlug?: string },
+  ) => void;
+  /** Remove a row; aborts it if it is still running. */
   removeFile: (id: string) => void;
+  /** Cancel every running or waiting upload. */
   cancelUpload: () => void;
+  /** Cancel one running or waiting upload. */
+  cancelFile: (id: string) => void;
+  retryFile: (id: string) => void;
+  retryAll: () => void;
   isUploading: boolean;
   isMinimized: boolean;
   setIsMinimized: (minimized: boolean) => void;
+  /** Drops finished rows (done, duplicate, failed, cancelled). */
   clearCompleted: () => void;
   error: string | null;
   setError: (error: string | null) => void;
   uploadSpeed: number;
   timeRemaining: number | null;
+  online: boolean;
 }
 const UploadContext = createContext<UploadContextType | null>(null);
 const INITIAL_LIVE_CONCURRENCY = 10;
@@ -55,6 +81,49 @@ const MIN_EFFICIENT_BYTES_PER_UPLOAD = 1.25 * 1024 * 1024;
 const SLOW_UPLOAD_BYTES_PER_SECOND = 1.5 * 1024 * 1024;
 const PROCESSING_FAST_MS = 6000;
 const PROCESSING_SLOW_MS = 18000;
+const MULTIPART_THRESHOLD = 100 * 1024 * 1024;
+const DUPLICATE_CHECK_CHUNK = 2000;
+const MAX_HEIC_CONVERSIONS = 2;
+
+type Prepared = {
+  file: File;
+  metadata: {
+    exifData: ExifData | null;
+    width: number | null;
+    height: number | null;
+    takenAt: Date | null;
+  };
+  poster: Blob | null;
+};
+
+const isActive = (f: UploadFile) =>
+  f.status === "uploading" || f.status === "processing";
+const isWaiting = (f: UploadFile) => f.status === "pending";
+const isRunnable = (f: UploadFile) => isActive(f) || isWaiting(f);
+
+/** Tiny counting semaphore so a big HEIC import doesn't decode 40 at once. */
+function createLimiter(max: number) {
+  let running = 0;
+  const queue: (() => void)[] = [];
+  return async function run<T>(task: () => Promise<T>): Promise<T> {
+    if (running >= max) {
+      await new Promise<void>((resolve) => queue.push(resolve));
+    }
+    running += 1;
+    try {
+      return await task();
+    } finally {
+      running -= 1;
+      queue.shift()?.();
+    }
+  };
+}
+
+function readableError(error: unknown) {
+  if (error instanceof UploadError) return error.message;
+  if (!isOnline()) return "No connection";
+  return "Upload failed. Try again.";
+}
 
 export function useUpload() {
   const context = useContext(UploadContext);
@@ -71,6 +140,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [uploadSpeed, setUploadSpeed] = useState(0);
   const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
+  const [online, setOnline] = useState(true);
   const lastBytesLoadedRef = useRef<number>(0);
   const lastTimeRef = useRef<number>(Date.now());
   const smoothedSpeedRef = useRef<number>(0);
@@ -81,53 +151,96 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   const lastConcurrencyChangeRef = useRef<number>(0);
   const stableFastSamplesRef = useRef(0);
   const processingDurationRef = useRef(0);
+  /** Rows waiting on the once-per-batch duplicate check. */
+  const heldRef = useRef(new Set<string>());
+  /** Converted/extracted data, kept so a retry never redoes the heavy work. */
+  const preparedRef = useRef(new Map<string, Prepared>());
+  const lastProgressRef = useRef(new Map<string, number>());
+  const successSinceRefreshRef = useRef(false);
+  const heicLimiterRef = useRef(createLimiter(MAX_HEIC_CONVERSIONS));
   useEffect(() => {
     filesRef.current = files;
   }, [files]);
   useEffect(() => {
     return () => {
       filesRef.current.forEach((f) => {
-        URL.revokeObjectURL(f.preview);
+        if (f.preview) URL.revokeObjectURL(f.preview);
       });
     };
   }, []);
-  const addFiles = useCallback((newFiles: File[], eventId: string) => {
-    const validFiles: File[] = [];
-    const rejectedFiles: string[] = [];
-    newFiles.forEach((file) => {
-      if (
-        !ALLOWED_IMAGE_TYPES.includes(file.type) &&
-        !ALLOWED_VIDEO_TYPES.includes(file.type)
-      ) {
-        rejectedFiles.push(`${file.name} (unsupported file type)`);
+  useEffect(() => {
+    setOnline(isOnline());
+    const up = () => setOnline(true);
+    const down = () => setOnline(false);
+    window.addEventListener("online", up);
+    window.addEventListener("offline", down);
+    return () => {
+      window.removeEventListener("online", up);
+      window.removeEventListener("offline", down);
+    };
+  }, []);
+
+  const patchFile = useCallback((id: string, patch: Partial<UploadFile>) => {
+    setFiles((prev) =>
+      prev.map((f) => {
+        if (f.id !== id) return f;
+        if (patch.preview !== undefined && f.preview !== patch.preview) {
+          if (f.preview) URL.revokeObjectURL(f.preview);
+        }
+        return { ...f, ...patch };
+      }),
+    );
+  }, []);
+
+  const setProgress = useCallback(
+    (id: string, percent: number) => {
+      const next = Math.min(90, Math.round(percent * 0.9));
+      if (lastProgressRef.current.get(id) === next) return;
+      lastProgressRef.current.set(id, next);
+      patchFile(id, { progress: next });
+    },
+    [patchFile],
+  );
+
+  const addFiles = useCallback(
+    (newFiles: File[], eventId: string, options?: { eventSlug?: string }) => {
+      const validFiles: File[] = [];
+      const rejectedFiles: string[] = [];
+      newFiles.map(withInferredType).forEach((file) => {
+        if (!isSupportedUploadType(file)) {
+          rejectedFiles.push(`${file.name} (unsupported file type)`);
+          return;
+        }
+        const isVideo = ALLOWED_VIDEO_TYPES.includes(file.type);
+        if (!isVideo && file.size > MAX_IMAGE_SIZE) {
+          rejectedFiles.push(`${file.name} (image too large > 50MB)`);
+          return;
+        }
+        if (isVideo && file.size > MAX_VIDEO_SIZE) {
+          rejectedFiles.push(`${file.name} (video too large > 5GB)`);
+          return;
+        }
+        validFiles.push(file);
+      });
+      if (rejectedFiles.length > 0) {
+        const count = rejectedFiles.length;
+        const message =
+          count === 1
+            ? `File rejected: ${rejectedFiles[0]}`
+            : `${count} files rejected: ${rejectedFiles.slice(0, 3).join(", ")}${count > 3 ? ` and ${count - 3} more` : ""}`;
+        setError(message);
+      }
+      if (validFiles.length === 0) {
+        if (rejectedFiles.length > 0) {
+          track("upload_rejected", {
+            event_id: eventId,
+            rejected_count: rejectedFiles.length,
+            attempted_count: newFiles.length,
+          });
+        }
         return;
       }
-      if (file.type.startsWith("image/") && file.size > MAX_IMAGE_SIZE) {
-        rejectedFiles.push(`${file.name} (image too large > 50MB)`);
-        return;
-      }
-      if (file.type.startsWith("video/") && file.size > MAX_VIDEO_SIZE) {
-        rejectedFiles.push(`${file.name} (video too large > 5GB)`);
-        return;
-      }
-      validFiles.push(file);
-    });
-    if (rejectedFiles.length > 0) {
-      const count = rejectedFiles.length;
-      const message =
-        count === 1
-          ? `File rejected: ${rejectedFiles[0]}`
-          : `${count} files rejected: ${rejectedFiles.slice(0, 3).join(", ")}${count > 3 ? ` and ${count - 3} more` : ""}`;
-      setError(message);
-    }
-    if (validFiles.length > 0) {
-      const totalBytes = validFiles.reduce((sum, file) => sum + file.size, 0);
-      const imageCount = validFiles.filter((file) =>
-        file.type.startsWith("image/"),
-      ).length;
-      const videoCount = validFiles.filter((file) =>
-        file.type.startsWith("video/"),
-      ).length;
+
       const batchId = crypto.randomUUID?.() ?? Math.random().toString(36);
       activeBatchIdRef.current = batchId;
       track("upload_added", {
@@ -135,272 +248,410 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
         event_id: eventId,
         file_count: validFiles.length,
         rejected_count: rejectedFiles.length,
-        image_count: imageCount,
-        video_count: videoCount,
-        total_bytes: totalBytes,
+        image_count: validFiles.filter(
+          (f) => !ALLOWED_VIDEO_TYPES.includes(f.type),
+        ).length,
+        video_count: validFiles.filter((f) =>
+          ALLOWED_VIDEO_TYPES.includes(f.type),
+        ).length,
+        total_bytes: validFiles.reduce((sum, f) => sum + f.size, 0),
       });
-    } else if (rejectedFiles.length > 0) {
-      track("upload_rejected", {
-        event_id: eventId,
-        rejected_count: rejectedFiles.length,
-        attempted_count: newFiles.length,
-      });
-    }
-    const uploadFiles: UploadFile[] = validFiles.map((file) => ({
-      id: Math.random().toString(36).substring(7),
-      file,
-      preview: URL.createObjectURL(file),
-      status: "pending",
-      progress: 0,
-      eventId,
-    }));
-    setFiles((prev) => [...prev, ...uploadFiles]);
-    setIsUploading(true);
-    setIsMinimized(false);
-  }, []);
-  const removeFile = useCallback((id: string) => {
-    setFiles((prev) => {
-      const file = prev.find((f) => f.id === id);
-      if (file) {
-        URL.revokeObjectURL(file.preview);
-        file.abortController?.abort();
+
+      let eventSlug = options?.eventSlug;
+      if (!eventSlug) {
+        const album = document
+          .querySelector("[data-upload-album]")
+          ?.getAttribute("data-upload-album");
+        const match = window.location.pathname.match(/^\/events\/([^/]+)/);
+        if (match && (!album || album === eventId)) eventSlug = match[1];
       }
-      return prev.filter((f) => f.id !== id);
-    });
+
+      // Same (name, size, lastModified) twice in a batch or already queued.
+      const seen = new Set(
+        filesRef.current
+          .filter((f) => f.eventId === eventId && f.status !== "cancelled")
+          .map((f) => `${f.file.name}:${f.file.size}:${f.file.lastModified}`),
+      );
+      const rows: UploadFile[] = validFiles.map((file) => {
+        const key = `${file.name}:${file.size}:${file.lastModified}`;
+        const repeated = seen.has(key);
+        seen.add(key);
+        const kind = ALLOWED_VIDEO_TYPES.includes(file.type)
+          ? "video"
+          : "image";
+        return {
+          id: crypto.randomUUID?.() ?? Math.random().toString(36).slice(2),
+          file,
+          // HEIC can't be shown by most browsers until it is converted.
+          preview:
+            kind === "image" && !looksLikeHeic(file)
+              ? URL.createObjectURL(file)
+              : "",
+          status: repeated ? "duplicate" : "pending",
+          progress: 0,
+          eventId,
+          eventSlug,
+          kind,
+        };
+      });
+      const checkable = rows.filter(
+        (row) => row.status === "pending" && !looksLikeHeic(row.file),
+      );
+      rows.forEach((row) => {
+        if (row.status === "pending") heldRef.current.add(row.id);
+      });
+      setFiles((prev) => [...prev, ...rows]);
+      setIsUploading(true);
+      setIsMinimized(false);
+
+      void (async () => {
+        const duplicateIds = new Set<string>();
+        try {
+          for (let i = 0; i < checkable.length; i += DUPLICATE_CHECK_CHUNK) {
+            const chunk = checkable.slice(i, i + DUPLICATE_CHECK_CHUNK);
+            const { duplicates } = await checkDuplicateUploads(
+              eventId,
+              chunk.map((row) => ({
+                name: row.file.name,
+                size: row.file.size,
+              })),
+            );
+            duplicates.forEach((index) => {
+              if (chunk[index]) duplicateIds.add(chunk[index].id);
+            });
+          }
+        } catch (checkError) {
+          // Never block an upload because the pre-check failed.
+          logger.warn("Duplicate check failed:", checkError);
+        }
+        rows.forEach((row) => {
+          heldRef.current.delete(row.id);
+        });
+        setFiles((prev) =>
+          prev.map((f) =>
+            duplicateIds.has(f.id) && f.status === "pending"
+              ? { ...f, status: "duplicate" }
+              : f,
+          ),
+        );
+      })();
+    },
+    [],
+  );
+
+  const abortAndForget = useCallback((file: UploadFile) => {
+    file.abortController?.abort();
+    heldRef.current.delete(file.id);
+    preparedRef.current.delete(file.id);
+    lastProgressRef.current.delete(file.id);
   }, []);
+
+  const removeFile = useCallback(
+    (id: string) => {
+      const file = filesRef.current.find((f) => f.id === id);
+      if (file) {
+        if (file.preview) URL.revokeObjectURL(file.preview);
+        abortAndForget(file);
+      }
+      setFiles((prev) => prev.filter((f) => f.id !== id));
+    },
+    [abortAndForget],
+  );
+
+  const cancelFile = useCallback((id: string) => {
+    const file = filesRef.current.find((f) => f.id === id);
+    if (!file || !isRunnable(file)) return;
+    file.abortController?.abort();
+    heldRef.current.delete(id);
+    setFiles((prev) =>
+      prev.map((f) =>
+        f.id === id ? { ...f, status: "cancelled", error: undefined } : f,
+      ),
+    );
+  }, []);
+
   const cancelUpload = useCallback(() => {
     track("upload_cancelled", {
       batch_id: activeBatchIdRef.current,
       total_count: filesRef.current.length,
-      active_count: filesRef.current.filter(
-        (f) => f.status === "uploading" || f.status === "pending",
-      ).length,
+      active_count: filesRef.current.filter(isRunnable).length,
     });
-    setIsUploading(false);
-    setFiles((prev) => {
-      prev.forEach((f) => {
-        if (f.status === "uploading" || f.status === "pending") {
-          f.abortController?.abort();
-        }
-      });
-      return prev.map((f) =>
-        f.status === "uploading" || f.status === "pending"
-          ? { ...f, status: "error", error: "Cancelled" }
-          : f,
-      );
+    filesRef.current.filter(isRunnable).forEach((f) => {
+      f.abortController?.abort();
+      heldRef.current.delete(f.id);
     });
-  }, []);
-  const clearCompleted = useCallback(() => {
-    setFiles((prev) => {
-      prev.forEach((f) => {
-        if (f.status === "success") {
-          URL.revokeObjectURL(f.preview);
-        }
-      });
-      return prev.filter((f) => f.status !== "success");
-    });
-  }, []);
-  const startUpload = useCallback(async (fileObj: UploadFile) => {
-    const fileId = fileObj.id;
-    const abortController = new AbortController();
     setFiles((prev) =>
       prev.map((f) =>
-        f.id === fileId
-          ? { ...f, status: "uploading", progress: 0, abortController }
+        isRunnable(f) ? { ...f, status: "cancelled", error: undefined } : f,
+      ),
+    );
+  }, []);
+
+  const retryWhere = useCallback((match: (f: UploadFile) => boolean) => {
+    lastProgressRef.current.clear();
+    setFiles((prev) =>
+      prev.map((f) =>
+        match(f)
+          ? {
+              ...f,
+              status: "pending",
+              progress: 0,
+              error: undefined,
+              abortController: undefined,
+            }
           : f,
       ),
     );
-    try {
-      const startedAt = performance.now();
-      const MULTIPART_THRESHOLD = 100 * 1024 * 1024;
-      let finalS3Key: string;
-      let finalThumbnailS3Key: string | null = null;
-      let finalMediaId: string;
-      let thumbnailBlob: Blob | null = null;
-      let thumbnailError: string | null = null;
-      let metadata: {
-        exifData: ExifData | null;
-        width: number | null;
-        height: number | null;
-        takenAt: Date | null;
-        duration?: number;
-      } = {
-        exifData: null,
-        width: null,
-        height: null,
-        takenAt: null,
-      };
-      const [thumbnailResult, extractedMetadata] = await Promise.allSettled([
-        generateThumbnail(fileObj.file, abortController.signal),
-        extractMetadata(fileObj.file),
-      ]);
-      if (thumbnailResult.status === "fulfilled") {
-        thumbnailBlob = thumbnailResult.value;
-      } else {
-        thumbnailError =
-          thumbnailResult.reason instanceof Error
-            ? thumbnailResult.reason.message
-            : "Client thumbnail generation failed";
+    setIsUploading(true);
+    setIsMinimized(false);
+  }, []);
+  const retryFile = useCallback(
+    (id: string) =>
+      retryWhere(
+        (f) =>
+          f.id === id && (f.status === "error" || f.status === "cancelled"),
+      ),
+    [retryWhere],
+  );
+  const retryAll = useCallback(
+    () => retryWhere((f) => f.status === "error"),
+    [retryWhere],
+  );
+
+  const clearCompleted = useCallback(() => {
+    filesRef.current.forEach((f) => {
+      if (!isRunnable(f)) {
+        if (f.preview) URL.revokeObjectURL(f.preview);
+        preparedRef.current.delete(f.id);
+        lastProgressRef.current.delete(f.id);
       }
-      if (extractedMetadata.status === "fulfilled") {
-        metadata = extractedMetadata.value;
-      }
-      if (fileObj.file.size > MULTIPART_THRESHOLD) {
-        const result = await uploadMultipartToS3(
-          fileObj.file,
-          fileObj.eventId,
-          (percent) => {
-            setFiles((prev) =>
-              prev.map((f) =>
-                f.id === fileId
-                  ? { ...f, progress: Math.round(percent * 0.9) }
-                  : f,
-              ),
+    });
+    setFiles((prev) => prev.filter(isRunnable));
+  }, []);
+
+  const startUpload = useCallback(
+    async (fileObj: UploadFile) => {
+      const fileId = fileObj.id;
+      const abortController = new AbortController();
+      const { signal } = abortController;
+      const heic = looksLikeHeic(fileObj.file);
+      patchFile(fileId, {
+        status: "uploading",
+        progress: 0,
+        abortController,
+        converting: heic && !preparedRef.current.has(fileId),
+      });
+      try {
+        const startedAt = performance.now();
+        let prepared = preparedRef.current.get(fileId);
+        if (!prepared) {
+          if (heic) {
+            const converted = await heicLimiterRef.current(() =>
+              convertHeicToJpeg(fileObj.file, signal),
             );
-          },
-          abortController.signal,
-        );
-        finalS3Key = result.s3Key;
-        finalThumbnailS3Key = result.thumbnailS3Key;
-        finalMediaId = result.mediaId;
-        if (thumbnailBlob && result.thumbnailUploadUrl) {
-          await uploadToPresignedUrl(
-            result.thumbnailUploadUrl,
-            thumbnailBlob,
-            "image/jpeg",
-            () => {},
-            abortController.signal,
-          );
+            prepared = { ...converted, poster: null };
+            patchFile(fileId, {
+              preview: URL.createObjectURL(converted.file),
+              converting: false,
+            });
+          } else if (fileObj.kind === "video") {
+            const [poster, metadata] = await Promise.all([
+              generateVideoPoster(fileObj.file, signal),
+              extractMetadata(fileObj.file),
+            ]);
+            prepared = {
+              file: fileObj.file,
+              metadata: {
+                ...metadata,
+                width: poster.width ?? metadata.width,
+                height: poster.height ?? metadata.height,
+              },
+              poster: poster.blob,
+            };
+            if (poster.blob) {
+              patchFile(fileId, { preview: URL.createObjectURL(poster.blob) });
+            }
+          } else {
+            // The server makes every image thumbnail; we only read metadata.
+            prepared = {
+              file: fileObj.file,
+              metadata: await extractMetadata(fileObj.file),
+              poster: null,
+            };
+          }
+          preparedRef.current.set(fileId, prepared);
         }
-      } else {
-        const presigned = await getPresignedUrl(
-          fileObj.eventId,
-          fileObj.file.name,
-          fileObj.file.type,
-          fileObj.file.size,
-        );
-        if (
-          presigned.error ||
-          !presigned.success ||
-          !presigned.s3Key ||
-          !presigned.mediaId
-        ) {
-          throw new Error(presigned.error || "Failed to get upload URL");
-        }
-        finalS3Key = presigned.s3Key;
-        finalThumbnailS3Key = presigned.thumbnailS3Key;
-        finalMediaId = presigned.mediaId;
-        const uploadPromises = [
-          uploadToPresignedUrl(
-            presigned.uploadUrl,
-            fileObj.file,
-            fileObj.file.type,
-            (percent) => {
-              setFiles((prev) =>
-                prev.map((f) =>
-                  f.id === fileId
-                    ? { ...f, progress: Math.round(percent * 0.9) }
-                    : f,
-                ),
-              );
-            },
-            abortController.signal,
-          ),
-        ];
-        if (thumbnailBlob && presigned.thumbnailUploadUrl) {
-          uploadPromises.push(
-            uploadToPresignedUrl(
-              presigned.thumbnailUploadUrl,
-              thumbnailBlob,
+        if (signal.aborted) throw new Error("Upload cancelled");
+        const { file, metadata, poster } = prepared;
+
+        let s3Key: string;
+        let mediaId: string;
+        let posterKey: string | null = null;
+        const uploadPoster = async (
+          thumbnailUploadUrl: string | undefined,
+          thumbnailS3Key: string | null | undefined,
+        ) => {
+          if (!poster || !thumbnailUploadUrl || !thumbnailS3Key) return;
+          try {
+            await uploadToPresignedUrl(
+              thumbnailUploadUrl,
+              poster,
               "image/jpeg",
               () => {},
-              abortController.signal,
-            ),
+              signal,
+            );
+            posterKey = thumbnailS3Key;
+          } catch (posterError) {
+            if (isCancelledError(posterError)) throw posterError;
+            logger.warn("Poster upload failed:", posterError);
+          }
+        };
+        const expired = (e: unknown) =>
+          e instanceof UploadError && e.status === 403;
+
+        if (file.size > MULTIPART_THRESHOLD) {
+          const result = await withRetry(
+            () =>
+              uploadMultipartToS3(
+                file,
+                fileObj.eventId,
+                (percent) => setProgress(fileId, percent),
+                signal,
+              ),
+            { signal, attempts: 3, shouldRetry: (e) => isRetryableError(e) },
+          );
+          s3Key = result.s3Key;
+          mediaId = result.mediaId;
+          await uploadPoster(result.thumbnailUploadUrl, result.thumbnailS3Key);
+        } else {
+          // Fresh presigned URL per attempt, so an expired URL is just
+          // another retry. Network/5xx retries happen inside the PUT itself.
+          const presigned = await withRetry(
+            async () => {
+              const result = await withRetry(
+                async () => {
+                  const r = await getPresignedUrl(
+                    fileObj.eventId,
+                    file.name,
+                    file.type,
+                    file.size,
+                  );
+                  if (!r.success || !r.s3Key || !r.mediaId || !r.uploadUrl) {
+                    throw serverError(r.error, "Failed to get upload URL");
+                  }
+                  return r;
+                },
+                { signal },
+              );
+              await uploadToPresignedUrl(
+                result.uploadUrl,
+                file,
+                file.type,
+                (percent) => setProgress(fileId, percent),
+                signal,
+              );
+              return result;
+            },
+            { signal, shouldRetry: expired },
+          );
+          s3Key = presigned.s3Key as string;
+          mediaId = presigned.mediaId as string;
+          await uploadPoster(
+            presigned.thumbnailUploadUrl,
+            presigned.thumbnailS3Key,
           );
         }
-        await Promise.all(uploadPromises);
-      }
-      setFiles((prev) =>
-        prev.map((f) =>
-          f.id === fileId ? { ...f, status: "processing", progress: 95 } : f,
-        ),
-      );
-      const result = await finalizeUpload(
-        finalMediaId,
-        fileObj.eventId,
-        {
-          filename: fileObj.file.name,
-          fileSize: fileObj.file.size,
-          mimeType: fileObj.file.type,
-          width: metadata.width || null,
-          height: metadata.height || null,
-          takenAt: metadata.takenAt ? metadata.takenAt.toISOString() : null,
-          exifData: metadata.exifData,
-          s3Key: finalS3Key,
-          thumbnailS3Key: thumbnailBlob ? finalThumbnailS3Key : null,
-          thumbnailFailed: !thumbnailBlob,
-          thumbnailError,
-        },
-        true,
-      );
-      if (result.error) {
-        throw new Error(result.error);
-      }
-      const elapsedMs = performance.now() - startedAt;
-      processingDurationRef.current = processingDurationRef.current
-        ? processingDurationRef.current * 0.75 + elapsedMs * 0.25
-        : elapsedMs;
-      if (processingDurationRef.current < PROCESSING_FAST_MS) {
-        const nextStage = UPLOAD_CONCURRENCY_STAGES.find(
-          (stage) => stage > liveProcessingLimitRef.current,
+
+        patchFile(fileId, { status: "processing", progress: 95 });
+        const isVideo = fileObj.kind === "video";
+        const result = await withRetry(
+          async () => {
+            const r = await finalizeUpload(
+              mediaId,
+              fileObj.eventId,
+              {
+                filename: file.name,
+                fileSize: file.size,
+                mimeType: file.type,
+                width: metadata.width || null,
+                height: metadata.height || null,
+                takenAt: (
+                  metadata.takenAt ?? new Date(file.lastModified)
+                ).toISOString(),
+                exifData: metadata.exifData,
+                s3Key,
+                thumbnailS3Key: isVideo ? posterKey : null,
+                thumbnailFailed: isVideo && !posterKey,
+                thumbnailError: null,
+              },
+              true,
+            );
+            if (!r.success || r.error) {
+              throw serverError(r.error, "Failed to finalize upload");
+            }
+            return r;
+          },
+          { signal },
         );
-        liveProcessingLimitRef.current = Math.min(
-          MAX_LIVE_CONCURRENCY,
-          nextStage ?? liveProcessingLimitRef.current,
-        );
-      } else if (processingDurationRef.current > PROCESSING_SLOW_MS) {
-        liveProcessingLimitRef.current =
-          [...UPLOAD_CONCURRENCY_STAGES]
-            .reverse()
-            .find((stage) => stage < liveProcessingLimitRef.current) ??
-          MIN_LIVE_CONCURRENCY;
+
+        const elapsedMs = performance.now() - startedAt;
+        processingDurationRef.current = processingDurationRef.current
+          ? processingDurationRef.current * 0.75 + elapsedMs * 0.25
+          : elapsedMs;
+        if (processingDurationRef.current < PROCESSING_FAST_MS) {
+          const nextStage = UPLOAD_CONCURRENCY_STAGES.find(
+            (stage) => stage > liveProcessingLimitRef.current,
+          );
+          liveProcessingLimitRef.current = Math.min(
+            MAX_LIVE_CONCURRENCY,
+            nextStage ?? liveProcessingLimitRef.current,
+          );
+        } else if (processingDurationRef.current > PROCESSING_SLOW_MS) {
+          liveProcessingLimitRef.current =
+            [...UPLOAD_CONCURRENCY_STAGES]
+              .reverse()
+              .find((stage) => stage < liveProcessingLimitRef.current) ??
+            MIN_LIVE_CONCURRENCY;
+        }
+        successSinceRefreshRef.current = true;
+        preparedRef.current.delete(fileId);
+        patchFile(fileId, {
+          status: "success",
+          progress: 100,
+          converting: false,
+        });
+        if ("item" in result && result.item) {
+          dispatchPhotosUploaded({
+            eventId: fileObj.eventId,
+            item: result.item,
+          });
+        }
+      } catch (uploadError) {
+        if (isCancelledError(uploadError)) return;
+        logger.error("Upload error:", uploadError);
+        if (isOnline()) {
+          const lower = (current: number) =>
+            Math.max(
+              MIN_LIVE_CONCURRENCY,
+              [...UPLOAD_CONCURRENCY_STAGES]
+                .reverse()
+                .find((stage) => stage < current) ?? MIN_LIVE_CONCURRENCY,
+            );
+          liveUploadLimitRef.current = lower(liveUploadLimitRef.current);
+          liveProcessingLimitRef.current = lower(
+            liveProcessingLimitRef.current,
+          );
+        }
+        patchFile(fileId, {
+          status: "error",
+          converting: false,
+          error: readableError(uploadError),
+        });
       }
-      setFiles((prev) =>
-        prev.map((f) =>
-          f.id === fileId ? { ...f, status: "success", progress: 100 } : f,
-        ),
-      );
-    } catch (error) {
-      if (error instanceof Error && error.message === "Upload cancelled")
-        return;
-      logger.error("Upload error:", error);
-      liveUploadLimitRef.current = Math.max(
-        MIN_LIVE_CONCURRENCY,
-        [...UPLOAD_CONCURRENCY_STAGES]
-          .reverse()
-          .find((stage) => stage < liveUploadLimitRef.current) ??
-          MIN_LIVE_CONCURRENCY,
-      );
-      liveProcessingLimitRef.current = Math.max(
-        MIN_LIVE_CONCURRENCY,
-        [...UPLOAD_CONCURRENCY_STAGES]
-          .reverse()
-          .find((stage) => stage < liveProcessingLimitRef.current) ??
-          MIN_LIVE_CONCURRENCY,
-      );
-      setFiles((prev) =>
-        prev.map((f) =>
-          f.id === fileId
-            ? {
-                ...f,
-                status: "error",
-                error: error instanceof Error ? error.message : "Upload failed",
-              }
-            : f,
-        ),
-      );
-    }
-  }, []);
+    },
+    [patchFile, setProgress],
+  );
+
   useEffect(() => {
     if (!isUploading) {
       setUploadSpeed(0);
@@ -414,10 +665,17 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const interval = setInterval(() => {
+      const current = filesRef.current;
       const now = Date.now();
       const timeDiff = (now - lastTimeRef.current) / 1000;
       if (timeDiff >= 0.5) {
-        const totalBytesUploaded = files.reduce((acc, f) => {
+        const counted = current.filter(
+          (f) =>
+            f.status !== "duplicate" &&
+            f.status !== "cancelled" &&
+            f.status !== "error",
+        );
+        const totalBytesUploaded = counted.reduce((acc, f) => {
           if (f.status === "success" || f.status === "processing") {
             return acc + f.file.size;
           }
@@ -436,7 +694,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
               : currentSpeed * alpha + smoothedSpeedRef.current * (1 - alpha);
           smoothedSpeedRef.current = newSmoothedSpeed;
           setUploadSpeed(newSmoothedSpeed);
-          const activeUploadCount = files.filter(
+          const activeUploadCount = current.filter(
             (f) => f.status === "uploading",
           ).length;
           const nowMs = Date.now();
@@ -497,7 +755,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
           smoothedSpeedRef.current = smoothedSpeedRef.current * 0.98;
           setUploadSpeed(smoothedSpeedRef.current);
         }
-        const totalBytes = files.reduce((acc, f) => acc + f.file.size, 0);
+        const totalBytes = counted.reduce((acc, f) => acc + f.file.size, 0);
         const remainingBytes = totalBytes - totalBytesUploaded;
         if (smoothedSpeedRef.current > 1024) {
           const estimate = Math.ceil(
@@ -512,15 +770,24 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       }
     }, 500);
     return () => clearInterval(interval);
-  }, [isUploading, files]);
+  }, [isUploading]);
+
   useEffect(() => {
     if (!isUploading) return;
-    const pendingFiles = files.filter((f) => f.status === "pending");
+    const pendingFiles = files.filter(
+      (f) => f.status === "pending" && !heldRef.current.has(f.id),
+    );
+    const heldCount = files.filter(
+      (f) => f.status === "pending" && heldRef.current.has(f.id),
+    ).length;
     const uploadingFiles = files.filter((f) => f.status === "uploading");
     const processingFiles = files.filter((f) => f.status === "processing");
-    const activeFiles = [...uploadingFiles, ...processingFiles];
     if (pendingFiles.length === 0) {
-      if (activeFiles.length === 0) {
+      if (
+        heldCount === 0 &&
+        uploadingFiles.length === 0 &&
+        processingFiles.length === 0
+      ) {
         const successCount = files.filter((f) => f.status === "success").length;
         const errorCount = files.filter((f) => f.status === "error").length;
         track("upload_finished", {
@@ -531,10 +798,15 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
         });
         activeBatchIdRef.current = null;
         setIsUploading(false);
-        router.refresh();
+        if (successSinceRefreshRef.current) {
+          successSinceRefreshRef.current = false;
+          router.refresh();
+        }
       }
       return;
     }
+    // Offline: hold the queue. Running uploads wait and resume by themselves.
+    if (!online) return;
     const adaptiveLimits = getAdaptiveUploadLimits();
     const maxUploads = Math.min(
       MAX_CONCURRENT_UPLOADS,
@@ -554,19 +826,16 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       const processingSlots = maxProcessing - processingFiles.length;
       const slotsAvailable = Math.min(uploadSlots, processingSlots);
       if (slotsAvailable > 0) {
-        const filesToStart = pendingFiles.slice(0, slotsAvailable);
-        filesToStart.forEach((file) => {
-          startUpload(file);
+        pendingFiles.slice(0, slotsAvailable).forEach((file) => {
+          void startUpload(file);
         });
       }
     }
-  }, [files, isUploading, startUpload, router]);
+  }, [files, isUploading, startUpload, router, online]);
+
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      const activeUploads = files.filter(
-        (f) => f.status === "uploading" || f.status === "processing",
-      );
-      if (activeUploads.length > 0) {
+      if (filesRef.current.some(isRunnable)) {
         e.preventDefault();
         e.returnValue = "Upload in progress. Are you sure you want to leave?";
         return e.returnValue;
@@ -574,13 +843,17 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [files]);
+  }, []);
+
   const contextValue = useMemo(
     () => ({
       files,
       addFiles,
       removeFile,
       cancelUpload,
+      cancelFile,
+      retryFile,
+      retryAll,
       isUploading,
       isMinimized,
       setIsMinimized,
@@ -589,18 +862,23 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       setError,
       uploadSpeed,
       timeRemaining,
+      online,
     }),
     [
       files,
       addFiles,
       removeFile,
       cancelUpload,
+      cancelFile,
+      retryFile,
+      retryAll,
       isUploading,
       isMinimized,
       clearCompleted,
       error,
       uploadSpeed,
       timeRemaining,
+      online,
     ],
   );
   return (

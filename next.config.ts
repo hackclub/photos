@@ -1,5 +1,11 @@
 import type { NextConfig } from "next";
 
+// Local S3 (MinIO/S3Mock) is plain http; only allow it outside production.
+const localHttp =
+  process.env.NODE_ENV === "production"
+    ? ""
+    : " http://localhost:* http://127.0.0.1:*";
+
 const nextConfig: NextConfig = {
   ...(process.env.VERCEL ? {} : { output: "standalone" }),
   serverExternalPackages: ["mediainfo.js"],
@@ -11,6 +17,8 @@ const nextConfig: NextConfig = {
   ],
   outputFileTracingIncludes: {
     "/*": ["./node_modules/mediainfo.js/dist/MediaInfoModule.wasm"],
+    "/api/og": ["./public/brand/wordmark.png"],
+    "/api/og/**": ["./public/brand/wordmark.png"],
   },
   reactCompiler: true,
   images: {
@@ -90,6 +98,20 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "12mb",
     },
   },
+  async redirects() {
+    return [
+      {
+        source: "/privacy",
+        destination: "https://hackclub.com/privacy-and-terms",
+        permanent: true,
+      },
+      {
+        source: "/imprint",
+        destination: "https://hackclub.com/imprint",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {
@@ -106,7 +128,13 @@ const nextConfig: NextConfig = {
           {
             key: "Content-Security-Policy",
             value:
-              "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https:; media-src 'self' blob: data: https:; font-src 'self' data:; connect-src 'self' https:;",
+              "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https:" +
+              localHttp +
+              "; media-src 'self' blob: data: https:" +
+              localHttp +
+              "; font-src 'self' data:; connect-src 'self' https:" +
+              localHttp +
+              ";",
           },
         ],
       },

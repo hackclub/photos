@@ -18,7 +18,7 @@ export default async function AdminReportsPage() {
   return (
     <>
       <AdminPageHeader
-        title="Content Reports"
+        title="Reports"
         description="Review and manage reported content and users."
       />
       <AdminPageContent>

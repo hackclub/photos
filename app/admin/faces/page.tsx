@@ -22,8 +22,8 @@ export default async function FaceAdminPage() {
   return (
     <>
       <AdminPageHeader
-        title="Face indexing"
-        description="Control event indexing, automatic scans, suggestions, and the vision queue."
+        title="Faces"
+        description="Control album indexing, automatic scans, suggestions, and the vision queue."
       />
       <AdminPageContent>
         <FaceAdminClient />

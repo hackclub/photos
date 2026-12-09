@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { StatusCard } from "@/components/ui/StatusCard";
+import { buttonClass } from "@/components/ui/button-class";
 export default async function ErrorPage({
   searchParams,
 }: {
@@ -30,52 +32,40 @@ export default async function ErrorPage({
   const errorMessage = error
     ? errorMessages[error] || errorMessages.default
     : errorMessages.default;
+  let detail: string | undefined;
+  if (message) {
+    try {
+      detail = decodeURIComponent(message);
+    } catch {
+      detail = message;
+    }
+  }
   return (
-    <div className="min-h-screen flex items-center justify-center bg-zinc-950">
-      <div className="max-w-md w-full space-y-8 p-8 bg-zinc-900 rounded-lg shadow-xl">
-        <div>
-          <h2 className="mt-6 text-center text-3xl font-extrabold text-white">
-            Authentication Error
-          </h2>
-          <div className="mt-4 p-4 bg-red-900/20 border border-red-800 rounded-lg">
-            <p className="text-center text-sm text-red-400">{errorMessage}</p>
-            {message && (
-              <p className="mt-2 text-center text-xs text-red-600">
-                {(() => {
-                  try {
-                    return decodeURIComponent(message);
-                  } catch {
-                    return message;
-                  }
-                })()}
-              </p>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-6 space-y-4">
+    <StatusCard
+      title="Sign-in failed"
+      description={errorMessage}
+      actions={
+        <>
           <Link
             prefetch={false}
             href="/auth/signin"
-            className="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-600 transition-colors"
+            className={buttonClass("primary", "md", "w-full")}
           >
-            Try Again
+            Try again
           </Link>
           <Link
             prefetch={false}
             href="/"
-            className="w-full flex justify-center py-3 px-4 border border-zinc-700 rounded-lg shadow-sm text-sm font-medium text-zinc-300 bg-zinc-800 hover:bg-zinc-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-zinc-500 transition-colors"
+            className={buttonClass("ghost", "md", "w-full")}
           >
-            Go Home
+            Go home
           </Link>
-        </div>
-
-        <div className="mt-6">
-          <p className="text-center text-xs text-zinc-500">
-            If the problem persists, please contact support.
-          </p>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      {detail ? (
+        <p className="mt-3 break-words font-mono text-xs text-ink-3">{detail}</p>
+      ) : null}
+    </StatusCard>
   );
 }

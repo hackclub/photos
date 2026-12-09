@@ -28,7 +28,7 @@ export async function getEventAdmins(eventId: string) {
       where: eq(events.id, eventId),
     });
     if (!event) {
-      return { error: "Event not found" };
+      return { error: "Album not found" };
     }
     if (!(await can(user, "manage", "event", event))) {
       return { error: "Forbidden" };
@@ -81,7 +81,7 @@ export async function getSeriesAdmins(seriesId: string) {
       where: eq(series.id, seriesId),
     });
     if (!seriesData) {
-      return { error: "Series not found" };
+      return { error: "Folder not found" };
     }
     if (!(await can(user, "manage", "series", seriesData))) {
       return { error: "Forbidden" };

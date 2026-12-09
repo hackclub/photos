@@ -1,39 +1,35 @@
 "use client";
+
+import {
+  IconBrandBluesky,
+  IconBrandDiscord,
+  IconBrandGithub,
+  IconBrandInstagram,
+  IconBrandLinkedin,
+  IconBrandMastodon,
+  IconBrandReddit,
+  IconBrandTelegram,
+  IconBrandTiktok,
+  IconBrandTwitch,
+  IconBrandX,
+  IconDownload,
+  IconEyeOff,
+  IconFlag,
+  IconLock,
+  IconPencil,
+  IconShieldCheck,
+  IconTrash,
+  IconWorld,
+} from "@tabler/icons-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { FaLinkedin } from "react-icons/fa";
-import {
-  HiArrowDownTray,
-  HiCalendar,
-  HiCloud,
-  HiExclamationTriangle,
-  HiEyeSlash,
-  HiFaceSmile,
-  HiGlobeAlt,
-  HiHeart,
-  HiInformationCircle,
-  HiPencilSquare,
-  HiPhoto,
-  HiShieldCheck,
-  HiTrash,
-  HiUserGroup,
-  HiVideoCamera,
-} from "react-icons/hi2";
-import {
-  SiBluesky,
-  SiDiscord,
-  SiGithub,
-  SiInstagram,
-  SiMastodon,
-  SiReddit,
-  SiTelegram,
-  SiTiktok,
-  SiTwitch,
-  SiX,
-} from "react-icons/si";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { getMyFaceSuggestions } from "@/app/actions/face-suggestions";
+import { getLibraryPage, type LibraryScope } from "@/app/actions/library";
 import { deleteAccount } from "@/app/actions/users";
-import EventCard from "@/components/events/EventCard";
-import MediaGallery from "@/components/media/MediaGallery";
+import { Photo } from "@/components/photos/Photo";
+import { PhotoLibrary } from "@/components/photos/PhotoLibrary";
+import { Button, EmptyState, IconButton, Segmented } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import UserAvatar from "@/components/ui/UserAvatar";
 import DeleteAccountModal from "@/components/users/DeleteAccountModal";
@@ -44,6 +40,9 @@ import UserReports from "@/components/users/UserReports";
 import { useAuth } from "@/hooks/useAuth";
 import { logger } from "@/lib/client-logger";
 import { SOCIAL_URLS } from "@/lib/constants";
+import type { MediaItem } from "@/types/media";
+import { getUserAlbums, type ProfileAlbum } from "./actions";
+import { FaceSuggestions, type PendingFaceSuggestion } from "./FaceSuggestions";
 
 interface User {
   id: string;
@@ -60,112 +59,79 @@ interface User {
   storageLimit?: number;
   isGlobalAdmin?: boolean;
 }
-interface MediaItem {
-  id: string;
-  filename: string;
-  mimeType: string;
-  s3Key?: string;
-  s3Url?: string;
-  thumbnailS3Key?: string | null;
-  thumbnailUrl?: string | null;
-  displayUrl?: string | null;
-  width: number | null;
-  height: number | null;
-  exifData: Record<string, unknown> | null;
-  uploadedAt: Date;
-  uploadedBy: {
-    id: string;
-    name: string;
-    handle?: string | null;
-    slackId?: string | null;
-  };
-  event?: {
-    id: string;
-    name: string;
-    slug: string;
-    visibility?: "public" | "unlisted" | "auth_required";
-  };
-  likeCount?: number;
-  commentCount?: number;
-  canDelete?: boolean;
+
+type Tab = "uploads" | "likes" | "mentions" | "albums" | "suggestions";
+type Panel = "privacy" | "blur" | "reports" | null;
+type Viewer = { id: string; isAdmin: boolean } | null;
+
+const monthYear = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+function normalizeTab(tab: string): Tab {
+  if (
+    tab === "likes" ||
+    tab === "mentions" ||
+    tab === "albums" ||
+    tab === "suggestions"
+  )
+    return tab;
+  return "uploads";
 }
-interface Event {
-  id: string;
-  name: string;
-  slug: string;
-  description: string | null;
-  eventDate: Date | null;
-  location: string | null;
-  locationCity?: string | null;
-  visibility?: "public" | "unlisted" | "auth_required";
-  bannerS3Key?: string | null;
-  bannerUrl?: string | null;
-  joinedAt?: Date;
-  series?: {
-    name: string;
-  } | null;
-  mediaCount?: number;
-  participantCount?: number;
-}
-interface Props {
-  user: User;
-  currentUserId?: string;
-  isOwnProfile: boolean;
-  initialTab: string;
-  isAdmin?: boolean;
-}
-type Tab = "uploads" | "likes" | "mentions" | "events";
+
 export default function UserProfileClient({
   user: initialUser,
   currentUserId,
   isOwnProfile,
   initialTab,
   isAdmin,
-}: Props) {
+}: {
+  user: User;
+  currentUserId?: string;
+  isOwnProfile: boolean;
+  initialTab: string;
+  isAdmin?: boolean;
+}) {
   const router = useRouter();
-  const [user, setUser] = useState(initialUser);
-  const [activeTab, setActiveTab] = useState<Tab>(initialTab as Tab);
-  const [uploads, setUploads] = useState<MediaItem[]>([]);
-  const [likes, setLikes] = useState<MediaItem[]>([]);
-  const [mentions, setMentions] = useState<MediaItem[]>([]);
-  const [events, setEvents] = useState<Event[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [storageUsage, setStorageUsage] = useState<number>(0);
   const { refreshUser } = useAuth();
+  const [user, setUser] = useState(initialUser);
+  const [tab, setTab] = useState<Tab>(
+    initialTab === "suggestions" && !isOwnProfile
+      ? "uploads"
+      : normalizeTab(initialTab),
+  );
+  const [suggestions, setSuggestions] = useState<
+    PendingFaceSuggestion[] | null
+  >(null);
+  const [suggestionsError, setSuggestionsError] = useState(false);
+  useEffect(() => {
+    if (!isOwnProfile) return;
+    getMyFaceSuggestions()
+      .then(setSuggestions)
+      .catch(() => setSuggestionsError(true));
+  }, [isOwnProfile]);
   const [isEditing, setIsEditing] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [showReports, setShowReports] = useState(false);
-  const [showBlurRequests, setShowBlurRequests] = useState(false);
-  const [showPrivacy, setShowPrivacy] = useState(false);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [deletePreview, setDeletePreview] = useState<MediaItem[]>([]);
+
+  const viewer: Viewer = currentUserId
+    ? { id: currentUserId, isAdmin: Boolean(isAdmin) }
+    : null;
+
   useEffect(() => {
     setUser(initialUser);
   }, [initialUser]);
+
   useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        const { getUserProfileData } = await import("@/app/actions/profile");
-        const result = await getUserProfileData(user.id);
-        if (result.success && result.data) {
-          const uploads = (result.data.uploads || []) as MediaItem[];
-          setUploads(uploads);
-          setLikes((result.data.likes || []) as MediaItem[]);
-          setMentions((result.data.mentions || []) as MediaItem[]);
-          setEvents(result.data.events || []);
-          if (isOwnProfile) {
-            const { getUserStorageUsage } = await import("@/app/actions/users");
-            const usage = await getUserStorageUsage(user.id);
-            setStorageUsage(usage);
-          }
-        }
-      } catch (error) {
-        logger.error("Error fetching user data:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
-  }, [user.id, isOwnProfile]);
+    if (!showDeleteModal || deletePreview.length > 0) return;
+    getLibraryPage({ scope: { kind: "uploads", userId: user.id }, limit: 50 })
+      .then((page) => setDeletePreview(page.items))
+      .catch((error) => logger.error("Error loading uploads preview:", error));
+  }, [showDeleteModal, deletePreview.length, user.id]);
+
   const handleDeleteAccount = async () => {
     try {
       const result = await deleteAccount();
@@ -183,606 +149,470 @@ export default function UserProfileClient({
       alert("An error occurred while deleting your account.");
     }
   };
-  const photoCount = uploads.filter((m) =>
-    m.mimeType.startsWith("image/"),
-  ).length;
-  const videoCount = uploads.filter((m) =>
-    m.mimeType.startsWith("video/"),
-  ).length;
-  const storageLimit = user.storageLimit || 50 * 1024 * 1024 * 1024;
-  const isUnlimited = user.storageLimit === -1 || user.isGlobalAdmin;
-  const storagePercentage = isUnlimited
-    ? 0
-    : Math.min(100, (storageUsage / storageLimit) * 100);
-  const formatBytes = (bytes: number) => {
-    if (bytes === 0) return "0 B";
-    const k = 1024;
-    const sizes = ["B", "KB", "MB", "GB", "TB"];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return `${parseFloat((bytes / k ** i).toFixed(1))} ${sizes[i]}`;
-  };
+
+  const togglePanel = (next: Exclude<Panel, null>) =>
+    setPanel((current) => (current === next ? null : next));
+
+  const displayName = user.preferredName || user.name;
+
   return (
-    <div className="min-h-screen p-4 sm:p-6 md:p-8">
-      <div className="mb-8 sm:mb-12">
-        <div className="flex flex-col md:flex-row gap-6 md:items-start">
-          <div className="relative group">
-            <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-full bg-zinc-800 flex items-center justify-center shrink-0 border-4 border-zinc-900 shadow-xl overflow-hidden">
+    <>
+      {isEditing ? (
+        <EditProfileModal
+          user={user}
+          onClose={() => setIsEditing(false)}
+          onSave={async () => {
+            await refreshUser();
+            router.refresh();
+          }}
+        />
+      ) : null}
+
+      <DeleteAccountModal
+        isOpen={showDeleteModal}
+        onClose={() => setShowDeleteModal(false)}
+        onConfirm={handleDeleteAccount}
+        user={user}
+        uploads={deletePreview}
+      />
+
+      <header className="px-4 pb-4 pt-6 sm:px-6">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="size-16 shrink-0 overflow-hidden rounded-full bg-surface sm:size-20">
               <UserAvatar
                 user={user}
                 size="xl"
-                className="w-full! h-full! text-4xl!"
+                className="size-full! text-2xl!"
               />
             </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
+                {displayName}
+              </h1>
+              {user.handle ? (
+                <p className="mt-0.5 text-sm text-ink-3">@{user.handle}</p>
+              ) : null}
+            </div>
           </div>
 
-          {isEditing && (
-            <EditProfileModal
-              user={user}
-              onClose={() => setIsEditing(false)}
-              onSave={async () => {
-                await refreshUser();
-                router.refresh();
-              }}
-            />
+          {isOwnProfile ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button onClick={() => setIsEditing(true)}>
+                <IconPencil size={16} stroke={1.75} />
+                Edit profile
+              </Button>
+              <IconButton
+                label="Download my data"
+                onClick={() => router.push("/settings/data-export")}
+              >
+                <IconDownload size={18} stroke={1.75} />
+              </IconButton>
+              <IconButton
+                label="Privacy and data"
+                active={panel === "privacy"}
+                onClick={() => togglePanel("privacy")}
+              >
+                <IconShieldCheck size={18} stroke={1.75} />
+              </IconButton>
+              <IconButton
+                label="My reports"
+                active={panel === "reports"}
+                onClick={() => togglePanel("reports")}
+              >
+                <IconFlag size={18} stroke={1.75} />
+              </IconButton>
+              <IconButton
+                label="My blur requests"
+                active={panel === "blur"}
+                onClick={() => togglePanel("blur")}
+              >
+                <IconEyeOff size={18} stroke={1.75} />
+              </IconButton>
+              <IconButton
+                label="Delete account"
+                className="hover:text-red-400"
+                onClick={() => setShowDeleteModal(true)}
+              >
+                <IconTrash size={18} stroke={1.75} />
+              </IconButton>
+            </div>
+          ) : null}
+        </div>
+
+        {user.bio ? (
+          <p className="mt-4 max-w-2xl whitespace-pre-wrap text-sm text-ink-2">
+            {user.bio}
+          </p>
+        ) : null}
+        <SocialLinks links={user.socialLinks} />
+      </header>
+
+      {panel && isOwnProfile ? (
+        <section className="px-4 pb-10 sm:px-6">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-base font-medium text-ink">
+              {panel === "privacy"
+                ? "Privacy and data"
+                : panel === "blur"
+                  ? "My blur requests"
+                  : "My reports"}
+            </h2>
+            <Button variant="ghost" onClick={() => setPanel(null)}>
+              Close
+            </Button>
+          </div>
+          {panel === "privacy" ? (
+            <PrivacyPanel />
+          ) : panel === "blur" ? (
+            <UserBlurRequests />
+          ) : (
+            <UserReports />
           )}
-
-          <DeleteAccountModal
-            isOpen={showDeleteModal}
-            onClose={() => setShowDeleteModal(false)}
-            onConfirm={handleDeleteAccount}
-            user={user}
-            uploads={uploads}
-            stats={{
-              photos: photoCount,
-              videos: videoCount,
-              likes: likes.length,
-              events: events.length,
-            }}
-          />
-
-          <div className="flex-1 min-w-0 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white truncate">
-                  {user.preferredName || user.name}
-                </h1>
-                <div className="flex flex-col gap-1">
-                  {user.handle && (
-                    <p className="text-lg text-zinc-400 font-medium">
-                      @{user.handle}
-                    </p>
-                  )}
-                </div>
-              </div>
-              {isOwnProfile && (
-                <div className="flex flex-wrap justify-end gap-2 self-start">
-                  <button
-                    onClick={() => setIsEditing(true)}
-                    className="flex items-center gap-2 px-4 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-sm font-medium transition-colors"
-                  >
-                    <HiPencilSquare className="w-5 h-5" />
-                    Edit Profile
-                  </button>
-                  <button
-                    onClick={() => router.push("/settings/data-export")}
-                    className="flex items-center gap-2 px-4 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-sm font-medium transition-colors"
-                    title="Export Data"
-                  >
-                    <HiArrowDownTray className="w-5 h-5" />
-                  </button>
-                  <button
-                    onClick={() => setShowPrivacy(!showPrivacy)}
-                    aria-label="Privacy and data"
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                      showPrivacy
-                        ? "bg-red-600 text-white"
-                        : "bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
-                    }`}
-                    title="Privacy and data"
-                  >
-                    <HiShieldCheck className="w-5 h-5" />
-                  </button>
-                  <button
-                    onClick={() => setShowReports(!showReports)}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                      showReports
-                        ? "bg-red-600 text-white"
-                        : "bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
-                    }`}
-                    title="My Reports"
-                  >
-                    <HiExclamationTriangle className="w-5 h-5" />
-                  </button>
-                  <button
-                    onClick={() => setShowBlurRequests(!showBlurRequests)}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                      showBlurRequests
-                        ? "bg-red-600 text-white"
-                        : "bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
-                    }`}
-                    title="My Blur Requests"
-                  >
-                    <HiEyeSlash className="w-5 h-5" />
-                  </button>
-                  <button
-                    onClick={() => setShowDeleteModal(true)}
-                    className="flex items-center gap-2 px-4 py-2 bg-red-950/30 hover:bg-red-900/50 text-red-400 rounded-lg text-sm font-medium transition-colors border border-red-900/30"
-                    title="Delete Account"
-                  >
-                    <HiTrash className="w-5 h-5" />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-4 max-w-2xl">
-              {user.bio && (
-                <p className="text-zinc-300 whitespace-pre-wrap">{user.bio}</p>
-              )}
-
-              {isOwnProfile && (
-                <div className="bg-zinc-900/50 border border-zinc-800 rounded-lg p-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2 text-zinc-300 font-medium">
-                      <HiCloud className="w-5 h-5 text-zinc-400" />
-                      Storage Usage
-                      <div className="group relative ml-1">
-                        <HiInformationCircle className="w-5 h-5 text-zinc-500 hover:text-zinc-300 cursor-help" />
-                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3 bg-zinc-800 border border-green-500/30 rounded-lg shadow-xl text-xs text-zinc-300 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50">
-                          <p className="mb-1 font-semibold text-green-400 flex items-center gap-1">
-                            <HiFaceSmile className="w-4 h-4" />
-                            Storage Policy
-                          </p>
-                          <p>
-                            The default limit is 50GB to prevent abuse. If you
-                            need more space for legitimate use, just ask an
-                            admin! We'd love to upgrade you! :)
-                          </p>
-                          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 rotate-45 w-2 h-2 bg-zinc-800 border-r border-b border-green-500/30"></div>
-                        </div>
-                      </div>
-                    </div>
-                    <span className="text-sm text-zinc-400">
-                      {formatBytes(storageUsage)} /{" "}
-                      {isUnlimited ? "Unlimited" : formatBytes(storageLimit)}
-                    </span>
-                  </div>
-                  {!isUnlimited && (
-                    <div className="w-full bg-zinc-800 rounded-full h-2 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          storagePercentage > 90
-                            ? "bg-red-600"
-                            : storagePercentage > 75
-                              ? "bg-yellow-500"
-                              : "bg-blue-500"
-                        }`}
-                        style={{ width: `${storagePercentage}%` }}
-                      />
-                    </div>
-                  )}
-                  {!isUnlimited && storagePercentage > 90 && (
-                    <p className="text-xs text-red-400 mt-2">
-                      You are running low on storage. Please ask an admin for
-                      more allowance. This limit exists mainly to prevent abuse
-                      (like uploading a petabyte of photos), not to restrict
-                      your legitimate usage.
-                    </p>
-                  )}
-                  {!isUnlimited && storagePercentage > 100 && (
-                    <p className="text-xs text-red-400 mt-2 font-bold">
-                      You have exceeded your storage limit. Please ask an admin
-                      for more allowance - we'll happily upgrade you! This limit
-                      exists mainly to prevent abuse.
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {user.socialLinks && Object.keys(user.socialLinks).length > 0 && (
-                <div className="flex flex-wrap gap-3">
-                  {user.socialLinks.website && (
-                    <SocialLink
-                      href={user.socialLinks.website}
-                      icon={<HiGlobeAlt className="w-5 h-5" />}
-                      label="Website"
-                    />
-                  )}
-                  {user.socialLinks.github && (
-                    <SocialLink
-                      href={`${SOCIAL_URLS.GITHUB}${user.socialLinks.github.replace(/^@/, "")}`}
-                      icon={<SiGithub className="w-5 h-5" />}
-                      label={user.socialLinks.github}
-                    />
-                  )}
-                  {user.socialLinks.twitter && (
-                    <SocialLink
-                      href={`${SOCIAL_URLS.X}${user.socialLinks.twitter.replace(/^@/, "")}`}
-                      icon={<SiX className="w-3 h-3" />}
-                      label={user.socialLinks.twitter}
-                    />
-                  )}
-                  {user.socialLinks.instagram && (
-                    <SocialLink
-                      href={`${SOCIAL_URLS.INSTAGRAM}${user.socialLinks.instagram.replace(/^@/, "")}`}
-                      icon={<SiInstagram className="w-5 h-5" />}
-                      label={user.socialLinks.instagram}
-                    />
-                  )}
-                  {user.socialLinks.bluesky && (
-                    <SocialLink
-                      href={`${SOCIAL_URLS.BLUESKY}${user.socialLinks.bluesky}`}
-                      icon={<SiBluesky className="w-5 h-5" />}
-                      label={user.socialLinks.bluesky}
-                    />
-                  )}
-                  {user.socialLinks.mastodon && (
-                    <SocialLink
-                      href={
-                        user.socialLinks.mastodon.includes("@")
-                          ? `https://${user.socialLinks.mastodon.split("@")[2]}/@${user.socialLinks.mastodon.split("@")[1]}`
-                          : "#"
-                      }
-                      icon={<SiMastodon className="w-5 h-5" />}
-                      label="Mastodon"
-                    />
-                  )}
-                  {user.socialLinks.linkedin && (
-                    <SocialLink
-                      href={`${SOCIAL_URLS.LINKEDIN}${user.socialLinks.linkedin}`}
-                      icon={<FaLinkedin className="w-3 h-3" />}
-                      label="LinkedIn"
-                    />
-                  )}
-                  {user.socialLinks.discord && (
-                    <div className="flex items-center gap-2 px-3 py-1.5 bg-zinc-900 border border-zinc-800 rounded-full text-sm text-zinc-400 hover:text-white hover:border-zinc-700 transition-all cursor-default">
-                      <SiDiscord className="w-5 h-5" />
-                      <span>{user.socialLinks.discord}</span>
-                    </div>
-                  )}
-                  {user.socialLinks.reddit && (
-                    <SocialLink
-                      href={`${SOCIAL_URLS.REDDIT}${user.socialLinks.reddit}`}
-                      icon={<SiReddit className="w-5 h-5" />}
-                      label={user.socialLinks.reddit}
-                    />
-                  )}
-                  {user.socialLinks.telegram && (
-                    <SocialLink
-                      href={`${SOCIAL_URLS.TELEGRAM}${user.socialLinks.telegram}`}
-                      icon={<SiTelegram className="w-5 h-5" />}
-                      label={user.socialLinks.telegram}
-                    />
-                  )}
-                  {user.socialLinks.twitch && (
-                    <SocialLink
-                      href={`${SOCIAL_URLS.TWITCH}${user.socialLinks.twitch}`}
-                      icon={<SiTwitch className="w-3 h-3" />}
-                      label={user.socialLinks.twitch}
-                    />
-                  )}
-                  {user.socialLinks.tiktok && (
-                    <SocialLink
-                      href={`${SOCIAL_URLS.TIKTOK}${user.socialLinks.tiktok.replace(/^@/, "")}`}
-                      icon={<SiTiktok className="w-3 h-3" />}
-                      label={user.socialLinks.tiktok}
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 mt-8">
-          <div className="flex flex-col gap-1">
-            <span className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
-              {photoCount}
-            </span>
-            <div className="flex items-center gap-2 text-zinc-500">
-              <HiPhoto className="w-5 h-5" />
-              <span className="text-xs sm:text-sm font-medium uppercase tracking-wider">
-                Photos
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <span className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
-              {videoCount}
-            </span>
-            <div className="flex items-center gap-2 text-zinc-500">
-              <HiVideoCamera className="w-5 h-5" />
-              <span className="text-xs sm:text-sm font-medium uppercase tracking-wider">
-                Videos
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <span className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
-              {likes.length}
-            </span>
-            <div className="flex items-center gap-2 text-zinc-500">
-              <HiHeart className="w-5 h-5" />
-              <span className="text-xs sm:text-sm font-medium uppercase tracking-wider">
-                Likes
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <span className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
-              {mentions.length}
-            </span>
-            <div className="flex items-center gap-2 text-zinc-500">
-              <HiUserGroup className="w-5 h-5" />
-              <span className="text-xs sm:text-sm font-medium uppercase tracking-wider">
-                Mentions
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <span className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
-              {events.length}
-            </span>
-            <div className="flex items-center gap-2 text-zinc-500">
-              <HiCalendar className="w-5 h-5" />
-              <span className="text-xs sm:text-sm font-medium uppercase tracking-wider">
-                Events
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {showPrivacy && isOwnProfile ? (
-        <div className="mb-12">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xl font-bold text-white flex items-center gap-2">
-              <HiShieldCheck className="w-6 h-6 text-red-500" />
-              Privacy and data
-            </h2>
-            <button
-              onClick={() => setShowPrivacy(false)}
-              className="text-sm text-zinc-400 hover:text-white"
-            >
-              Close
-            </button>
-          </div>
-          <PrivacyPanel />
-        </div>
-      ) : showBlurRequests && isOwnProfile ? (
-        <div className="mb-12">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xl font-bold text-white flex items-center gap-2">
-              <HiEyeSlash className="w-6 h-6 text-red-600" />
-              My Blur Requests
-            </h2>
-            <button
-              onClick={() => setShowBlurRequests(false)}
-              className="text-sm text-zinc-400 hover:text-white"
-            >
-              Close
-            </button>
-          </div>
-          <UserBlurRequests />
-        </div>
-      ) : showReports && isOwnProfile ? (
-        <div className="mb-12">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xl font-bold text-white flex items-center gap-2">
-              <HiExclamationTriangle className="w-6 h-6 text-red-600" />
-              My Reports
-            </h2>
-            <button
-              onClick={() => setShowReports(false)}
-              className="text-sm text-zinc-400 hover:text-white"
-            >
-              Close
-            </button>
-          </div>
-          <UserReports />
-        </div>
+        </section>
       ) : (
         <>
-          <div className="flex gap-1 sm:gap-2 mb-6 sm:mb-8 border-b border-zinc-800 overflow-x-auto">
-            <button
-              type="button"
-              onClick={() => setActiveTab("uploads")}
-              className={`px-3 sm:px-6 py-2 sm:py-3 text-sm sm:text-base font-medium transition-colors flex items-center gap-1 sm:gap-2 whitespace-nowrap ${
-                activeTab === "uploads"
-                  ? "text-white border-b-2 border-red-600"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-            >
-              <HiPhoto className="w-5 h-5" />
-              Uploads ({uploads.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("likes")}
-              className={`px-3 sm:px-6 py-2 sm:py-3 text-sm sm:text-base font-medium transition-colors flex items-center gap-1 sm:gap-2 whitespace-nowrap ${
-                activeTab === "likes"
-                  ? "text-white border-b-2 border-red-600"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-            >
-              <HiHeart className="w-5 h-5" />
-              Likes ({likes.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("mentions")}
-              className={`px-3 sm:px-6 py-2 sm:py-3 text-sm sm:text-base font-medium transition-colors flex items-center gap-1 sm:gap-2 whitespace-nowrap ${
-                activeTab === "mentions"
-                  ? "text-white border-b-2 border-red-600"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-            >
-              <HiUserGroup className="w-5 h-5" />
-              {isOwnProfile ? "Mentions you" : "Mentions"} ({mentions.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("events")}
-              className={`px-3 sm:px-6 py-2 sm:py-3 text-sm sm:text-base font-medium transition-colors flex items-center gap-1 sm:gap-2 whitespace-nowrap ${
-                activeTab === "events"
-                  ? "text-white border-b-2 border-red-600"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-            >
-              <HiCalendar className="w-5 h-5" />
-              Events ({events.length})
-            </button>
+          <div className="overflow-x-auto px-4 pb-3 sm:px-6">
+            <Segmented
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: "uploads", label: "Uploads" },
+                { value: "likes", label: "Likes" },
+                {
+                  value: "mentions",
+                  label: isOwnProfile ? "Of you" : "Of them",
+                },
+                { value: "albums", label: "Albums" },
+                ...(isOwnProfile
+                  ? [
+                      {
+                        value: "suggestions" as const,
+                        label: `Suggestions${suggestions ? ` (${suggestions.length})` : ""}`,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           </div>
-
-          {loading ? (
-            <div className="text-center py-24">
-              <LoadingSpinner size="xl" center />
-            </div>
+          {tab === "suggestions" && isOwnProfile ? (
+            suggestionsError ? (
+              <EmptyState
+                title="Couldn't load suggestions"
+                action={
+                  <Button
+                    onClick={() => {
+                      setSuggestionsError(false);
+                      getMyFaceSuggestions()
+                        .then(setSuggestions)
+                        .catch(() => setSuggestionsError(true));
+                    }}
+                  >
+                    Try again
+                  </Button>
+                }
+              />
+            ) : suggestions ? (
+              <FaceSuggestions
+                items={suggestions}
+                onReviewed={(id) =>
+                  setSuggestions(
+                    (items) => items?.filter((item) => item.id !== id) ?? [],
+                  )
+                }
+              />
+            ) : (
+              <div className="flex justify-center px-6 py-10">
+                <LoadingSpinner label="Loading suggestions…" />
+              </div>
+            )
+          ) : tab === "albums" ? (
+            <ProfileAlbums
+              userId={user.id}
+              isOwnProfile={isOwnProfile}
+              name={displayName}
+            />
           ) : (
-            <>
-              {activeTab === "uploads" && (
-                <div>
-                  {uploads.length > 0 ? (
-                    <MediaGallery
-                      media={uploads}
-                      currentUserId={currentUserId || ""}
-                      showUploaderFilter={false}
-                      isAdmin={isAdmin}
-                    />
-                  ) : (
-                    <div className="text-center py-24 bg-zinc-900 rounded-xl border border-zinc-800">
-                      <div className="w-20 h-20 rounded-full bg-zinc-800 flex items-center justify-center mx-auto mb-6">
-                        <HiPhoto className="w-10 h-10 text-zinc-600" />
-                      </div>
-                      <h3 className="text-2xl font-semibold text-white mb-3">
-                        No uploads yet
-                      </h3>
-                      <p className="text-zinc-400">
-                        {isOwnProfile
-                          ? "Join an event and start uploading your photos and videos!"
-                          : `${user.name} hasn't uploaded any photos yet.`}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {activeTab === "likes" && (
-                <div>
-                  {likes.length > 0 ? (
-                    <MediaGallery
-                      media={likes}
-                      currentUserId={currentUserId || ""}
-                      showUploaderFilter={true}
-                      isAdmin={isAdmin}
-                    />
-                  ) : (
-                    <div className="text-center py-24 bg-zinc-900 rounded-xl border border-zinc-800">
-                      <div className="w-20 h-20 rounded-full bg-zinc-800 flex items-center justify-center mx-auto mb-6">
-                        <HiHeart className="w-10 h-10 text-zinc-600" />
-                      </div>
-                      <h3 className="text-2xl font-semibold text-white mb-3">
-                        No likes yet
-                      </h3>
-                      <p className="text-zinc-400">
-                        {isOwnProfile
-                          ? "Photos you like will appear here."
-                          : `${user.name} hasn't liked any photos yet.`}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {activeTab === "mentions" && (
-                <div>
-                  {mentions.length > 0 ? (
-                    <MediaGallery
-                      media={mentions}
-                      currentUserId={currentUserId || ""}
-                      showUploaderFilter={true}
-                      isAdmin={isAdmin}
-                    />
-                  ) : (
-                    <div className="text-center py-24 bg-zinc-900 rounded-xl border border-zinc-800">
-                      <div className="w-20 h-20 rounded-full bg-zinc-800 flex items-center justify-center mx-auto mb-6">
-                        <HiUserGroup className="w-10 h-10 text-zinc-600" />
-                      </div>
-                      <h3 className="text-2xl font-semibold text-white mb-3">
-                        No mentions yet
-                      </h3>
-                      <p className="text-zinc-400">
-                        {isOwnProfile
-                          ? "Photos you are mentioned in will appear here."
-                          : `${user.name} hasn't been mentioned in any photos yet.`}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {activeTab === "events" && (
-                <div>
-                  {events.length > 0 ? (
-                    <div className="catalog-card-grid">
-                      {events.map((event) => (
-                        <EventCard
-                          key={event.id}
-                          event={event}
-                          showJoinDate={true}
-                          joinedAt={event.joinedAt}
-                          showStats={true}
-                          showSeries={true}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-center py-24 bg-zinc-900 rounded-xl border border-zinc-800">
-                      <div className="w-20 h-20 rounded-full bg-zinc-800 flex items-center justify-center mx-auto mb-6">
-                        <HiCalendar className="w-10 h-10 text-zinc-600" />
-                      </div>
-                      <h3 className="text-2xl font-semibold text-white mb-3">
-                        No events joined yet
-                      </h3>
-                      <p className="text-zinc-400">
-                        {isOwnProfile
-                          ? "Join events to start sharing photos with the community!"
-                          : `${user.name} hasn't joined any events yet.`}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
+            <ProfileGallery
+              key={tab}
+              kind={tab === "suggestions" ? "uploads" : tab}
+              userId={user.id}
+              viewer={viewer}
+              isOwnProfile={isOwnProfile}
+              name={displayName}
+            />
           )}
         </>
       )}
-    </div>
+    </>
   );
 }
-function SocialLink({
-  href,
-  icon,
-  label,
+
+function ProfileGallery({
+  kind,
+  userId,
+  viewer,
+  isOwnProfile,
+  name,
 }: {
-  href: string;
-  icon: React.ReactNode;
-  label: string;
+  kind: "uploads" | "likes" | "mentions";
+  userId: string;
+  viewer: Viewer;
+  isOwnProfile: boolean;
+  name: string;
 }) {
-  const finalHref = href.startsWith("http") ? href : `https://${href}`;
+  const [page, setPage] = useState<{
+    items: MediaItem[];
+    nextCursor: string | null;
+  } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const scope: LibraryScope = { kind, userId };
+
+  const load = useCallback(() => {
+    setFailed(false);
+    getLibraryPage({ scope: { kind, userId } })
+      .then(setPage)
+      .catch((error) => {
+        logger.error("Error loading profile photos:", error);
+        setFailed(true);
+      });
+  }, [kind, userId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (failed) {
+    return (
+      <EmptyState
+        title="Couldn't load photos"
+        action={<Button onClick={load}>Try again</Button>}
+      />
+    );
+  }
+  if (!page) {
+    return (
+      <div className="mx-6 flex h-64 items-center justify-center rounded-panel bg-surface">
+        <LoadingSpinner label="Loading photos…" />
+      </div>
+    );
+  }
+
+  const empties = {
+    uploads: {
+      title: "No uploads yet",
+      description: isOwnProfile
+        ? "Join an album and add your first photos."
+        : `${name} hasn't uploaded any photos yet.`,
+    },
+    likes: {
+      title: "No likes yet",
+      description: isOwnProfile
+        ? "Photos you like will appear here."
+        : `${name} hasn't liked any photos yet.`,
+    },
+    mentions: {
+      title: "Nothing here yet",
+      description: isOwnProfile
+        ? "Photos you appear in will show up here."
+        : `${name} hasn't been tagged in any photos yet.`,
+    },
+  } as const;
+
   return (
-    <a
-      href={finalHref}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="flex items-center gap-2 px-3 py-1.5 bg-zinc-900 border border-zinc-800 rounded-full text-sm text-zinc-400 hover:text-white hover:border-zinc-700 transition-all"
-    >
-      {icon}
-      <span>{label}</span>
-    </a>
+    <PhotoLibrary
+      initialItems={page.items}
+      initialCursor={page.nextCursor}
+      scope={scope}
+      viewer={viewer}
+      empty={empties[kind]}
+    />
+  );
+}
+
+function ProfileAlbums({
+  userId,
+  isOwnProfile,
+  name,
+}: {
+  userId: string;
+  isOwnProfile: boolean;
+  name: string;
+}) {
+  const [albums, setAlbums] = useState<ProfileAlbum[] | null>(null);
+
+  useEffect(() => {
+    getUserAlbums(userId)
+      .then(setAlbums)
+      .catch((error) => {
+        logger.error("Error loading albums:", error);
+        setAlbums([]);
+      });
+  }, [userId]);
+
+  if (!albums) {
+    return (
+      <div className="mx-6 flex h-40 items-center justify-center rounded-panel bg-surface">
+        <LoadingSpinner label="Loading albums…" />
+      </div>
+    );
+  }
+  if (albums.length === 0) {
+    return (
+      <EmptyState
+        title="No albums yet"
+        description={
+          isOwnProfile
+            ? "Join an album to see it here."
+            : `${name} hasn't joined any albums yet.`
+        }
+      />
+    );
+  }
+  return (
+    <ul className="grid grid-cols-2 gap-x-3 gap-y-6 px-4 pb-10 sm:grid-cols-3 sm:gap-x-4 sm:px-6 lg:grid-cols-4 2xl:grid-cols-6">
+      {albums.map((album) => (
+        <li key={album.id}>
+          <Link href={`/events/${album.slug}`} className="group block">
+            <div className="aspect-[4/3] overflow-hidden rounded-panel bg-surface">
+              {album.cover ? (
+                <Photo
+                  src={album.cover}
+                  blurDataURL={album.coverBlurDataURL}
+                  alt={album.name}
+                  className="size-full"
+                />
+              ) : null}
+            </div>
+            <div className="mt-2.5 px-0.5">
+              <p className="flex items-center gap-1.5 truncate text-sm font-medium text-ink">
+                <span className="truncate">{album.name}</span>
+                {album.visibility !== "public" ? (
+                  <IconLock size={13} className="shrink-0 text-ink-3" />
+                ) : null}
+              </p>
+              <p className="mt-0.5 truncate text-xs text-ink-3">
+                {[
+                  album.eventDate
+                    ? monthYear.format(new Date(album.eventDate))
+                    : null,
+                  album.location,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || " "}
+              </p>
+            </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function SocialLinks({ links }: { links?: Record<string, string> | null }) {
+  if (!links) return null;
+  const strip = (value: string) => value.replace(/^@/, "");
+  const items: {
+    key: string;
+    icon: ReactNode;
+    label: string;
+    href?: string;
+  }[] = [];
+  const add = (key: string, icon: ReactNode, label: string, href?: string) => {
+    if (links[key]) items.push({ key, icon, label, href });
+  };
+  const size = 15;
+  add("website", <IconWorld size={size} />, "Website", links.website);
+  add(
+    "github",
+    <IconBrandGithub size={size} />,
+    links.github ?? "",
+    `${SOCIAL_URLS.GITHUB}${strip(links.github ?? "")}`,
+  );
+  add(
+    "twitter",
+    <IconBrandX size={size} />,
+    links.twitter ?? "",
+    `${SOCIAL_URLS.X}${strip(links.twitter ?? "")}`,
+  );
+  add(
+    "instagram",
+    <IconBrandInstagram size={size} />,
+    links.instagram ?? "",
+    `${SOCIAL_URLS.INSTAGRAM}${strip(links.instagram ?? "")}`,
+  );
+  add(
+    "bluesky",
+    <IconBrandBluesky size={size} />,
+    links.bluesky ?? "",
+    `${SOCIAL_URLS.BLUESKY}${links.bluesky ?? ""}`,
+  );
+  const mastodon = links.mastodon ?? "";
+  add(
+    "mastodon",
+    <IconBrandMastodon size={size} />,
+    "Mastodon",
+    mastodon.includes("@")
+      ? `https://${mastodon.split("@")[2]}/@${mastodon.split("@")[1]}`
+      : undefined,
+  );
+  add(
+    "linkedin",
+    <IconBrandLinkedin size={size} />,
+    "LinkedIn",
+    `${SOCIAL_URLS.LINKEDIN}${links.linkedin ?? ""}`,
+  );
+  add("discord", <IconBrandDiscord size={size} />, links.discord ?? "");
+  add(
+    "reddit",
+    <IconBrandReddit size={size} />,
+    links.reddit ?? "",
+    `${SOCIAL_URLS.REDDIT}${links.reddit ?? ""}`,
+  );
+  add(
+    "telegram",
+    <IconBrandTelegram size={size} />,
+    links.telegram ?? "",
+    `${SOCIAL_URLS.TELEGRAM}${links.telegram ?? ""}`,
+  );
+  add(
+    "twitch",
+    <IconBrandTwitch size={size} />,
+    links.twitch ?? "",
+    `${SOCIAL_URLS.TWITCH}${links.twitch ?? ""}`,
+  );
+  add(
+    "tiktok",
+    <IconBrandTiktok size={size} />,
+    links.tiktok ?? "",
+    `${SOCIAL_URLS.TIKTOK}${strip(links.tiktok ?? "")}`,
+  );
+  if (items.length === 0) return null;
+
+  const cls = "inline-flex items-center gap-1.5 text-[13px] text-ink-2";
+  return (
+    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
+      {items.map((item) =>
+        item.href ? (
+          <a
+            key={item.key}
+            href={
+              item.href.startsWith("http") ? item.href : `https://${item.href}`
+            }
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${cls} hover:text-ink`}
+          >
+            {item.icon}
+            {item.label}
+          </a>
+        ) : (
+          <span key={item.key} className={cls}>
+            {item.icon}
+            {item.label}
+          </span>
+        ),
+      )}
+    </div>
   );
 }

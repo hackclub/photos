@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { APP_URL } from "@/lib/constants";
+import { OG_PAGES, OG_VERSION, type OgPage } from "@/lib/og-pages";
 
 export function absoluteAppUrl(path: string) {
   return new URL(path, APP_URL).toString();
@@ -25,7 +26,10 @@ export function createOgMetadata({
   imageHeight?: number;
 }): Metadata {
   const url = absoluteAppUrl(path);
-  const imageUrl = absoluteAppUrl(imagePath);
+  const image = new URL(imagePath, APP_URL);
+  if (image.pathname.startsWith("/api/og"))
+    image.searchParams.set("v", OG_VERSION);
+  const imageUrl = image.toString();
 
   return {
     title,
@@ -50,5 +54,24 @@ export function createOgMetadata({
       description,
       images: [imageUrl],
     },
+  };
+}
+
+export function createPageOgMetadata(page: OgPage): Metadata {
+  const definition = OG_PAGES[page];
+  return {
+    ...createOgMetadata({
+      title:
+        page === "private"
+          ? definition.title
+          : `${definition.title} | Hack Club Photos`,
+      description: definition.description,
+      path: definition.path,
+      imagePath: `/api/og/${page}.png`,
+      imageAlt: definition.title,
+    }),
+    ...("noIndex" in definition
+      ? { robots: { index: false, follow: false } }
+      : {}),
   };
 }

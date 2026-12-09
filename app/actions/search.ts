@@ -2,15 +2,7 @@
 import { and, desc, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import {
-  events,
-  media,
-  mediaMentions,
-  mediaTags,
-  series,
-  tags,
-  users,
-} from "@/lib/db/schema";
+import { events, media, mediaMentions, series, users } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
 import { toClientMedia } from "@/lib/media/client-media";
 import { getMediaProxyUrl } from "@/lib/media/s3";
@@ -42,7 +34,6 @@ export type SearchResults = {
   events: Omit<typeof events.$inferSelect, "inviteCode">[];
   series: (typeof series.$inferSelect)[];
   media: (MediaItem & { url: string })[];
-  tags: (typeof tags.$inferSelect)[];
 };
 
 function withoutInviteCode(event: typeof events.$inferSelect) {
@@ -60,21 +51,17 @@ export async function globalSearch(query: string): Promise<{
     if (user?.isBanned) {
       return {
         success: true,
-        results: { users: [], events: [], series: [], media: [], tags: [] },
+        results: { users: [], events: [], series: [], media: [] },
       };
     }
     const trimmedQuery = query.trim();
     if (trimmedQuery.length < 2) {
       return {
         success: true,
-        results: { users: [], events: [], series: [], media: [], tags: [] },
+        results: { users: [], events: [], series: [], media: [] },
       };
     }
     const searchPattern = `%${trimmedQuery}%`;
-    const tagResults = await db.query.tags.findMany({
-      where: ilike(tags.name, searchPattern),
-      limit: 5,
-    });
     let userResults: PublicUserRow[] = [];
     if (session) {
       userResults = await db.query.users.findMany({
@@ -210,7 +197,6 @@ export async function globalSearch(query: string): Promise<{
         events: eventResults,
         series: seriesResults,
         media: finalMedia.map(toSafeMedia),
-        tags: tagResults,
       },
     };
   } catch (error) {
@@ -223,7 +209,6 @@ export type AdvancedSearchFilters = {
   uploaderIds?: string[];
   eventIds?: string[];
   seriesIds?: string[];
-  tagIds?: string[];
   mentionedUserIds?: string[];
   dateRange?: "any" | "today" | "yesterday" | "week" | "month" | "year";
 };
@@ -238,11 +223,10 @@ export async function getSearchFilterOptions() {
           events: [],
           series: [],
           users: [],
-          tags: [],
         },
       };
     }
-    const [allEvents, allSeries, allUsers, allTags] = await Promise.all([
+    const [allEvents, allSeries, allUsers] = await Promise.all([
       db.query.events.findMany({
         orderBy: [desc(events.createdAt)],
         columns: { id: true, name: true, visibility: true, seriesId: true },
@@ -266,11 +250,6 @@ export async function getSearchFilterOptions() {
             limit: 100,
           })
         : Promise.resolve([]),
-      db.query.tags.findMany({
-        orderBy: [desc(tags.name)],
-        columns: { id: true, name: true, color: true },
-        limit: 100,
-      }),
     ]);
     const accessibleEventIds = await getAccessibleEventIds(user?.id, allEvents);
     const visibleSeries = (
@@ -286,7 +265,6 @@ export async function getSearchFilterOptions() {
         events: allEvents.filter((event) => accessibleEventIds.has(event.id)),
         series: visibleSeries,
         users: allUsers.map(toPublicUser),
-        tags: allTags,
       },
     };
   } catch (error) {
@@ -308,18 +286,11 @@ export async function advancedSearch(
     if (user?.isBanned) {
       return {
         success: true,
-        results: { users: [], events: [], series: [], media: [], tags: [] },
+        results: { users: [], events: [], series: [], media: [] },
       };
     }
     const trimmedQuery = query.trim();
     const searchPattern = `%${trimmedQuery}%`;
-    let tagResults: (typeof tags.$inferSelect)[] = [];
-    if (trimmedQuery.length >= 2) {
-      tagResults = await db.query.tags.findMany({
-        where: ilike(tags.name, searchPattern),
-        limit: 10,
-      });
-    }
     let userResults: PublicUserRow[] = [];
     if (session && trimmedQuery.length >= 2) {
       userResults = await db.query.users.findMany({
@@ -366,6 +337,35 @@ export async function advancedSearch(
         .filter((e) => accessibleEventIds.has(e.id))
         .slice(0, 5)
         .map(withoutInviteCode);
+    }
+    let seriesResults: (typeof series.$inferSelect)[] = [];
+    if (trimmedQuery.length >= 2) {
+      const rawSeries = await db.query.series.findMany({
+        where: and(
+          or(
+            ilike(series.name, searchPattern),
+            ilike(series.description, searchPattern),
+          ),
+          session
+            ? inArray(series.visibility, [
+                "public",
+                "auth_required",
+                "unlisted",
+              ])
+            : eq(series.visibility, "public"),
+        ),
+        limit: 20,
+        orderBy: [desc(series.createdAt)],
+      });
+      seriesResults = (
+        await Promise.all(
+          rawSeries.map(async (item) =>
+            (await can(user, "view", "series", item)) ? item : null,
+          ),
+        )
+      )
+        .filter((item) => item !== null)
+        .slice(0, 6);
     }
     const mediaConditions = [];
     if (trimmedQuery.length > 0) {
@@ -434,13 +434,6 @@ export async function advancedSearch(
       }
       mediaConditions.push(gte(media.takenAt, startDate));
     }
-    if (filters.tagIds && filters.tagIds.length > 0) {
-      const mediaWithTag = db
-        .select({ mediaId: mediaTags.mediaId })
-        .from(mediaTags)
-        .where(inArray(mediaTags.tagId, filters.tagIds));
-      mediaConditions.push(inArray(media.id, mediaWithTag));
-    }
     if (filters.mentionedUserIds && filters.mentionedUserIds.length > 0) {
       const mentionSubquery = db
         .select({ mediaId: mediaMentions.mediaId })
@@ -493,9 +486,8 @@ export async function advancedSearch(
       results: {
         users: userResults.map(toPublicUser),
         events: eventResults,
-        series: [],
+        series: seriesResults,
         media: finalMedia.map(toSafeMedia),
-        tags: tagResults,
       },
     };
   } catch (error) {

@@ -1,5 +1,6 @@
 import { toPublicUser } from "@/lib/user-display";
 import type { MediaItem } from "@/types/media";
+import { readBlurDataURL } from "./placeholder";
 import { getMediaDisplayUrl, getMediaThumbnailUrl } from "./urls";
 
 type MediaRow = {
@@ -10,6 +11,7 @@ type MediaRow = {
   height?: number | null;
   duration?: number | null;
   uploadedAt: Date | string;
+  takenAt?: Date | string | null;
   caption?: string | null;
   eventId?: string | null;
   exifData?: unknown;
@@ -22,6 +24,11 @@ type MediaRow = {
   suggestionId?: string;
   canConfirmSuggestion?: boolean;
   apiKeyId?: string | null;
+  blurStatus?: string | null;
+  color?: string | null;
+  metadata?: unknown;
+  blurDataURL?: string | null;
+  placeholderTag?: string | null;
   apiKey?: { id: string; name: string | null } | null;
   event?: {
     id: string;
@@ -74,6 +81,16 @@ export function toClientMedia(
       item.uploadedAt instanceof Date
         ? item.uploadedAt
         : new Date(item.uploadedAt),
+    takenAt: new Date(item.takenAt ?? item.uploadedAt).toISOString(),
+    blurStatus: item.blurStatus ?? null,
+    color: item.color ?? null,
+    blurDataURL: readBlurDataURL(
+      item.metadata ?? {
+        blurDataURL: item.blurDataURL,
+        placeholderTag: item.placeholderTag,
+      },
+      item.blurStatus,
+    ),
     caption: item.caption ?? null,
     eventId: item.eventId ?? undefined,
     exifData: slimExifData(item.exifData),
@@ -87,13 +104,16 @@ export function toClientMedia(
     apiKeyId: item.apiKeyId ?? null,
     apiKey: item.apiKey ?? null,
     thumbnailUrl: hasThumbnail(item)
-      ? getMediaThumbnailUrl(item.id, "sm")
+      ? getMediaThumbnailUrl(item.id, "sm", null, item.blurStatus ?? "none")
       : null,
-    thumbnailAvifUrl: hasThumbnail(item)
-      ? getMediaThumbnailUrl(item.id, "sm", "avif")
+    thumbnailAvifUrl: null,
+    thumbnailLargeUrl: hasThumbnail(item)
+      ? getMediaThumbnailUrl(item.id, "md", null, item.blurStatus ?? "none")
       : null,
-    displayUrl: isImage ? getMediaDisplayUrl(item.id) : null,
-    displayAvifUrl: isImage ? getMediaDisplayUrl(item.id, "avif") : null,
+    displayUrl: isImage
+      ? getMediaDisplayUrl(item.id, "jpg", item.blurStatus ?? "none")
+      : null,
+    displayAvifUrl: null,
     event: item.event
       ? {
           id: item.event.id,

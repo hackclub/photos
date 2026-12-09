@@ -17,13 +17,10 @@ import {
 } from "@/lib/db/schema";
 import { queueMediaForFaceIndexing } from "@/lib/face-indexing";
 import { logger } from "@/lib/logger";
-import { extractExifData, resolveTrustedDate } from "@/lib/media/exif";
+import { processImage } from "@/lib/media/derivatives";
+import { assessMetadataQuality } from "@/lib/media/metadata-quality";
 import { uploadToS3 } from "@/lib/media/s3";
-import {
-  deleteMediaAndThumbnail,
-  generateAndUploadThumbnail,
-  processImageUpload,
-} from "@/lib/media/thumbnail";
+import { deleteMediaAndThumbnail } from "@/lib/media/thumbnail";
 import {
   isUnsupportedImageBuffer,
   validateMediaFile,
@@ -165,6 +162,13 @@ async function handlePost(req: NextRequest) {
         { status: 403 },
       );
     }
+    const album = await db.query.events.findFirst({
+      where: eq(events.id, eventId),
+      columns: { eventDate: true, latitude: true, longitude: true },
+    });
+    if (!album) {
+      return NextResponse.json({ error: "Album not found" }, { status: 404 });
+    }
     let uploadedById = user.id;
     let pendingOwnerSlackId: string | null = null;
     let pendingOwnerHackclubId: string | null = null;
@@ -256,12 +260,11 @@ async function handlePost(req: NextRequest) {
       uploadedVia: "api",
     };
     let thumbnailS3Key: string | null = null;
+    let placeholderColor: string | null = null;
+    let placeholderBlur: string | null = null;
     let exifData: Record<string, unknown> | null = null;
     let width: number | null = null;
     let height: number | null = null;
-    let takenAt: Date | null = null;
-    let latitude: number | null = null;
-    let longitude: number | null = null;
     const uploadOriginalPromise = uploadToS3(
       originalBuffer,
       s3Key,
@@ -271,43 +274,31 @@ async function handlePost(req: NextRequest) {
     );
     if (file.type.startsWith("image/")) {
       try {
-        const originalExifResult = await extractExifData(
-          originalBuffer,
-          mimeType,
-        );
-        if (originalExifResult) {
-          exifData = { ...originalExifResult };
-          takenAt = originalExifResult.dateTimeOriginal
-            ? new Date(originalExifResult.dateTimeOriginal)
-            : null;
-          latitude = originalExifResult.gpsLatitude ?? null;
-          longitude = originalExifResult.gpsLongitude ?? null;
-        }
-        const result = await processImageUpload(
-          originalBuffer,
+        const processed = await processImage({
           mediaId,
-          user.id,
-          eventId,
+          buffer: originalBuffer,
           mimeType,
-        );
-        thumbnailS3Key = result.thumbnailS3Key;
-        width = result.width ?? null;
-        height = result.height ?? null;
-        if (!exifData && result.exifBuffer) {
-          const exifResult = await extractExifData(result.exifBuffer, mimeType);
-          if (exifResult) {
-            exifData = {
-              ...exifResult,
-            };
-            takenAt = exifResult.dateTimeOriginal
-              ? new Date(exifResult.dateTimeOriginal)
-              : null;
-            latitude = exifResult.gpsLatitude ?? null;
-            longitude = exifResult.gpsLongitude ?? null;
-          }
+        });
+        thumbnailS3Key = processed.thumbKey;
+        placeholderColor = processed.color;
+        placeholderBlur = processed.blurDataURL;
+        width = processed.width;
+        height = processed.height;
+        if (processed.exif) {
+          exifData = { ...processed.exif };
         }
       } catch (e) {
+        // An image we cannot decode must not become a photo.
         logger.error("Image processing error:", e);
+        await uploadOriginalPromise.catch(() => {});
+        await deleteMediaAndThumbnail(s3Key, thumbnailS3Key);
+        return NextResponse.json(
+          {
+            error:
+              "We couldn't read this image. Re-export it as JPEG or PNG and try again.",
+          },
+          { status: 422 },
+        );
       }
     } else if (file.type.startsWith("video/")) {
       try {
@@ -315,18 +306,8 @@ async function handlePost(req: NextRequest) {
         if (meta) {
           width = meta.width ?? null;
           height = meta.height ?? null;
-          takenAt = meta.creationTime ? new Date(meta.creationTime) : null;
           exifData = { duration: meta.duration, ...meta };
-          latitude = meta.latitude ?? null;
-          longitude = meta.longitude ?? null;
         }
-        thumbnailS3Key = await generateAndUploadThumbnail(
-          originalBuffer,
-          file.type,
-          mediaId,
-          undefined,
-          objectTags,
-        );
       } catch (e) {
         logger.error("Video processing error:", e);
       }
@@ -339,8 +320,12 @@ async function handlePost(req: NextRequest) {
     }
     let inserted: typeof media.$inferSelect;
     try {
-      // Trust only plausible (>= 2015) capture dates; fall back to upload time.
-      takenAt = resolveTrustedDate(takenAt, new Date());
+      const uploadedAt = new Date();
+      const quality = assessMetadataQuality({
+        exif: exifData,
+        uploadedAt,
+        album,
+      });
       [inserted] = await db
         .insert(media)
         .values({
@@ -356,6 +341,10 @@ async function handlePost(req: NextRequest) {
           exifData,
           metadata: {
             ...(metadata ?? {}),
+            metadataQuality: quality.metadataQuality,
+            ...(placeholderColor ? { color: placeholderColor } : {}),
+            blurDataURL: placeholderBlur,
+            placeholderTag: "none",
             uploadedVia: "api",
             apiKeyId,
             apiKeyName,
@@ -369,9 +358,10 @@ async function handlePost(req: NextRequest) {
           width,
           height,
           duration: (exifData?.duration as number | undefined) ?? null,
-          takenAt,
-          latitude,
-          longitude,
+          takenAt: quality.takenAt,
+          latitude: quality.latitude,
+          longitude: quality.longitude,
+          uploadedAt,
           apiKeyId,
         })
         .returning();
@@ -412,14 +402,6 @@ async function handlePost(req: NextRequest) {
           )
           .onConflictDoNothing();
       }
-    }
-    try {
-      const { broadcastNewPhoto } = await import("@/app/api/feed/stream/route");
-      broadcastNewPhoto(inserted.id).catch((error) => {
-        logger.error("Failed to broadcast new photo:", error);
-      });
-    } catch (error) {
-      logger.error("Failed to broadcast new photo:", error);
     }
     try {
       const { notifyUploadForFeed } = await import("@/lib/slack-notifications");

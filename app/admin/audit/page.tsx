@@ -32,10 +32,10 @@ export default async function AuditLogsPage() {
     },
   });
   return (
-    <div className="min-h-screen pb-12">
+    <div>
       <AdminPageHeader
-        title="Audit Logs"
-        description="View system activity and audit logs"
+        title="Audit log"
+        description="A record of admin and system activity."
       />
       <AdminPageContent>
         <AuditClient initialLogs={logs} totalCount={totalCount} />

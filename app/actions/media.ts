@@ -1,47 +1,32 @@
 "use server";
-import { randomUUID } from "node:crypto";
 import { GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath, revalidateTag } from "next/cache";
-import { after } from "next/server";
-import { broadcastPhotoDeleted } from "@/app/api/feed/stream/route";
 import { auditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
-import { withDirectUploadSlot } from "@/lib/concurrency";
 import { db } from "@/lib/db";
-import { eventParticipants, events, media, series } from "@/lib/db/schema";
-import {
-  queueMediaForFaceIndexing,
-  rebuildEventFaceIndex,
-} from "@/lib/face-indexing";
+import { events, media, series } from "@/lib/db/schema";
+import { rebuildEventFaceIndex } from "@/lib/face-indexing";
 import { logger } from "@/lib/logger";
-import { extractExifData, resolveTrustedDate } from "@/lib/media/exif";
 import { createSharp } from "@/lib/media/image-processing";
 import {
   deleteFromS3,
-  getMediaProxyUrl,
   S3_BUCKET_NAME,
   s3Client,
   uploadToS3,
 } from "@/lib/media/s3";
 import {
   deleteMediaAndThumbnail,
-  generateAndUploadThumbnail,
   getThumbnailS3Key,
   processBanner,
-  processImageUpload,
 } from "@/lib/media/thumbnail";
 import {
   isUnsupportedImageBuffer,
   validateBannerFile,
-  validateMediaFile,
 } from "@/lib/media/validation";
-import { extractVideoMetadata } from "@/lib/media/video-metadata";
 import { can, getUserContext } from "@/lib/policy";
-import { publicMedia } from "@/lib/public-data";
-import { checkStorageLimit } from "@/lib/storage";
 
-const MAX_DIRECT_ACTION_UPLOAD_BYTES = 10 * 1024 * 1024;
+const _MAX_DIRECT_ACTION_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 export async function markMediaThumbnailReady(mediaId: string) {
   try {
@@ -243,95 +228,6 @@ export async function deleteEventBanner(id: string) {
 export async function deleteSeriesBanner(id: string) {
   return deleteBanner("series", id);
 }
-export async function getMediaUrls(
-  mediaIdsOrId?: string | string[],
-  s3Keys?: string[],
-) {
-  try {
-    const session = await getSession();
-    const user = await getUserContext(session?.id);
-    const urls: Record<string, string> = {};
-    const mediaIdsToFetch = new Set<string>();
-    const s3KeysToFetch = new Set<string>();
-    if (mediaIdsOrId) {
-      const ids = Array.isArray(mediaIdsOrId) ? mediaIdsOrId : [mediaIdsOrId];
-      if (ids.length > 1_000) {
-        return { success: false, error: "Too many media IDs" };
-      }
-      for (const id of ids) {
-        mediaIdsToFetch.add(id);
-      }
-    }
-    if (s3Keys) {
-      if (s3Keys.length > 1_000) {
-        return { success: false, error: "Too many storage keys" };
-      }
-      for (const key of s3Keys) {
-        s3KeysToFetch.add(key);
-      }
-    }
-    if (mediaIdsToFetch.size === 0 && s3KeysToFetch.size === 0) {
-      return { success: true, urls: {} };
-    }
-    const conditions = [];
-    if (mediaIdsToFetch.size > 0) {
-      conditions.push(inArray(media.id, Array.from(mediaIdsToFetch)));
-    }
-    if (s3KeysToFetch.size > 0) {
-      conditions.push(inArray(media.s3Key, Array.from(s3KeysToFetch)));
-      conditions.push(inArray(media.thumbnailS3Key, Array.from(s3KeysToFetch)));
-    }
-    const mediaItems = await db.query.media.findMany({
-      where: or(...conditions),
-      with: {
-        event: true,
-      },
-    });
-    const accessibleMedia = [];
-    for (const item of mediaItems) {
-      if (item.event) {
-        if (await can(user, "view", "event", item.event)) {
-          accessibleMedia.push(item);
-        }
-      }
-    }
-    await Promise.all(
-      accessibleMedia.map(async (item) => {
-        try {
-          if (mediaIdsToFetch.has(item.id)) {
-            const url = getMediaProxyUrl(item.id);
-            const versionedUrl =
-              item.blurStatus === "approved" && item.s3Key
-                ? `${url}?v=${encodeURIComponent(item.s3Key)}`
-                : url;
-            urls[item.id] = versionedUrl;
-            if (item.thumbnailS3Key) {
-              const thumbUrl = getMediaProxyUrl(item.id, "thumbnail");
-              urls[item.thumbnailS3Key] =
-                item.blurStatus === "approved"
-                  ? `${thumbUrl}?v=${encodeURIComponent(item.thumbnailS3Key)}`
-                  : thumbUrl;
-            }
-          }
-          if (s3KeysToFetch.has(item.s3Key)) {
-            const url = getMediaProxyUrl(item.id);
-            urls[item.s3Key] = url;
-          }
-          if (item.thumbnailS3Key && s3KeysToFetch.has(item.thumbnailS3Key)) {
-            const thumbUrl = getMediaProxyUrl(item.id, "thumbnail");
-            urls[item.thumbnailS3Key] = thumbUrl;
-          }
-        } catch (e) {
-          logger.error(`Failed to sign URL for media ${item.id}`, e);
-        }
-      }),
-    );
-    return { success: true, urls };
-  } catch (error) {
-    logger.error("Error generating media URLs:", error);
-    return { success: false, error: "Failed to generate URLs" };
-  }
-}
 export async function updateMediaCaption(mediaId: string, caption: string) {
   try {
     const session = await getSession();
@@ -371,209 +267,6 @@ export async function updateMediaCaption(mediaId: string, caption: string) {
   } catch (error) {
     logger.error("Error updating caption:", error);
     return { success: false, error: "Failed to update caption" };
-  }
-}
-async function uploadMediaInternal(formData: FormData) {
-  try {
-    const session = await getSession();
-    if (!session) {
-      return { success: false, error: "Unauthorized" };
-    }
-    const user = await getUserContext(session.id);
-    if (!user) {
-      return { success: false, error: "Unauthorized" };
-    }
-    const eventId = formData.get("eventId") as string;
-    const file = formData.get("file") as File;
-    if (!eventId || !file) {
-      return { success: false, error: "Missing required fields" };
-    }
-    const validation = validateMediaFile(file);
-    if (!validation.valid) {
-      return { success: false, error: validation.error };
-    }
-    if (file.size > MAX_DIRECT_ACTION_UPLOAD_BYTES) {
-      return {
-        success: false,
-        error:
-          "Direct server uploads are limited to 10MB. Use the normal uploader for larger files.",
-      };
-    }
-    const event = await db.query.events.findFirst({
-      where: eq(events.id, eventId),
-    });
-    if (!event) {
-      return { success: false, error: "Event not found" };
-    }
-    const participant = await db.query.eventParticipants.findFirst({
-      where: and(
-        eq(eventParticipants.eventId, eventId),
-        eq(eventParticipants.userId, user.id),
-      ),
-    });
-    const isAdmin = await can(user, "manage", "event", event);
-    if (!participant && !isAdmin) {
-      return { success: false, error: "Not a participant or admin" };
-    }
-    const storageCheck = await checkStorageLimit(user.id, file.size);
-    if (!storageCheck.allowed) {
-      const remainingGB = (
-        (storageCheck.limit - storageCheck.currentUsage) /
-        (1024 * 1024 * 1024)
-      ).toFixed(2);
-      return {
-        success: false,
-        error: `Hey sorry, this would exceed your storage limit (${remainingGB}GB remaining). Tell us why you need more storage and we'll give you more! This is no hard limit, we just want to prevent abuse of this service. Valid reason = upgrade :)`,
-      };
-    }
-    const bytes = await file.arrayBuffer();
-    const originalBuffer = Buffer.from(bytes);
-    if (isUnsupportedImageBuffer(originalBuffer)) {
-      return {
-        success: false,
-        error:
-          "Unsupported image format. Convert the file to JPEG before uploading.",
-      };
-    }
-    const buffer = originalBuffer;
-    const mimeType = file.type;
-    const mediaId = randomUUID();
-    const fileExtension = file.name.split(".").pop() || "bin";
-    const s3Key = `media/${mediaId}/original.${fileExtension}`;
-    const tags = {
-      eventId,
-      uploadedBy: session.id,
-    };
-    await uploadToS3(buffer, s3Key, mimeType, undefined, tags);
-    let thumbnailS3Key: string | null = null;
-    let exifData: Record<string, unknown> | null = null;
-    let width: number | null = null;
-    let height: number | null = null;
-    let takenAt: Date | null = null;
-    let latitude: number | null = null;
-    let longitude: number | null = null;
-    if (file.type.startsWith("image/")) {
-      try {
-        const originalExifResult = await extractExifData(
-          originalBuffer,
-          mimeType,
-        );
-        if (originalExifResult) {
-          exifData = { ...originalExifResult };
-          takenAt = originalExifResult.dateTimeOriginal
-            ? new Date(originalExifResult.dateTimeOriginal)
-            : null;
-          latitude = originalExifResult.gpsLatitude ?? null;
-          longitude = originalExifResult.gpsLongitude ?? null;
-        }
-        const result = await processImageUpload(
-          originalBuffer,
-          mediaId,
-          session.id,
-          eventId,
-          mimeType,
-        );
-        thumbnailS3Key = result.thumbnailS3Key;
-        width = result.width ?? null;
-        height = result.height ?? null;
-        if (!exifData && result.exifBuffer) {
-          const exifResult = await extractExifData(result.exifBuffer, mimeType);
-          if (exifResult) {
-            exifData = {
-              ...exifResult,
-            };
-            takenAt = exifResult.dateTimeOriginal
-              ? new Date(exifResult.dateTimeOriginal)
-              : null;
-            latitude = exifResult.gpsLatitude ?? null;
-            longitude = exifResult.gpsLongitude ?? null;
-          }
-        }
-      } catch (e) {
-        logger.error("Image processing error:", e);
-      }
-    } else if (file.type.startsWith("video/")) {
-      try {
-        const meta = await extractVideoMetadata(originalBuffer);
-        if (meta) {
-          width = meta.width ?? null;
-          height = meta.height ?? null;
-          takenAt = meta.creationTime ? new Date(meta.creationTime) : null;
-          exifData = { duration: meta.duration, ...meta };
-          latitude = meta.latitude ?? null;
-          longitude = meta.longitude ?? null;
-        }
-        thumbnailS3Key = await generateAndUploadThumbnail(
-          originalBuffer,
-          file.type,
-          mediaId,
-          undefined,
-          tags,
-        );
-      } catch (e) {
-        logger.error("Video processing error:", e);
-      }
-    }
-    let inserted: typeof media.$inferSelect;
-    try {
-      // Trust only plausible (>= 2015) capture dates; fall back to upload time.
-      takenAt = resolveTrustedDate(takenAt, new Date());
-      [inserted] = await db
-        .insert(media)
-        .values({
-          id: mediaId,
-          eventId,
-          uploadedById: session.id,
-          s3Key,
-          s3Url: s3Key,
-          thumbnailS3Key,
-          filename: file.name,
-          mimeType,
-          fileSize: buffer.length,
-          exifData,
-          width,
-          height,
-          duration: (exifData?.duration as number | undefined) ?? null,
-          takenAt,
-          latitude,
-          longitude,
-        })
-        .returning();
-    } catch (error) {
-      await deleteMediaAndThumbnail(s3Key, thumbnailS3Key);
-      throw error;
-    }
-    try {
-      const { broadcastNewPhoto } = await import("@/app/api/feed/stream/route");
-      broadcastNewPhoto(inserted.id).catch((error) => {
-        logger.error("Failed to broadcast new photo:", error);
-      });
-    } catch (error) {
-      logger.error("Failed to broadcast new photo:", error);
-    }
-    await auditLog(user.id, "upload", "media", inserted.id, {
-      eventId,
-      filename: file.name,
-    });
-    await queueMediaForFaceIndexing(inserted.id).catch((error) => {
-      logger.error("Failed to queue face indexing:", error);
-    });
-    revalidatePath(`/events/${eventId}`);
-    return { success: true, media: publicMedia(inserted) };
-  } catch (error) {
-    logger.error("Upload error:", error);
-    return { success: false, error: "Upload failed" };
-  }
-}
-
-export async function uploadMedia(formData: FormData) {
-  try {
-    return await withDirectUploadSlot(() => uploadMediaInternal(formData));
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Upload rejected",
-    };
   }
 }
 export async function getDownloadUrl(mediaId: string) {
@@ -657,11 +350,6 @@ export async function deleteMedia(mediaId: string) {
     }
     revalidatePath(`/events/${mediaItem.eventId}`);
     revalidatePath("/users/[username]", "page");
-    after(async () => {
-      await broadcastPhotoDeleted(mediaId).catch((error) => {
-        logger.error("Failed to broadcast photo deletion:", error);
-      });
-    });
     return { success: true };
   } catch (error) {
     logger.error("Error deleting media:", error);

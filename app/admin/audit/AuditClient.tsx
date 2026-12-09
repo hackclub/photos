@@ -1,20 +1,12 @@
 "use client";
+import { IconX } from "@tabler/icons-react";
 import { format } from "date-fns";
 import { useState, useTransition } from "react";
-import { HiCommandLine, HiXMark } from "react-icons/hi2";
 import { useDebouncedCallback } from "use-debounce";
 import { searchAuditLogs } from "@/app/actions/audit";
 import { AdminSearch, AdminToolbar } from "@/components/ui/AdminPageLayout";
+import { Button, EmptyState } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/Table";
 
 interface AuditLog {
   id: string;
@@ -31,44 +23,18 @@ interface AuditLog {
     email: string;
   };
 }
-function getActionColor(action: string) {
-  switch (action) {
-    case "create":
-    case "upload":
-    case "join":
-      return "bg-green-500/10 text-green-400 border-green-500/20";
-    case "delete":
-    case "ban":
-    case "leave":
-      return "bg-red-600/10 text-red-400 border-red-600/20";
-    case "update":
-    case "promote":
-    case "demote":
-      return "bg-yellow-500/10 text-yellow-400 border-yellow-500/20";
-    default:
-      return "bg-zinc-500/10 text-zinc-400 border-zinc-500/20";
-  }
+const RESOURCE_LABELS: Record<string, string> = {
+  event: "album",
+  series: "folder",
+};
+function resourceLabel(type: string) {
+  return RESOURCE_LABELS[type] ?? type;
 }
-function getRowColor(action: string) {
-  switch (action) {
-    case "create":
-    case "upload":
-    case "join":
-      return "bg-green-900/10 hover:bg-green-900/30";
-    case "delete":
-    case "ban":
-    case "leave":
-      return "bg-red-900/10 hover:bg-red-900/30";
-    case "update":
-    case "promote":
-    case "demote":
-      return "bg-yellow-900/10 hover:bg-yellow-900/30";
-    default:
-      return "hover:bg-zinc-800/50";
-  }
+function actionTone(action: string) {
+  return action === "delete" || action === "ban" ? "text-red-400" : "text-ink";
 }
 function JsonViewer({ data }: { data: any }) {
-  if (!data) return <span className="text-zinc-500">null</span>;
+  if (!data) return <span className="text-ink-3">null</span>;
   const jsonString = JSON.stringify(data, null, 2);
   const parts = [];
   let lastIndex = 0;
@@ -81,17 +47,17 @@ function JsonViewer({ data }: { data: any }) {
       parts.push(jsonString.slice(lastIndex, index));
     }
     const token = match[0];
-    let cls = "text-purple-400";
+    let cls = "text-ink-2";
     if (/^"/.test(token)) {
       if (/:$/.test(token)) {
-        cls = "text-red-400";
+        cls = "text-ink-3";
       } else {
-        cls = "text-green-400";
+        cls = "text-ink";
       }
     } else if (/true|false/.test(token)) {
-      cls = "text-blue-400";
+      cls = "text-ink";
     } else if (/null/.test(token)) {
-      cls = "text-zinc-500";
+      cls = "text-ink-3";
     }
     parts.push(
       <span key={index} className={cls}>
@@ -105,7 +71,7 @@ function JsonViewer({ data }: { data: any }) {
     parts.push(jsonString.slice(lastIndex));
   }
   return (
-    <pre className="text-xs font-mono whitespace-pre-wrap text-zinc-300">
+    <pre className="text-xs font-mono whitespace-pre-wrap text-ink-2">
       {parts}
     </pre>
   );
@@ -147,7 +113,7 @@ export function AuditClient({
     setIsLoadingMore(false);
   };
   return (
-    <div className="space-y-6">
+    <div>
       <AdminToolbar>
         <AdminSearch
           placeholder="Search logs by action, resource, IP..."
@@ -161,228 +127,173 @@ export function AuditClient({
         </AdminSearch>
       </AdminToolbar>
 
-      <div className="mb-4 flex items-center justify-between">
-        <div className="text-sm text-zinc-400">
-          Showing <span className="text-white font-medium">{logs.length}</span>{" "}
-          of <span className="text-white font-medium">{totalCount}</span> logs
+      {logs.length === 0 ? (
+        <div className="rounded-panel border border-line">
+          <EmptyState
+            title="No logs found"
+            description="Nothing matches your search."
+          />
         </div>
-      </div>
-
-      <TableContainer>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Timestamp</TableHead>
-              <TableHead>User</TableHead>
-              <TableHead>Action</TableHead>
-              <TableHead>Resource</TableHead>
-              <TableHead>Details</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {logs.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={5}
-                  className="text-center py-12 text-zinc-500"
-                >
-                  No logs found matching your search.
-                </TableCell>
-              </TableRow>
-            ) : (
-              logs.map((log) => (
-                <TableRow
-                  key={log.id}
-                  onClick={() => setSelectedLog(log)}
-                  className={`cursor-pointer ${getRowColor(log.action)}`}
-                >
-                  <TableCell className="font-mono text-zinc-400">
-                    {format(new Date(log.createdAt), "yyyy-MM-dd HH:mm:ss")}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center">
-                      <div className="text-sm font-medium text-zinc-200">
-                        {log.user.name}
-                      </div>
-                      <div className="text-sm text-zinc-500 ml-2 hidden sm:block">
-                        ({log.user.email})
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full border ${getActionColor(log.action)}`}
-                      >
-                        {log.action}
-                      </span>
-                      {log.details?.viaApiKey && (
-                        <span
-                          className="px-2 py-0.5 text-[10px] font-medium bg-zinc-500/10 text-zinc-400 border border-zinc-500/20 rounded-full uppercase tracking-wider flex items-center gap-1"
-                          title={`Via API Key: ${log.details.apiKeyName || "Unnamed"}`}
-                        >
-                          <HiCommandLine className="w-3 h-3" />
-                          API
-                        </span>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-zinc-300">
-                    <span className="font-medium text-red-400">
-                      {log.resourceType}
-                    </span>
-                    {log.resourceId && (
-                      <span className="text-zinc-500 ml-1 font-mono text-xs">
-                        {log.resourceId.substring(0, 8)}...
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-zinc-400 max-w-xs truncate font-mono">
-                    {log.details ? JSON.stringify(log.details) : "-"}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-        {logs.length < totalCount && (
-          <div className="p-4 border-t border-zinc-800 bg-zinc-900/50 flex justify-center">
-            <button
-              onClick={handleLoadMore}
-              disabled={isLoadingMore}
-              className="px-4 py-2 text-sm font-medium text-zinc-300 hover:text-white bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-            >
-              {isLoadingMore ? (
-                <>
-                  <LoadingSpinner size="sm" />
-                  Loading...
-                </>
-              ) : (
-                "Load More"
-              )}
-            </button>
+      ) : (
+        <div className="rounded-panel border border-line text-sm">
+          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+            <span className="w-36">Time</span>
+            <span className="w-40 sm:w-52">User</span>
+            <span className="w-24">Action</span>
+            <span className="min-w-0 flex-1">Resource</span>
           </div>
-        )}
-      </TableContainer>
+          <div className="divide-y divide-line">
+            {logs.map((log) => (
+              <button
+                key={log.id}
+                type="button"
+                onClick={() => setSelectedLog(log)}
+                className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface"
+              >
+                <span className="w-36 shrink-0 font-mono text-xs text-ink-3">
+                  {format(new Date(log.createdAt), "yyyy-MM-dd HH:mm:ss")}
+                </span>
+                <span className="w-40 shrink-0 truncate text-ink-2 sm:w-52">
+                  {log.user.name}
+                </span>
+                <span
+                  className={`w-24 shrink-0 truncate ${actionTone(log.action)}`}
+                >
+                  {log.action}
+                  {log.details?.viaApiKey ? (
+                    <span
+                      className="ml-1 text-xs text-ink-3"
+                      title={`Via API key: ${log.details.apiKeyName || "Unnamed"}`}
+                    >
+                      API
+                    </span>
+                  ) : null}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-ink-2">
+                  {resourceLabel(log.resourceType)}
+                  {log.resourceId ? (
+                    <span className="ml-1.5 font-mono text-xs text-ink-3">
+                      {log.resourceId.substring(0, 8)}
+                    </span>
+                  ) : null}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center justify-between border-t border-line px-4 py-3">
+            <p className="text-xs text-ink-3">
+              Showing {logs.length} of {totalCount}
+            </p>
+            {logs.length < totalCount ? (
+              <Button
+                size="sm"
+                onClick={handleLoadMore}
+                disabled={isLoadingMore}
+              >
+                {isLoadingMore ? <LoadingSpinner size="sm" label="Loading…" /> : "Show more"}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      )}
 
       {selectedLog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col">
-            <div className="flex items-center justify-between p-6 border-b border-zinc-800 bg-zinc-900">
-              <h3 className="text-lg font-bold text-white flex items-center gap-3">
-                Audit Log Details
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface">
+            <div className="flex items-center justify-between border-b border-line px-5 py-4">
+              <h3 className="text-base font-semibold text-ink">
+                Audit log entry
                 <span
-                  className={`px-2 py-0.5 text-xs rounded-full border ${getActionColor(selectedLog.action)}`}
+                  className={`ml-2 text-sm font-normal ${actionTone(selectedLog.action)}`}
                 >
                   {selectedLog.action}
                 </span>
               </h3>
               <button
+                type="button"
                 onClick={() => setSelectedLog(null)}
-                className="text-zinc-400 hover:text-white transition-colors"
+                aria-label="Close"
+                className="inline-flex size-8 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-raised hover:text-ink"
               >
-                <HiXMark className="w-6 h-6" />
+                <IconX size={18} stroke={1.75} />
               </button>
             </div>
-            <div className="p-6 overflow-y-auto space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {selectedLog.details?.viaApiKey && (
-                  <div className="col-span-1 md:col-span-2">
-                    <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">
-                      API Key Context
-                    </h4>
-                    <div className="bg-zinc-900/50 p-3 rounded-lg border border-zinc-800 flex items-center gap-3">
-                      <div className="p-2 bg-zinc-900 rounded-lg border border-zinc-800">
-                        <HiCommandLine className="w-5 h-5 text-zinc-400" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-white">
-                          {selectedLog.details.apiKeyName || "Unnamed Key"}
-                        </p>
-                        <p className="text-xs text-zinc-500 font-mono">
-                          ID: {selectedLog.details.apiKeyId}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">
-                    User
-                  </h4>
-                  <div className="bg-zinc-900/50 p-3 rounded-lg border border-zinc-800">
-                    <p className="text-sm text-white font-medium">
-                      {selectedLog.user.name}
-                    </p>
-                    <p className="text-xs text-zinc-400">
-                      {selectedLog.user.email}
-                    </p>
-                    <p className="text-xs text-zinc-500 mt-1 font-mono">
-                      ID: {selectedLog.user.id}
-                    </p>
-                  </div>
-                </div>
-                <div>
-                  <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">
-                    Metadata
-                  </h4>
-                  <div className="bg-zinc-900/50 p-3 rounded-lg border border-zinc-800 space-y-1">
-                    <p className="text-xs text-zinc-400">
-                      <span className="text-zinc-500">Time:</span>{" "}
-                      {format(
-                        new Date(selectedLog.createdAt),
-                        "yyyy-MM-dd HH:mm:ss",
-                      )}
-                    </p>
-                    <p className="text-xs text-zinc-400">
-                      <span className="text-zinc-500">IP:</span>{" "}
-                      {selectedLog.ipAddress || "Unknown"}
-                    </p>
-                    <p className="text-xs text-zinc-400">
-                      <span className="text-zinc-500">User Agent:</span>{" "}
-                      {selectedLog.userAgent || "Unknown"}
-                    </p>
-                  </div>
-                </div>
+            <div className="space-y-5 overflow-y-auto p-5">
+              {selectedLog.details?.viaApiKey && (
+                <DetailBlock title="API key">
+                  <p className="text-sm text-ink">
+                    {selectedLog.details.apiKeyName || "Unnamed key"}
+                  </p>
+                  <p className="font-mono text-xs text-ink-3">
+                    ID: {selectedLog.details.apiKeyId}
+                  </p>
+                </DetailBlock>
+              )}
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                <DetailBlock title="User">
+                  <p className="text-sm text-ink">{selectedLog.user.name}</p>
+                  <p className="text-xs text-ink-2">{selectedLog.user.email}</p>
+                  <p className="mt-1 font-mono text-xs text-ink-3">
+                    ID: {selectedLog.user.id}
+                  </p>
+                </DetailBlock>
+                <DetailBlock title="Metadata">
+                  <p className="text-xs text-ink-2">
+                    <span className="text-ink-3">Time:</span>{" "}
+                    {format(
+                      new Date(selectedLog.createdAt),
+                      "yyyy-MM-dd HH:mm:ss",
+                    )}
+                  </p>
+                  <p className="text-xs text-ink-2">
+                    <span className="text-ink-3">IP:</span>{" "}
+                    {selectedLog.ipAddress || "Unknown"}
+                  </p>
+                  <p className="break-words text-xs text-ink-2">
+                    <span className="text-ink-3">User agent:</span>{" "}
+                    {selectedLog.userAgent || "Unknown"}
+                  </p>
+                </DetailBlock>
               </div>
-
-              <div>
-                <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">
-                  Resource
-                </h4>
-                <div className="bg-zinc-900/50 p-3 rounded-lg border border-zinc-800 flex items-center gap-3">
-                  <span className="text-sm font-medium text-red-400">
-                    {selectedLog.resourceType}
-                  </span>
-                  {selectedLog.resourceId && (
-                    <span className="text-xs font-mono text-zinc-500 bg-zinc-500/10 border border-zinc-500/20 px-2 py-1 rounded-full">
+              <DetailBlock title="Resource">
+                <p className="text-sm text-ink">
+                  {resourceLabel(selectedLog.resourceType)}
+                  {selectedLog.resourceId ? (
+                    <span className="ml-2 font-mono text-xs text-ink-3">
                       {selectedLog.resourceId}
                     </span>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">
-                  Details (JSON)
-                </h4>
-                <div className="bg-zinc-900/50 p-4 rounded-lg border border-zinc-800 overflow-x-auto">
+                  ) : null}
+                </p>
+              </DetailBlock>
+              <DetailBlock title="Details">
+                <div className="overflow-x-auto">
                   <JsonViewer data={selectedLog.details} />
                 </div>
-              </div>
+              </DetailBlock>
             </div>
-            <div className="p-4 border-t border-zinc-800 bg-zinc-900 flex justify-end">
-              <button
-                onClick={() => setSelectedLog(null)}
-                className="px-4 py-2 text-sm font-medium text-zinc-300 hover:text-white bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors"
-              >
-                Close
-              </button>
+            <div className="flex justify-end border-t border-line px-5 py-3">
+              <Button onClick={() => setSelectedLog(null)}>Close</Button>
             </div>
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function DetailBlock({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <h4 className="mb-1.5 text-xs text-ink-3">{title}</h4>
+      <div className="rounded-ctl border border-line bg-canvas p-3">
+        {children}
+      </div>
     </div>
   );
 }

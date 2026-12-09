@@ -1,5 +1,4 @@
 import type React from "react";
-import { HiExclamationCircle } from "react-icons/hi2";
 
 interface FormTextareaProps
   extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
@@ -22,30 +21,21 @@ export default function FormTextarea({
     <div className={className}>
       <label
         htmlFor={inputId}
-        className="block text-sm font-medium text-zinc-300 mb-2 flex items-center gap-2"
+        className="mb-1.5 flex items-center gap-2 text-[13px] font-medium text-ink-2"
       >
         {icon}
         {label}
-        {props.required && <span className="text-red-600">*</span>}
+        {props.required && <span className="text-red-400">*</span>}
       </label>
-      <div className="relative">
-        <textarea
-          id={inputId}
-          className={`min-h-28 w-full resize-none rounded-lg border bg-zinc-900 px-3 py-2 text-white placeholder-zinc-500 transition-all focus:border-red-600 focus:outline-none ${error ? "border-red-600" : "border-zinc-800"} ${props.disabled ? "cursor-not-allowed opacity-50" : ""}`}
-          {...props}
-        />
-        {error && (
-          <div className="absolute top-3 right-3 pointer-events-none">
-            <HiExclamationCircle className="w-5 h-5 text-red-600" />
-          </div>
-        )}
-      </div>
+      <textarea
+        id={inputId}
+        className={`min-h-24 w-full resize-none rounded-ctl border bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong ${error ? "border-red-500/60" : "border-line"} ${props.disabled ? "cursor-not-allowed opacity-50" : ""}`}
+        {...props}
+      />
       {error ? (
-        <p className="text-sm text-red-600 mt-1 animate-in slide-in-from-top-1 duration-200">
-          {error}
-        </p>
+        <p className="mt-1.5 text-xs text-red-400">{error}</p>
       ) : helperText ? (
-        <p className="text-xs text-zinc-500 mt-1.5">{helperText}</p>
+        <p className="mt-1.5 text-xs text-ink-3">{helperText}</p>
       ) : null}
     </div>
   );

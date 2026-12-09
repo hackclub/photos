@@ -90,7 +90,10 @@ export async function revokeShareLink(token: string) {
     return { success: false, error: "Failed to revoke share link" };
   }
 }
-export async function getSharedMedia(token: string) {
+export async function getSharedMedia(
+  token: string,
+  options: { countView?: boolean } = {},
+) {
   try {
     const link = await db.query.shareLinks.findFirst({
       where: and(eq(shareLinks.token, token), eq(shareLinks.isRevoked, false)),
@@ -149,12 +152,14 @@ export async function getSharedMedia(token: string) {
     if (link.media.blurStatus === "pending") {
       return { success: false, error: "Media is under review" };
     }
-    db.update(shareLinks)
-      .set({ views: link.views + 1 })
-      .where(eq(shareLinks.token, token))
-      .catch((error) => {
-        logger.error("Failed to update share link view count:", error);
-      });
+    if (options.countView !== false) {
+      db.update(shareLinks)
+        .set({ views: link.views + 1 })
+        .where(eq(shareLinks.token, token))
+        .catch((error) => {
+          logger.error("Failed to update share link view count:", error);
+        });
+    }
     return {
       success: true,
       link: {

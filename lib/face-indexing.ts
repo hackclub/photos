@@ -201,6 +201,8 @@ export async function queuePendingFaceMedia(options: {
   eventId?: string;
   force?: boolean;
   limit?: number;
+  /** Stop cleanly before a serverless function is killed mid-batch. */
+  deadline?: number;
 }) {
   const conditions = [sql`${media.mimeType} like 'image/%'`];
   if (options.eventId) conditions.push(eq(media.eventId, options.eventId));
@@ -220,6 +222,7 @@ export async function queuePendingFaceMedia(options: {
 
   let queued = 0;
   for (const row of rows) {
+    if (options.deadline && Date.now() > options.deadline) break;
     try {
       const result = await queueMediaForFaceIndexing(row.id, {
         force: options.force ?? false,
@@ -476,13 +479,17 @@ export async function finalizeEventIfIndexed(
   }
 }
 
-export async function syncFaceIndexJobs(limit = 100) {
+export async function syncFaceIndexJobs(
+  limit = 100,
+  options: { deadline?: number } = {},
+) {
   const rows = await db.query.mediaFaceScans.findMany({
     where: inArray(mediaFaceScans.status, ["queued", "processing"]),
     limit,
   });
   const summary = { checked: rows.length, completed: 0, failed: 0 };
   for (const row of rows) {
+    if (options.deadline && Date.now() > options.deadline) break;
     const jobId = row.workerJobId;
     if (!jobId) continue;
     try {

@@ -15,7 +15,7 @@ export default async function AdminBlurRequestsPage() {
   return (
     <>
       <AdminPageHeader
-        title="Blur Requests"
+        title="Blur requests"
         description="Review privacy blur submissions."
       />
       <AdminPageContent>

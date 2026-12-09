@@ -1,8 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect } from "react";
-import { HiArrowPath, HiExclamationTriangle, HiHome } from "react-icons/hi2";
+import { Button } from "@/components/ui/kit";
+import { buttonClass } from "@/components/ui/button-class";
 import { logger } from "@/lib/client-logger";
+
 export default function GlobalError({
   error,
   reset,
@@ -16,49 +18,25 @@ export default function GlobalError({
     logger.error(error);
   }, [error]);
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 bg-zinc-950">
-      <div className="max-w-2xl w-full text-center">
-        <div className="mb-8 flex justify-center">
-          <div className="w-24 h-24 rounded-full bg-red-600/10 flex items-center justify-center">
-            <HiExclamationTriangle className="w-12 h-12 text-red-600" />
-          </div>
-        </div>
-
-        <h1 className="text-4xl font-bold text-white mb-4">
-          Something went wrong
-        </h1>
-        <h2 className="text-xl font-medium text-zinc-300 mb-8">
-          Heidi chewed on the wrong cable
-        </h2>
-
-        <p className="text-lg text-zinc-400 mb-4 max-w-md mx-auto">
-          We encountered an unexpected error. Orpheus is looking into it, but
-          he's mostly just staring at the screen looking concerned.
+    <div className="mx-auto flex min-h-[70dvh] max-w-sm flex-col items-center justify-center px-6 text-center">
+      <h1 className="text-xl font-semibold tracking-tight text-ink">
+        Something went wrong
+      </h1>
+      <p className="mt-2 text-sm text-ink-2">
+        An unexpected error occurred. Try again, or head back home.
+      </p>
+      {error.digest && (
+        <p className="mt-3 font-mono text-xs text-ink-3">
+          Error ID: {error.digest}
         </p>
-
-        {error.digest && (
-          <p className="text-sm text-zinc-600 mb-8 font-mono">
-            Error ID: {error.digest}
-          </p>
-        )}
-
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-          <button
-            onClick={reset}
-            className="inline-flex items-center gap-2 px-6 py-3 bg-red-600 hover:bg-red-700 text-white font-medium rounded-lg transition-colors"
-          >
-            <HiArrowPath className="w-5 h-5" />
-            <span>Try again</span>
-          </button>
-          <Link
-            prefetch={false}
-            href="/"
-            className="inline-flex items-center gap-2 px-6 py-3 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded-lg transition-colors"
-          >
-            <HiHome className="w-5 h-5" />
-            <span>Go home</span>
-          </Link>
-        </div>
+      )}
+      <div className="mt-6 flex items-center gap-2">
+        <Button variant="primary" onClick={reset}>
+          Try again
+        </Button>
+        <Link prefetch={false} href="/" className={buttonClass("secondary")}>
+          Go home
+        </Link>
       </div>
     </div>
   );

@@ -1,33 +1,34 @@
 "use client";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Papa from "papaparse";
 import { useEffect, useRef, useState } from "react";
 import {
-  HiArrowDown,
-  HiArrowDownTray,
-  HiArrowLeft,
-  HiArrowUpTray,
-  HiCalendar,
-  HiCheck,
-  HiClipboard,
-  HiClipboardDocument,
-  HiPlus,
-  HiCheck as HiSave,
-  HiTrash,
-  HiXMark,
-} from "react-icons/hi2";
+  IconArrowDown,
+  IconArrowLeft,
+  IconCheck,
+  IconClipboard,
+  IconCopy,
+  IconDownload,
+  IconPlus,
+  IconTrash,
+  IconUpload,
+  IconX,
+} from "@tabler/icons-react";
 import { bulkCreateEvents } from "@/app/actions/bulk";
 import { checkSlugAvailability } from "@/app/actions/events";
 import { searchLocation } from "@/app/actions/location";
 import { getUsersBySlackIds } from "@/app/actions/users";
 import LocationSearch from "@/components/map/LocationSearch";
+import { Button } from "@/components/ui/kit";
 import UserAvatar from "@/components/ui/UserAvatar";
 import UserSearch from "@/components/ui/UserSearch";
 import { logger } from "@/lib/client-logger";
 import { parseSlackIds } from "@/lib/slack-id";
 
 interface CsvRow {
+  "Album Name": string;
   "Event Name": string;
   Description: string;
   "Date (YYYY-MM-DD)": string;
@@ -336,17 +337,17 @@ export default function BulkCreateClient({
   };
   const handleDownloadTemplate = () => {
     const csvContent =
-      "Event Name,Description,Date (YYYY-MM-DD),Location,Admins (Slack IDs comma separated)\nExample Event,This is a description,2025-01-01,San Francisco,U123456,U789012";
+      "Album Name,Description,Date (YYYY-MM-DD),Location,Admins (Slack IDs comma separated)\nExample Album,This is a description,2025-01-01,San Francisco,U123456,U789012";
     const blob = new Blob([csvContent], { type: "text/csv" });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "bulk_events_template.csv";
+    a.download = "bulk_albums_template.csv";
     a.click();
     window.URL.revokeObjectURL(url);
   };
   const processParsedResults = async (results: Papa.ParseResult<CsvRow>) => {
-    const parsedRows = results.data.filter((row) => row["Event Name"]);
+    const parsedRows = results.data.filter((row) => row["Album Name"] || row["Event Name"]);
     const allSlackIds = new Set<string>();
     parsedRows.forEach((row) => {
       if (row["Admins (Slack IDs comma separated)"]) {
@@ -410,13 +411,13 @@ export default function BulkCreateClient({
       }
       newRows.push({
         id: Math.random().toString(36).substring(7),
-        name: row["Event Name"] || "",
+        name: row["Album Name"] || row["Event Name"] || "",
         description: row.Description || "",
         ...locationData,
         eventDate: row["Date (YYYY-MM-DD)"] || "",
         admins: admins,
         pendingAdminSlackIds,
-        slug: slugify(row["Event Name"] || ""),
+        slug: slugify(row["Album Name"] || row["Event Name"] || ""),
         slugManuallyEdited: false,
         visibility: "auth_required",
         allowPublicSharing: true,
@@ -528,105 +529,89 @@ export default function BulkCreateClient({
       }));
       const result = await bulkCreateEvents(seriesId, eventsData);
       if (result.success && "created" in result) {
-        alert(`Successfully created ${result.created} events!`);
+        alert(`Successfully created ${result.created} albums!`);
         router.push(`/series/${seriesSlug}`);
       } else {
-        throw new Error(result.error || "Failed to create events");
+        throw new Error(result.error || "Failed to create albums");
       }
       localStorage.removeItem(`bulk-create-draft-${seriesId}`);
     } catch (error: unknown) {
       logger.error("Bulk create error:", error);
       const message =
-        error instanceof Error ? error.message : "Failed to create events";
+        error instanceof Error ? error.message : "Failed to create albums";
       alert(message);
     } finally {
       setIsSubmitting(false);
     }
   };
   return (
-    <div className="min-h-screen bg-black pb-20">
-      <div className="bg-zinc-900 border-b border-zinc-800 sticky top-0 z-10">
-        <div className="max-w-[1600px] mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <Link
-                prefetch={false}
-                href={`/series/${seriesSlug}`}
-                className="p-2 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors"
-              >
-                <HiArrowLeft className="w-5 h-5" />
-              </Link>
-              <div>
-                <h1 className="text-xl font-bold text-white">
-                  Bulk Create Events
-                </h1>
-                <p className="text-sm text-zinc-400">
-                  Adding events to{" "}
-                  <span className="text-white">{seriesName}</span>
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <button
-                onClick={handleDownloadTemplate}
-                className="flex items-center gap-2 px-4 py-2 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors text-sm font-medium"
-              >
-                <HiArrowDownTray className="w-5 h-5" />
-                Template
-              </button>
-              <button
-                onClick={() => setShowPasteModal(true)}
-                className="flex items-center gap-2 px-4 py-2 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors text-sm font-medium"
-              >
-                <HiClipboard className="w-5 h-5" />
-                Paste
-              </button>
-              <div className="relative">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".csv"
-                  onChange={handleFileUpload}
-                  className="hidden"
-                />
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-2 px-4 py-2 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors text-sm font-medium"
-                >
-                  <HiArrowUpTray className="w-5 h-5" />
-                  Import CSV
-                </button>
-              </div>
-            </div>
-          </div>
+    <div className="pb-20">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 px-4 pb-4 pt-6 sm:px-6">
+        <div className="min-w-0">
+          <Link
+            prefetch={false}
+            href={`/series/${seriesSlug}`}
+            className="mb-2 inline-flex items-center gap-1.5 text-sm text-ink-2 transition-colors hover:text-ink"
+          >
+            <IconArrowLeft size={16} stroke={1.75} />
+            {seriesName}
+          </Link>
+          <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
+            Bulk create albums
+          </h1>
+          <p className="mt-1 text-sm text-ink-2">
+            Add many albums to <span className="text-ink">{seriesName}</span>{" "}
+            at once. Fill the table, or import a CSV.
+          </p>
         </div>
-      </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv"
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+          <Button onClick={handleDownloadTemplate}>
+            <IconDownload size={16} stroke={1.75} />
+            Template
+          </Button>
+          <Button onClick={() => setShowPasteModal(true)}>
+            <IconClipboard size={16} stroke={1.75} />
+            Paste
+          </Button>
+          <Button onClick={() => fileInputRef.current?.click()}>
+            <IconUpload size={16} stroke={1.75} />
+            Import CSV
+          </Button>
+        </div>
+      </header>
 
-      <div className="max-w-[1600px] mx-auto px-6 py-8">
+      <div className="px-4 sm:px-6 pt-2">
         {selectedRows.size > 0 && (
-          <div className="mb-6 p-4 bg-zinc-900 border border-zinc-800 rounded-xl flex flex-wrap items-center gap-4">
+          <div className="mb-4 px-4 py-3 bg-surface border border-line rounded-panel flex flex-wrap items-center gap-4">
             <div className="flex items-center gap-4">
-              <span className="text-sm font-medium text-white whitespace-nowrap">
+              <span className="text-sm font-medium text-ink whitespace-nowrap">
                 {selectedRows.size} selected
               </span>
-              <div className="h-4 w-px bg-zinc-700" />
+              <div className="h-4 w-px bg-raised" />
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-sm text-zinc-400 whitespace-nowrap">
+              <span className="text-sm text-ink-2 whitespace-nowrap">
                 Set Date:
               </span>
               <input
                 type="date"
                 onChange={(e) => handleBulkEdit("eventDate", e.target.value)}
-                className="bg-zinc-800 border border-zinc-700 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-red-600"
+                className="bg-raised border border-line-strong rounded-ctl px-2 py-1.5 text-sm text-ink focus:outline-none focus:border-line-strong"
               />
             </div>
 
-            <div className="h-4 w-px bg-zinc-700 hidden sm:block" />
+            <div className="h-4 w-px bg-raised hidden sm:block" />
 
             <div className="flex items-center gap-2">
-              <span className="text-sm text-zinc-400 whitespace-nowrap">
+              <span className="text-sm text-ink-2 whitespace-nowrap">
                 Set Location:
               </span>
               <div className="w-48">
@@ -651,10 +636,10 @@ export default function BulkCreateClient({
               </div>
             </div>
 
-            <div className="h-4 w-px bg-zinc-700 hidden sm:block" />
+            <div className="h-4 w-px bg-raised hidden sm:block" />
 
             <div className="flex items-center gap-2">
-              <span className="text-sm text-zinc-400 whitespace-nowrap">
+              <span className="text-sm text-ink-2 whitespace-nowrap">
                 Add Admin:
               </span>
               <div className="w-48">
@@ -665,41 +650,41 @@ export default function BulkCreateClient({
               </div>
             </div>
 
-            <div className="h-4 w-px bg-zinc-700 hidden sm:block" />
+            <div className="h-4 w-px bg-raised hidden sm:block" />
 
             <div className="flex items-center gap-2 flex-1 min-w-[200px]">
-              <span className="text-sm text-zinc-400 whitespace-nowrap">
+              <span className="text-sm text-ink-2 whitespace-nowrap">
                 Description:
               </span>
               <input
                 type="text"
                 placeholder="Set description for selected..."
                 onChange={(e) => handleBulkEdit("description", e.target.value)}
-                className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-1.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-red-600"
+                className="w-full bg-raised border border-line-strong rounded-ctl px-3 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:border-line-strong"
               />
             </div>
 
-            <div className="h-4 w-px bg-zinc-700 hidden sm:block" />
+            <div className="h-4 w-px bg-raised hidden sm:block" />
 
             <div className="flex items-center gap-2">
-              <span className="text-sm text-zinc-400 whitespace-nowrap">
+              <span className="text-sm text-ink-2 whitespace-nowrap">
                 Visibility:
               </span>
               <select
                 onChange={(e) => handleBulkEdit("visibility", e.target.value)}
-                className="bg-zinc-800 border border-zinc-700 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-red-600"
+                className="bg-raised border border-line-strong rounded-ctl px-2 py-1.5 text-sm text-ink focus:outline-none focus:border-line-strong"
               >
                 <option value="">Select...</option>
                 <option value="public">Public</option>
-                <option value="auth_required">Auth Required</option>
+                <option value="auth_required">Members only</option>
                 <option value="unlisted">Unlisted</option>
               </select>
             </div>
 
-            <div className="h-4 w-px bg-zinc-700 hidden sm:block" />
+            <div className="h-4 w-px bg-raised hidden sm:block" />
 
             <div className="flex items-center gap-2">
-              <span className="text-sm text-zinc-400 whitespace-nowrap">
+              <span className="text-sm text-ink-2 whitespace-nowrap">
                 Sharing:
               </span>
               <select
@@ -709,7 +694,7 @@ export default function BulkCreateClient({
                     e.target.value === "true",
                   )
                 }
-                className="bg-zinc-800 border border-zinc-700 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-red-600"
+                className="bg-raised border border-line-strong rounded-ctl px-2 py-1.5 text-sm text-ink focus:outline-none focus:border-line-strong"
               >
                 <option value="">Select...</option>
                 <option value="true">Allowed</option>
@@ -717,14 +702,14 @@ export default function BulkCreateClient({
               </select>
             </div>
 
-            <div className="h-4 w-px bg-zinc-700 hidden sm:block" />
+            <div className="h-4 w-px bg-raised hidden sm:block" />
 
             <button
               onClick={handleFillDown}
               title="Copy values from first selected row to others"
-              className="text-zinc-400 hover:text-white text-sm font-medium flex items-center gap-2 whitespace-nowrap px-2"
+              className="text-ink-2 hover:text-ink text-sm font-medium flex items-center gap-2 whitespace-nowrap px-2"
             >
-              <HiArrowDown className="w-5 h-5" />
+              <IconArrowDown stroke={1.75} className="w-5 h-5" />
               Fill Down
             </button>
 
@@ -736,16 +721,16 @@ export default function BulkCreateClient({
               }}
               className="ml-auto text-red-400 hover:text-red-300 text-sm font-medium flex items-center gap-2 whitespace-nowrap px-2"
             >
-              <HiTrash className="w-5 h-5" />
+              <IconTrash stroke={1.75} className="w-5 h-5" />
               Delete Selected
             </button>
           </div>
         )}
 
-        <div className="bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden overflow-x-auto">
+        <div className="border border-line rounded-panel overflow-hidden overflow-x-auto">
           <table className="w-full min-w-[1200px]">
             <thead>
-              <tr className="bg-zinc-950/50 border-b border-zinc-800">
+              <tr className="bg-surface border-b border-line">
                 <th className="w-10 px-4 py-3">
                   <input
                     type="checkbox"
@@ -753,48 +738,48 @@ export default function BulkCreateClient({
                       selectedRows.size === rows.length && rows.length > 0
                     }
                     onChange={toggleAllSelection}
-                    className="rounded-md border-zinc-700 bg-zinc-800 text-red-600 focus:ring-red-600"
+                    className="size-4 accent-accent"
                   />
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-zinc-400 uppercase tracking-wider w-64">
-                  Event Name & Slug
+                <th className="px-3 py-2 text-left text-xs font-medium text-ink-3 w-64">
+                  Album name and slug
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-zinc-400 uppercase tracking-wider w-64">
+                <th className="px-3 py-2 text-left text-xs font-medium text-ink-3 w-64">
                   Description
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-zinc-400 uppercase tracking-wider w-48">
+                <th className="px-3 py-2 text-left text-xs font-medium text-ink-3 w-48">
                   Date
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-zinc-400 uppercase tracking-wider w-64">
+                <th className="px-3 py-2 text-left text-xs font-medium text-ink-3 w-64">
                   Location
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-zinc-400 uppercase tracking-wider w-64">
+                <th className="px-3 py-2 text-left text-xs font-medium text-ink-3 w-64">
                   Admins
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-zinc-400 uppercase tracking-wider w-32">
+                <th className="px-3 py-2 text-left text-xs font-medium text-ink-3 w-32">
                   Visibility
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-zinc-400 uppercase tracking-wider w-24">
+                <th className="px-3 py-2 text-left text-xs font-medium text-ink-3 w-24">
                   Sharing
                 </th>
                 <th className="w-20 px-4 py-3"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800">
+            <tbody className="divide-y divide-line">
               {rows.map((row, index) => (
                 <tr
                   key={row.id}
-                  className={`group hover:bg-zinc-800/50 transition-colors ${row.error ? "bg-red-600/5" : ""}`}
+                  className={`group hover:bg-raised/50 transition-colors ${row.error ? "bg-red-600/5" : ""}`}
                 >
-                  <td className="px-4 py-3 align-top pt-5">
+                  <td className="px-3 py-2.5 align-top pt-5">
                     <input
                       type="checkbox"
                       checked={selectedRows.has(row.id)}
                       onChange={() => toggleRowSelection(row.id)}
-                      className="rounded-md border-zinc-700 bg-zinc-800 text-red-600 focus:ring-red-600"
+                      className="size-4 accent-accent"
                     />
                   </td>
-                  <td className="px-4 py-3 align-top">
+                  <td className="px-3 py-2.5 align-top">
                     <div className="space-y-2">
                       <input
                         type="text"
@@ -802,14 +787,14 @@ export default function BulkCreateClient({
                         onChange={(e) =>
                           updateRow(row.id, { name: e.target.value })
                         }
-                        placeholder="Event Name"
-                        className={`w-full bg-black border rounded-lg px-3 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-red-600 ${
+                        placeholder="Album name"
+                        className={`w-full bg-canvas border rounded-ctl px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-0 ${
                           row.error && !row.name
                             ? "border-red-600"
-                            : "border-zinc-700"
+                            : "border-line-strong"
                         }`}
                       />
-                      <div className="flex items-center gap-1 text-xs text-zinc-500">
+                      <div className="flex items-center gap-1 text-xs text-ink-3">
                         <span className="select-none">/events/</span>
                         <input
                           type="text"
@@ -818,7 +803,7 @@ export default function BulkCreateClient({
                             updateRow(row.id, { slug: e.target.value })
                           }
                           placeholder="slug"
-                          className="bg-transparent border-b border-zinc-800 focus:border-zinc-600 focus:outline-none text-zinc-400 w-full"
+                          className="bg-transparent border-b border-line focus:border-line-strong focus:outline-none text-ink-2 w-full"
                         />
                       </div>
                       {row.error && !row.name && (
@@ -826,7 +811,7 @@ export default function BulkCreateClient({
                       )}
                     </div>
                   </td>
-                  <td className="px-4 py-3 align-top">
+                  <td className="px-3 py-2.5 align-top">
                     <textarea
                       value={row.description}
                       onChange={(e) =>
@@ -834,23 +819,22 @@ export default function BulkCreateClient({
                       }
                       placeholder="Description..."
                       rows={3}
-                      className="w-full bg-black border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-red-600 resize-none"
+                      className="w-full bg-canvas border border-line-strong rounded-ctl px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-0 resize-none"
                     />
                   </td>
-                  <td className="px-4 py-3 align-top">
+                  <td className="px-3 py-2.5 align-top">
                     <div className="relative">
-                      <HiCalendar className="absolute left-3 top-2.5 text-zinc-500 w-5 h-5" />
                       <input
                         type="date"
                         value={row.eventDate}
                         onChange={(e) =>
                           updateRow(row.id, { eventDate: e.target.value })
                         }
-                        className="w-full bg-black border border-zinc-700 rounded-lg pl-9 pr-3 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-red-600"
+                        className="w-full bg-canvas border border-line-strong rounded-ctl px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-0"
                       />
                     </div>
                   </td>
-                  <td className="px-4 py-3 align-top">
+                  <td className="px-3 py-2.5 align-top">
                     <div className="space-y-2">
                       <LocationSearch
                         onLocationSelect={(loc) =>
@@ -859,8 +843,8 @@ export default function BulkCreateClient({
                         placeholder="Search location..."
                       />
                       {row.location && (
-                        <div className="text-xs text-zinc-400 bg-zinc-900 px-3 py-2 rounded-lg border border-zinc-800">
-                          <p className="font-medium text-zinc-300">
+                        <div className="text-xs text-ink-2 bg-surface px-3 py-2 rounded-ctl border border-line">
+                          <p className="font-medium text-ink-2">
                             {row.location}
                           </p>
                           <p>
@@ -872,7 +856,7 @@ export default function BulkCreateClient({
                       )}
                     </div>
                   </td>
-                  <td className="px-4 py-3 align-top">
+                  <td className="px-3 py-2.5 align-top">
                     <div className="space-y-2">
                       <UserSearch
                         onSelectUser={(user) => handleAddAdmin(row.id, user)}
@@ -883,7 +867,7 @@ export default function BulkCreateClient({
                         {row.admins.map((admin) => (
                           <span
                             key={admin.id}
-                            className="inline-flex items-center gap-1.5 px-2 py-1 bg-zinc-500/10 rounded-full text-xs text-zinc-400 border border-zinc-500/20 pr-3"
+                            className="inline-flex items-center gap-1.5 px-2 py-1 bg-raised/10 rounded-full text-xs text-ink-2 border border-line-strong/20 pr-3"
                           >
                             <UserAvatar user={admin} size="xs" />
                             {admin.name}
@@ -893,7 +877,7 @@ export default function BulkCreateClient({
                               }
                               className="hover:text-red-400 ml-0.5"
                             >
-                              <HiXMark className="w-4 h-4" />
+                              <IconX stroke={1.75} className="w-4 h-4" />
                             </button>
                           </span>
                         ))}
@@ -911,7 +895,7 @@ export default function BulkCreateClient({
                               }
                               className="ml-0.5 hover:text-red-400"
                             >
-                              <HiXMark className="h-4 w-4" />
+                              <IconX stroke={1.75} className="h-4 w-4" />
                             </button>
                           </span>
                         ))}
@@ -931,32 +915,32 @@ export default function BulkCreateClient({
                         <input
                           name="pendingSlackIds"
                           type="text"
-                          placeholder="Upsert Slack IDs"
-                          className="min-h-9 min-w-0 flex-1 rounded-lg border border-zinc-700 bg-black px-2 py-1.5 font-mono text-xs text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-red-600"
+                          placeholder="Slack IDs"
+                          className="min-h-9 min-w-0 flex-1 rounded-ctl border border-line-strong bg-canvas px-2 py-1.5 font-mono text-xs text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-0"
                         />
                         <button
                           type="submit"
-                          className="min-h-9 rounded-lg border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-700 hover:text-white"
+                          className="min-h-9 rounded-ctl border border-line-strong bg-raised px-2 py-1.5 text-xs font-medium text-ink-2 transition-colors hover:bg-raised hover:text-ink"
                         >
-                          Upsert
+                          Add
                         </button>
                       </form>
                     </div>
                   </td>
-                  <td className="px-4 py-3 align-top pt-5">
+                  <td className="px-3 py-2.5 align-top pt-5">
                     <select
                       value={row.visibility}
                       onChange={(e) =>
                         updateRow(row.id, { visibility: e.target.value as any })
                       }
-                      className="w-full bg-black border border-zinc-700 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-red-600"
+                      className="w-full bg-canvas border border-line-strong rounded-ctl px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-0"
                     >
                       <option value="public">Public</option>
-                      <option value="auth_required">Auth Required</option>
+                      <option value="auth_required">Members only</option>
                       <option value="unlisted">Unlisted</option>
                     </select>
                   </td>
-                  <td className="px-4 py-3 align-top pt-5">
+                  <td className="px-3 py-2.5 align-top pt-5">
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
                         type="checkbox"
@@ -966,26 +950,26 @@ export default function BulkCreateClient({
                             allowPublicSharing: e.target.checked,
                           })
                         }
-                        className="rounded-md border-zinc-700 bg-zinc-800 text-red-600 focus:ring-red-600"
+                        className="size-4 accent-accent"
                       />
-                      <span className="text-sm text-zinc-400">Allow</span>
+                      <span className="text-sm text-ink-2">Allow</span>
                     </label>
                   </td>
-                  <td className="px-4 py-3 align-top pt-5">
+                  <td className="px-3 py-2.5 align-top pt-5">
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => handleDuplicateRow(row.id)}
-                        className="text-zinc-600 hover:text-white transition-colors"
+                        className="text-ink-3 hover:text-ink transition-colors"
                         title="Duplicate row"
                       >
-                        <HiClipboardDocument className="w-5 h-5" />
+                        <IconCopy stroke={1.75} className="w-5 h-5" />
                       </button>
                       <button
                         onClick={() => handleRemoveRow(row.id)}
-                        className="text-zinc-600 hover:text-red-400 transition-colors"
+                        className="text-ink-3 hover:text-red-400 transition-colors"
                         title="Remove row"
                       >
-                        <HiTrash className="w-5 h-5" />
+                        <IconTrash stroke={1.75} className="w-5 h-5" />
                       </button>
                     </div>
                   </td>
@@ -996,65 +980,67 @@ export default function BulkCreateClient({
         </div>
 
         <button
+          type="button"
           onClick={handleAddRow}
-          className="mt-4 w-full py-3 border-2 border-dashed border-zinc-800 rounded-xl text-zinc-500 hover:text-zinc-300 hover:border-zinc-700 hover:bg-zinc-900/50 transition-all flex items-center justify-center gap-2 font-medium"
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-panel border border-dashed border-line py-2.5 text-sm text-ink-3 transition-colors hover:border-line-strong hover:text-ink-2"
         >
-          <HiPlus className="w-5 h-5" />
-          Add Another Event
+          <IconPlus size={16} stroke={1.75} />
+          Add another album
         </button>
+      </div>
 
-        <div className="mt-8 flex items-center justify-end gap-4 border-t border-zinc-800 pt-8">
-          <div className="text-sm text-zinc-500">
-            {rows.length} event{rows.length !== 1 ? "s" : ""} to be created
-          </div>
-          <button
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-canvas px-4 py-3 sm:px-6">
+        <div className="flex items-center justify-end gap-4">
+          <span className="text-sm text-ink-3">
+            {rows.length} album{rows.length !== 1 ? "s" : ""} to be created
+          </span>
+          <Button
+            variant="primary"
             onClick={handleReview}
             disabled={isSubmitting}
-            className="flex items-center gap-2 px-8 py-3 bg-red-600 hover:bg-red-700 disabled:bg-zinc-700 disabled:cursor-not-allowed text-white font-semibold rounded-xl transition-all shadow-lg text-lg"
           >
-            <HiCheck className="w-5 h-5" />
-            Review & Create
-          </button>
+            Review and create
+          </Button>
         </div>
       </div>
 
       {showPasteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-xl max-w-2xl w-full flex flex-col shadow-2xl">
-            <div className="p-6 border-b border-zinc-800 flex items-center justify-between">
-              <h2 className="text-xl font-bold text-white">
-                Paste from Spreadsheet
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="bg-surface border border-line-strong rounded-2xl max-w-2xl w-full flex flex-col ">
+            <div className="px-5 py-4 border-b border-line flex items-center justify-between">
+              <h2 className="text-sm font-medium text-ink">
+                Paste from a spreadsheet
               </h2>
               <button
                 onClick={() => setShowPasteModal(false)}
-                className="text-zinc-400 hover:text-white"
+                className="text-ink-2 hover:text-ink"
               >
-                <HiXMark className="w-6 h-6" />
+                <IconX stroke={1.75} className="size-5" />
               </button>
             </div>
 
-            <div className="p-6">
-              <p className="text-zinc-400 text-sm mb-4">
+            <div className="p-5">
+              <p className="text-ink-2 text-sm mb-4">
                 Copy and paste your data from Excel or Google Sheets. Make sure
                 to include the headers:
                 <br />
-                <code className="text-xs bg-zinc-800 px-1 py-0.5 rounded-md text-zinc-300">
-                  Event Name
+                <code className="text-xs bg-raised px-1 py-0.5 rounded-md text-ink-2">
+                  Album Name
                 </code>
                 ,{" "}
-                <code className="text-xs bg-zinc-800 px-1 py-0.5 rounded-md text-zinc-300">
+                <code className="text-xs bg-raised px-1 py-0.5 rounded-md text-ink-2">
                   Description
                 </code>
                 ,{" "}
-                <code className="text-xs bg-zinc-800 px-1 py-0.5 rounded-md text-zinc-300">
+                <code className="text-xs bg-raised px-1 py-0.5 rounded-md text-ink-2">
                   Date (YYYY-MM-DD)
                 </code>
                 ,{" "}
-                <code className="text-xs bg-zinc-800 px-1 py-0.5 rounded-md text-zinc-300">
+                <code className="text-xs bg-raised px-1 py-0.5 rounded-md text-ink-2">
                   Location
                 </code>
                 ,{" "}
-                <code className="text-xs bg-zinc-800 px-1 py-0.5 rounded-md text-zinc-300">
+                <code className="text-xs bg-raised px-1 py-0.5 rounded-md text-ink-2">
                   Admins (Slack IDs comma separated)
                 </code>
               </p>
@@ -1062,49 +1048,44 @@ export default function BulkCreateClient({
                 value={pasteContent}
                 onChange={(e) => setPasteContent(e.target.value)}
                 placeholder="Paste your data here..."
-                className="w-full h-64 bg-black border border-zinc-700 rounded-lg p-4 text-sm text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-red-600 font-mono"
+                className="w-full h-64 bg-canvas border border-line-strong rounded-ctl p-4 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-0 font-mono"
               />
             </div>
 
-            <div className="p-6 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/50">
-              <button
-                onClick={() => setShowPasteModal(false)}
-                className="px-4 py-2 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors font-medium"
-              >
+            <div className="px-5 py-3 border-t border-line flex items-center justify-end gap-2">
+              <Button variant="ghost" onClick={() => setShowPasteModal(false)}>
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="primary"
                 onClick={handlePasteProcess}
                 disabled={!pasteContent.trim()}
-                className="flex items-center gap-2 px-6 py-2 bg-red-600 hover:bg-red-700 disabled:bg-zinc-700 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition-all shadow-lg "
               >
-                <HiClipboard className="w-5 h-5" />
-                Process Data
-              </button>
+                Process data
+              </Button>
             </div>
           </div>
         </div>
       )}
 
       {showReview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl">
-            <div className="p-6 border-b border-zinc-800 flex items-center justify-between">
-              <h2 className="text-xl font-bold text-white">Review Events</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="bg-surface border border-line-strong rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col ">
+            <div className="px-5 py-4 border-b border-line flex items-center justify-between">
+              <h2 className="text-sm font-medium text-ink">Review albums</h2>
               <button
                 onClick={() => setShowReview(false)}
-                className="text-zinc-400 hover:text-white"
+                className="text-ink-2 hover:text-ink"
               >
-                <HiXMark className="w-6 h-6" />
+                <IconX stroke={1.75} className="size-5" />
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto flex-1">
-              <p className="text-zinc-300 mb-6">
+            <div className="p-5 overflow-y-auto flex-1">
+              <p className="text-ink-2 mb-6">
                 You are about to create{" "}
-                <span className="font-bold text-white">{rows.length}</span>{" "}
-                events in{" "}
-                <span className="font-bold text-white">{seriesName}</span>.
+                <span className="font-bold text-ink">{rows.length}</span> albums
+                in <span className="font-bold text-ink">{seriesName}</span>.
                 Please review the details below.
               </p>
 
@@ -1112,44 +1093,44 @@ export default function BulkCreateClient({
                 {rows.map((row, i) => (
                   <div
                     key={row.id}
-                    className="bg-black border border-zinc-800 rounded-lg p-4"
+                    className="bg-canvas border border-line rounded-ctl p-4"
                   >
                     <div className="flex items-start justify-between mb-2">
-                      <h3 className="font-semibold text-white">
-                        {row.name || "Untitled Event"}
+                      <h3 className="font-semibold text-ink">
+                        {row.name || "Untitled album"}
                       </h3>
-                      <span className="text-xs text-zinc-500 font-mono">
+                      <span className="text-xs text-ink-3 font-mono">
                         /events/{row.slug}
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-4 text-sm">
                       <div>
-                        <span className="text-zinc-500 block text-xs uppercase tracking-wider mb-1">
+                        <span className="text-ink-3 block text-xs mb-1">
                           Date
                         </span>
-                        <span className="text-zinc-300">
+                        <span className="text-ink-2">
                           {row.eventDate || "No date set"}
                         </span>
                       </div>
                       <div>
-                        <span className="text-zinc-500 block text-xs uppercase tracking-wider mb-1">
+                        <span className="text-ink-3 block text-xs mb-1">
                           Location
                         </span>
-                        <span className="text-zinc-300">
+                        <span className="text-ink-2">
                           {row.location || "No location set"}
                         </span>
                       </div>
                       {(row.admins.length > 0 ||
                         (row.pendingAdminSlackIds || []).length > 0) && (
                         <div className="col-span-2">
-                          <span className="text-zinc-500 block text-xs uppercase tracking-wider mb-1">
+                          <span className="text-ink-3 block text-xs mb-1">
                             Admins
                           </span>
                           <div className="flex flex-wrap gap-1">
                             {row.admins.map((a) => (
                               <span
                                 key={a.id}
-                                className="inline-flex items-center gap-1.5 px-2 py-1 bg-zinc-500/10 rounded-full text-xs text-zinc-400 border border-zinc-500/20"
+                                className="inline-flex items-center gap-1.5 px-2 py-1 bg-raised/10 rounded-full text-xs text-ink-2 border border-line-strong/20"
                               >
                                 <UserAvatar user={a} size="xs" />
                                 {a.name}
@@ -1172,29 +1153,22 @@ export default function BulkCreateClient({
               </div>
             </div>
 
-            <div className="p-6 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/50">
-              <button
-                onClick={() => setShowReview(false)}
-                className="px-4 py-2 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors font-medium"
-              >
+            <div className="px-5 py-3 border-t border-line flex items-center justify-end gap-2">
+              <Button variant="ghost" onClick={() => setShowReview(false)}>
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="primary"
                 onClick={handleConfirmSubmit}
                 disabled={reviewTimer > 0 || isSubmitting}
-                className="flex items-center gap-2 px-6 py-2 bg-red-600 hover:bg-red-700 disabled:bg-zinc-700 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition-all shadow-lg min-w-[160px] justify-center"
+                className="min-w-[160px]"
               >
-                {isSubmitting ? (
-                  "Creating..."
-                ) : reviewTimer > 0 ? (
-                  `Confirm in ${reviewTimer}s`
-                ) : (
-                  <>
-                    <HiSave className="w-5 h-5" />
-                    Confirm Create
-                  </>
-                )}
-              </button>
+                {isSubmitting
+                  ? <LoadingSpinner size="sm" label="Creating…" />
+                  : reviewTimer > 0
+                    ? `Confirm in ${reviewTimer}s`
+                    : "Create albums"}
+              </Button>
             </div>
           </div>
         </div>

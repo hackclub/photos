@@ -13,12 +13,15 @@ import {
   media,
   series,
 } from "@/lib/db/schema";
+import { acquireJobLease } from "@/lib/jobs/lease";
 import { logger, serializeError } from "@/lib/logger";
+import { isGhostKey } from "@/lib/media/ghost-files";
 import { deleteFromS3Batch, s3Client } from "@/lib/media/s3";
+import { getRedisClient } from "@/lib/rate-limit";
 export const maxDuration = 300;
-const cleanupState = globalThis as typeof globalThis & {
-  __ghostFileCleanupRunning?: boolean;
-};
+// Media and its generated images share a UUID path, so cleanup can tell a
+// deleted photo's leftovers from files still owned by a live row.
+const MANAGED_KEY = /^(?:media|derived)\/([0-9a-f-]{36})\//i;
 export async function GET(req: NextRequest) {
   const authHeader = req.headers.get("authorization");
   if (
@@ -27,13 +30,17 @@ export async function GET(req: NextRequest) {
   ) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
-  if (cleanupState.__ghostFileCleanupRunning) {
+  const lease = await acquireJobLease(
+    getRedisClient(),
+    "ghost-file-cleanup",
+    300,
+  );
+  if (!lease) {
     return NextResponse.json(
       { error: "Ghost file cleanup is already running" },
       { status: 409 },
     );
   }
-  cleanupState.__ghostFileCleanupRunning = true;
   const { searchParams } = new URL(req.url);
   const force = searchParams.get("force") === "true";
   const cursor = searchParams.get("cursor") || undefined;
@@ -77,9 +84,13 @@ export async function GET(req: NextRequest) {
       );
       if (candidates.length > 0) {
         const candidateKeys = candidates.map((c: _Object) => c.Key!);
+        const candidateMediaIds = candidateKeys
+          .map((key) => MANAGED_KEY.exec(key)?.[1])
+          .filter((id): id is string => Boolean(id));
         const foundKeys = new Set<string>();
         const mediaKeys = await db
           .select({
+            id: media.id,
             s3Key: media.s3Key,
             thumbnailS3Key: media.thumbnailS3Key,
             originalS3Key: media.originalS3Key,
@@ -96,10 +107,16 @@ export async function GET(req: NextRequest) {
               inArray(media.originalThumbnailS3Key, candidateKeys),
               inArray(media.blurredS3Key, candidateKeys),
               inArray(media.blurredThumbnailS3Key, candidateKeys),
+              candidateMediaIds.length
+                ? inArray(media.id, candidateMediaIds)
+                : undefined,
             ),
           );
         for (const item of mediaKeys) {
-          for (const key of Object.values(item)) {
+          // Canonical poster key may exist even when the column was never filled.
+          const { id, ...keys } = item;
+          foundKeys.add(`media/${id}/thumbnail.jpg`);
+          for (const key of Object.values(keys)) {
             if (key) foundKeys.add(key);
           }
         }
@@ -141,8 +158,9 @@ export async function GET(req: NextRequest) {
         for (const k of exportKeys) {
           if (k.key) foundKeys.add(k.key);
         }
-        const ghosts = candidateKeys.filter(
-          (key: string) => !foundKeys.has(key),
+        const liveMediaIds = new Set(mediaKeys.map((item) => item.id));
+        const ghosts = candidateKeys.filter((key: string) =>
+          isGhostKey(key, foundKeys, liveMediaIds),
         );
         if (ghosts.length > 0) {
           await deleteFromS3Batch(ghosts);
@@ -186,6 +204,6 @@ export async function GET(req: NextRequest) {
       { status: 500 },
     );
   } finally {
-    cleanupState.__ghostFileCleanupRunning = false;
+    await lease.release();
   }
 }

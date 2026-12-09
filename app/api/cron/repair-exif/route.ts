@@ -3,12 +3,14 @@ import { and, eq, lt, or } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { media } from "@/lib/db/schema";
+import { acquireJobLease } from "@/lib/jobs/lease";
 import { logger, serializeError } from "@/lib/logger";
 import { extractExifData, resolveTrustedDate } from "@/lib/media/exif";
 import { createSharp } from "@/lib/media/image-processing";
 import { S3_BUCKET_NAME, s3Client } from "@/lib/media/s3";
 import { ALLOWED_IMAGE_TYPES } from "@/lib/media/validation";
 import { extractVideoMetadataFromS3Key } from "@/lib/media/video-metadata";
+import { getRedisClient } from "@/lib/rate-limit";
 
 const BATCH_SIZE = 200;
 const REPAIR_CONCURRENCY = 8;
@@ -16,9 +18,6 @@ const MAX_DURATION_MS = 10 * 60 * 1000;
 const PER_MEDIA_TIMEOUT_MS = 45_000;
 const IMAGE_RANGE_STEPS = [2 * 1024 * 1024, 8 * 1024 * 1024];
 export const maxDuration = 800;
-const repairState = globalThis as typeof globalThis & {
-  __exifRepairRunning?: boolean;
-};
 
 type MediaRow = typeof media.$inferSelect;
 
@@ -270,13 +269,13 @@ export async function GET(request: NextRequest) {
   ) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (repairState.__exifRepairRunning) {
+  const lease = await acquireJobLease(getRedisClient(), "exif-repair", 900);
+  if (!lease) {
     return NextResponse.json(
       { error: "EXIF repair is already running" },
       { status: 409 },
     );
   }
-  repairState.__exifRepairRunning = true;
   try {
     const cursor = parseCursor(
       request.nextUrl.searchParams.get("cursor") || undefined,
@@ -346,6 +345,6 @@ export async function GET(request: NextRequest) {
       { status: 500 },
     );
   } finally {
-    repairState.__exifRepairRunning = false;
+    await lease.release();
   }
 }
