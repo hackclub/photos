@@ -11,11 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  checkDuplicateUploads,
-  finalizeUpload,
-  getPresignedUrl,
-} from "@/app/actions/upload";
+import { checkDuplicateUploads, getPresignedUrl } from "@/app/actions/upload";
 import { logger } from "@/lib/client-logger";
 import {
   ALLOWED_VIDEO_TYPES,
@@ -70,6 +66,32 @@ interface UploadContextType {
   online: boolean;
 }
 const UploadContext = createContext<UploadContextType | null>(null);
+/** Parallel-safe replacement for the finalizeUpload Server Action (see route). */
+async function finalizeOnServer(
+  mediaId: string,
+  eventId: string,
+  data: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<{
+  success: boolean;
+  error?: string;
+  item?: Parameters<typeof dispatchPhotosUploaded>[0]["item"];
+}> {
+  const response = await fetch("/api/upload/finalize", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mediaId, eventId, data }),
+    signal,
+  });
+  if (response.status >= 500 || response.status === 429) {
+    throw new UploadError(`Failed to finalize upload (${response.status})`, {
+      retryable: true,
+      status: response.status,
+    });
+  }
+  return await response.json();
+}
+
 const INITIAL_LIVE_CONCURRENCY = 10;
 const MIN_LIVE_CONCURRENCY = 3;
 const MAX_LIVE_CONCURRENCY = 40;
@@ -566,7 +588,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
         const isVideo = fileObj.kind === "video";
         const result = await withRetry(
           async () => {
-            const r = await finalizeUpload(
+            const r = await finalizeOnServer(
               mediaId,
               fileObj.eventId,
               {
@@ -584,7 +606,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
                 thumbnailFailed: isVideo && !posterKey,
                 thumbnailError: null,
               },
-              true,
+              signal,
             );
             if (!r.success || r.error) {
               throw serverError(r.error, "Failed to finalize upload");
