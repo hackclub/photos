@@ -70,7 +70,8 @@ async function handlePost(
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
     const body = await req.json();
-    const { mediaIds } = body;
+    // `null` means "everything", same as omitting the field.
+    const mediaIds = body?.mediaIds ?? undefined;
     if (
       mediaIds !== undefined &&
       (!Array.isArray(mediaIds) ||

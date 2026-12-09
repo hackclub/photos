@@ -1,5 +1,6 @@
 "use client";
 import { IconCheck, IconX } from "@tabler/icons-react";
+import { createPortal } from "react-dom";
 import LoadingQuip from "@/components/ui/LoadingQuip";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
@@ -30,7 +31,8 @@ export default function ServerActionModal({
   onClose,
 }: ServerActionModalProps) {
   if (!isOpen) return null;
-  return (
+  // Portal so a header's stacking context cannot trap it under the page.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4">
       <div className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-sm overflow-y-auto rounded-2xl border border-line-strong bg-surface p-6 text-center">
         {onClose && (
@@ -67,7 +69,9 @@ export default function ServerActionModal({
             {progress.current} files processed
           </p>
         )}
-        {!isSuccess && !message && <LoadingQuip type={type} className="mt-1" showSpinner={false} />}
+        {!isSuccess && !message && (
+          <LoadingQuip type={type} className="mt-1" showSpinner={false} />
+        )}
 
         {onClose && !isSuccess && (
           <button
@@ -79,6 +83,7 @@ export default function ServerActionModal({
           </button>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

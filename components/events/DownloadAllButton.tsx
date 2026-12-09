@@ -1,7 +1,7 @@
 "use client";
-import { buttonClass } from "@/components/ui/button-class";
-import { useRef, useState } from "react";
 import { IconDownload } from "@tabler/icons-react";
+import { useRef, useState } from "react";
+import { buttonClass } from "@/components/ui/button-class";
 import ServerActionModal from "@/components/ui/ServerActionModal";
 import { logger } from "@/lib/client-logger";
 
@@ -51,7 +51,7 @@ export default function DownloadAllButton({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mediaIds: null }),
+          body: JSON.stringify({}),
           signal: controller.signal,
         },
       );
