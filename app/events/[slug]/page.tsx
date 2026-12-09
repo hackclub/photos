@@ -6,8 +6,9 @@ import { getSession } from "@/lib/auth";
 import { APP_URL } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { eventParticipants, events, media } from "@/lib/db/schema";
-import { createOgMetadata, createPageOgMetadata } from "@/lib/metadata";
+import { pickAutoBanner } from "@/lib/media/auto-banner";
 import { getAssetProxyUrl } from "@/lib/media/s3";
+import { createOgMetadata, createPageOgMetadata } from "@/lib/metadata";
 import { can, getUserContext } from "@/lib/policy";
 import { toPublicUser } from "@/lib/user-display";
 
@@ -142,7 +143,7 @@ export default async function EventPage({
         description: event.description,
         bannerUrl: event.bannerS3Key
           ? getAssetProxyUrl("event-banner", event.id)
-          : null,
+          : await pickAutoBanner([event.id]),
         eventDate: event.eventDate ? event.eventDate.toISOString() : null,
         location:
           [event.locationCity, event.locationCountry]

@@ -33,8 +33,8 @@ import {
 import { searchUsers } from "@/app/actions/users";
 import ChangeOwnerModal from "@/components/media/ChangeOwnerModal";
 import ReportModal from "@/components/media/ReportModal";
-import UserAvatar from "@/components/ui/UserAvatar";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import UserAvatar from "@/components/ui/UserAvatar";
 import { cn } from "@/lib/cn";
 import {
   formatAperture,
@@ -50,7 +50,9 @@ import { mediaDate } from "./layout";
 const MiniMap = dynamic(() => import("@/components/map/MiniMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-40 w-full items-center justify-center rounded-ctl bg-raised"><LoadingSpinner label="Loading map…" /></div>
+    <div className="flex h-40 w-full items-center justify-center rounded-ctl bg-raised">
+      <LoadingSpinner label="Loading map…" />
+    </div>
   ),
 });
 
@@ -174,7 +176,11 @@ export function LightboxMenu({
                     onClick={remove}
                     className="h-8 flex-1 rounded-ctl bg-red-600 text-[13px] font-medium text-white hover:bg-red-500 disabled:opacity-60"
                   >
-                    {busy ? <LoadingSpinner size="sm" label="Deleting…" /> : "Delete"}
+                    {busy ? (
+                      <LoadingSpinner size="sm" label="Deleting…" />
+                    ) : (
+                      "Delete"
+                    )}
                   </button>
                   <button
                     type="button"
@@ -477,7 +483,10 @@ function People({
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PublicUser[]>([]);
-  const [suggestion, setSuggestion] = useState<{ id: string; user: PublicUser } | null>(null);
+  const [suggestion, setSuggestion] = useState<{
+    id: string;
+    user: PublicUser;
+  } | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -486,10 +495,14 @@ function People({
     const result = await getMediaMentions(item.id);
     if (result.success && result.mentions) {
       setPeople(result.mentions);
-      setSuggestion(result.suggestion ? {
-        id: result.suggestion.id,
-        user: toPublicUser(result.suggestion.user),
-      } : null);
+      setSuggestion(
+        result.suggestion
+          ? {
+              id: result.suggestion.id,
+              user: toPublicUser(result.suggestion.user),
+            }
+          : null,
+      );
     }
   }, [item.id]);
 
@@ -522,7 +535,11 @@ function People({
               aria-expanded={reviewing}
               className="flex min-h-9 items-center gap-2 rounded-full border border-dashed border-blue-400 py-1 pl-1 pr-3 text-[13px] text-blue-400 hover:bg-blue-400/10"
             >
-              <UserAvatar user={suggestion.user} size="xs" className="!size-6" />
+              <UserAvatar
+                user={suggestion.user}
+                size="xs"
+                className="!size-6"
+              />
               {suggestion.user.name} · suggested
             </button>
           </li>
@@ -569,7 +586,8 @@ function People({
       {reviewing && suggestion ? (
         <div className="mt-3">
           <p className="text-xs leading-5 text-ink-2">
-            Only you can review this match. Accepting adds you to this photo’s People.
+            Only you can review this match. Accepting adds you to this photo’s
+            People.
           </p>
           <div className="mt-2 flex gap-2">
             {busy ? <LoadingSpinner size="sm" /> : null}
@@ -589,7 +607,8 @@ function People({
                     if (result.success) {
                       setReviewing(false);
                       await load();
-                    } else setError(result.error || "Couldn't review this match.");
+                    } else
+                      setError(result.error || "Couldn't review this match.");
                   } catch {
                     setError("Couldn't review this match. Try again.");
                   } finally {
@@ -601,7 +620,11 @@ function People({
               </button>
             ))}
           </div>
-          {error ? <p role="alert" className="mt-2 text-xs text-red-400">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="mt-2 text-xs text-red-400">
+              {error}
+            </p>
+          ) : null}
         </div>
       ) : null}
       {adding ? (

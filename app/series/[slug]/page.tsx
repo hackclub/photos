@@ -6,6 +6,8 @@ import { getSession } from "@/lib/auth";
 import { APP_URL } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { media, series } from "@/lib/db/schema";
+import { pickAutoBanner } from "@/lib/media/auto-banner";
+import { getAssetProxyUrl } from "@/lib/media/s3";
 import { createOgMetadata, createPageOgMetadata } from "@/lib/metadata";
 import { can, getUserContext } from "@/lib/policy";
 
@@ -108,6 +110,13 @@ export default async function SeriesDetailPage({
         name: seriesData.name,
         description: seriesData.description,
         visibility: seriesData.visibility,
+        bannerUrl: seriesData.bannerS3Key
+          ? getAssetProxyUrl("series-banner", seriesData.id)
+          : await pickAutoBanner(
+              albums
+                .filter((album) => album.folder?.slug === seriesData.slug)
+                .map((album) => album.id),
+            ),
       }}
       albums={albums.filter((album) => album.folder?.slug === seriesData.slug)}
       canEdit={canEdit}

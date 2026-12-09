@@ -1,6 +1,7 @@
 "use client";
 import { IconX } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 interface ConfirmModalProps {
   isOpen: boolean;
@@ -45,7 +46,9 @@ export default function ConfirmModal({
     onConfirm();
   };
   if (!isOpen) return null;
-  return (
+  // Portal: a parent with its own stacking context (e.g. a banner header) must
+  // not trap the overlay underneath later page content.
+  return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4">
       <div className="max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-line-strong bg-surface">
         <div className="flex items-center justify-between px-5 pt-5">
@@ -87,6 +90,7 @@ export default function ConfirmModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

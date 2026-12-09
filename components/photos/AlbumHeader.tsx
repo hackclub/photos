@@ -18,6 +18,7 @@ import { buttonClass } from "@/components/ui/button-class";
 import { Button } from "@/components/ui/kit";
 import type { PublicUser } from "@/lib/user-display";
 import type { MediaItem } from "@/types/media";
+import { BannerBackdrop } from "./BannerBackdrop";
 import { PhotoLibrary } from "./PhotoLibrary";
 import { useBlurFlow } from "./useBlurFlow";
 
@@ -81,21 +82,7 @@ export default function AlbumHeader({
   return (
     <div data-upload-album={isParticipant ? event.id : undefined}>
       <header className="relative isolate px-4 pb-2 pt-4 sm:px-6">
-        {event.bannerUrl ? (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
-          >
-            <img
-              src={event.bannerUrl}
-              alt=""
-              decoding="async"
-              className="h-full w-full object-cover object-center"
-            />
-            <div className="absolute inset-0 bg-[linear-gradient(90deg,var(--color-canvas)_0%,var(--color-canvas)_30%,transparent_85%)]" />
-            <div className="absolute inset-x-0 bottom-0 h-8 bg-linear-to-b from-transparent to-canvas" />
-          </div>
-        ) : null}
+        {event.bannerUrl ? <BannerBackdrop url={event.bannerUrl} /> : null}
         <nav
           className="flex items-center gap-1.5 text-[13px] text-ink-2"
           aria-label="Breadcrumb"

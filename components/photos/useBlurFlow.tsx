@@ -1,5 +1,4 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
 import { IconX } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
@@ -14,6 +13,7 @@ import {
   type BlurRect,
 } from "@/components/media/BlurEditorModal";
 import { Button, IconButton } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { cn } from "@/lib/cn";
 import type { MediaItem } from "@/types/media";
 
@@ -92,7 +92,7 @@ export function useBlurFlow({
       <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-2.5 text-sm text-ink-2 sm:px-6">
         Sent. We'll review it and let you know.
         <IconButton label="Dismiss" onClick={() => setSent(false)}>
-            <IconX size={16} stroke={1.5} />
+          <IconX size={16} stroke={1.5} />
         </IconButton>
       </div>
     ) : null;
@@ -246,11 +246,18 @@ function FaceReview({
     setBusy(true);
     setError(null);
     try {
-      const result = await submitFaceBlurRequests({ eventId, scanId, detectionIds: [...selected] });
+      const result = await submitFaceBlurRequests({
+        eventId,
+        scanId,
+        detectionIds: [...selected],
+      });
       if (result.success) onSent();
       else setError(result.error || "Couldn't send the request");
-    } catch { setError("Couldn't send the request. Try again."); }
-    finally { setBusy(false); }
+    } catch {
+      setError("Couldn't send the request. Try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -272,9 +279,11 @@ function FaceReview({
             disabled={busy || selected.size === 0}
             onClick={submit}
           >
-            {busy
-              ? <LoadingSpinner size="sm" label="Sending…" />
-               : `Request blur (${selected.size})`}
+            {busy ? (
+              <LoadingSpinner size="sm" label="Sending…" />
+            ) : (
+              `Request blur (${selected.size})`
+            )}
           </Button>
         </div>
       }
@@ -353,13 +362,19 @@ function ReviewDrafts({
     setBusy(true);
     setError(null);
     try {
-      const result = await submitBlurRequests(drafts.map((draft) => ({
-        mediaId: draft.media.id, regions: draft.regions,
-      })));
+      const result = await submitBlurRequests(
+        drafts.map((draft) => ({
+          mediaId: draft.media.id,
+          regions: draft.regions,
+        })),
+      );
       if (result.success) onSent();
       else setError(result.error || "Couldn't send the request");
-    } catch { setError("Couldn't send the request. Try again."); }
-    finally { setBusy(false); }
+    } catch {
+      setError("Couldn't send the request. Try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -379,7 +394,11 @@ function ReviewDrafts({
               disabled={busy || drafts.length === 0}
               onClick={submit}
             >
-              {busy ? <LoadingSpinner size="sm" label="Sending…" /> : "Send request"}
+              {busy ? (
+                <LoadingSpinner size="sm" label="Sending…" />
+              ) : (
+                "Send request"
+              )}
             </Button>
           </div>
         </div>

@@ -2,6 +2,7 @@
 
 import { IconChevronRight, IconLock, IconPencil } from "@tabler/icons-react";
 import Link from "next/link";
+import { BannerBackdrop } from "@/components/photos/BannerBackdrop";
 import { Photo } from "@/components/photos/Photo";
 import { PhotoLibrary } from "@/components/photos/PhotoLibrary";
 import { buttonClass } from "@/components/ui/button-class";
@@ -28,6 +29,7 @@ export default function SeriesDetailClient({
     name: string;
     description: string | null;
     visibility: "public" | "auth_required" | "unlisted";
+    bannerUrl: string | null;
   };
   albums: AlbumCard[];
   canEdit: boolean;
@@ -38,9 +40,10 @@ export default function SeriesDetailClient({
 }) {
   return (
     <>
-      <header className="px-4 pb-3 pt-5 sm:px-6">
+      <header className="relative isolate px-4 pb-3 pt-5 sm:px-6">
+        {series.bannerUrl ? <BannerBackdrop url={series.bannerUrl} /> : null}
         <nav
-          className="flex items-center gap-1.5 text-[13px] text-ink-3"
+          className="flex items-center gap-1.5 text-[13px] text-ink-2"
           aria-label="Breadcrumb"
         >
           <Link href="/events" className="hover:text-ink">
