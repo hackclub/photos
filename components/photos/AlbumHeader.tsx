@@ -82,7 +82,7 @@ export default function AlbumHeader({
   return (
     <div data-upload-album={isParticipant ? event.id : undefined}>
       <header className="relative isolate px-4 pb-2 pt-4 sm:px-6">
-        {event.bannerUrl ? <BannerBackdrop url={event.bannerUrl} /> : null}
+        <BannerBackdrop url={event.bannerUrl} seed={event.id} />
         <nav
           className="flex items-center gap-1.5 text-[13px] text-ink-2"
           aria-label="Breadcrumb"

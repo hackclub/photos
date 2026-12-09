@@ -41,7 +41,7 @@ export default function SeriesDetailClient({
   return (
     <>
       <header className="relative isolate px-4 pb-3 pt-5 sm:px-6">
-        {series.bannerUrl ? <BannerBackdrop url={series.bannerUrl} /> : null}
+        <BannerBackdrop url={series.bannerUrl} seed={series.id} />
         <nav
           className="flex items-center gap-1.5 text-[13px] text-ink-2"
           aria-label="Breadcrumb"
