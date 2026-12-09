@@ -54,7 +54,13 @@ function write(level: "error" | "warn" | "info", args: unknown[]) {
     log(
       {
         ...(errors.length > 0
-          ? { err: pino.stdSerializers.err(errors[0]) }
+          ? {
+              err: pino.stdSerializers.err(errors[0]),
+              // Database/driver errors keep the useful message on `cause`.
+              cause: String(
+                (errors[0].cause as Error | undefined)?.message ?? "",
+              ),
+            }
           : {}),
         ...(others.length > 0 ? { details: others } : {}),
       },

@@ -22,6 +22,7 @@ import {
   withFinalizeSlot,
   withVideoMetadataSlot,
 } from "@/lib/media/image-processing";
+import { cleanString, stripJsonUnsafe } from "@/lib/media/json-safe";
 import {
   assessMetadataQuality,
   type MetadataOverride,
@@ -559,7 +560,12 @@ export async function finalizeUpload(
         error: "Upload verification failed: File not found in storage",
       };
     }
-    const finalExifData = mergeExifData(serverExifData, data.exifData);
+    // Browser-supplied metadata is untrusted and can contain NUL characters,
+    // which Postgres refuses to store.
+    const clientExif = stripJsonUnsafe(data.exifData);
+    const finalExifData = stripJsonUnsafe(
+      mergeExifData(serverExifData, clientExif),
+    );
     const uploadedAt = new Date();
     // Album context is authoritative server data, not client EXIF/metadata.
     // Client EXIF can be the only original-camera metadata after HEIC conversion.
@@ -578,7 +584,7 @@ export async function finalizeUpload(
         s3Key: data.s3Key,
         s3Url: data.s3Key,
         thumbnailS3Key: thumbnailS3Key,
-        filename: data.filename,
+        filename: cleanString(data.filename),
         mimeType: data.mimeType,
         fileSize: realFileSize,
         exifData: finalExifData,
@@ -594,7 +600,7 @@ export async function finalizeUpload(
           blurDataURL: placeholderBlur,
           placeholderTag: "none",
           metadataQuality: quality.metadataQuality,
-          clientExif: data.exifData,
+          clientExif,
           clientTakenAt: data.takenAt,
         },
       })

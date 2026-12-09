@@ -1,3 +1,4 @@
+import { cleanString } from "./json-safe";
 import { assessMetadataQuality, dateQualityIssue } from "./metadata-quality";
 
 export interface ExifData {
@@ -59,6 +60,7 @@ function toIsoDate(value: unknown) {
 }
 
 function toJsonSafeExifValue(value: unknown): unknown {
+  if (typeof value === "string") return cleanString(value);
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? undefined : value.toISOString();
   }
