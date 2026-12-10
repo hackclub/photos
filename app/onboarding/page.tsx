@@ -2,9 +2,10 @@
 import { IconCheck } from "@tabler/icons-react";
 import { track } from "@vercel/analytics";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useDebounce } from "use-debounce";
 import { FaceOnboarding } from "@/components/face/FaceOnboarding";
+import { type Found, FoundPhotos } from "@/components/face/FoundPhotos";
 import { BrandWordmark } from "@/components/ui/BrandWordmark";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
@@ -23,6 +24,25 @@ export default function OnboardingPage() {
   );
   const [isCheckingHandle, setIsCheckingHandle] = useState(false);
   const [alreadyOnboarded, setAlreadyOnboarded] = useState(false);
+  // undefined = still searching, null = nothing found / search failed.
+  const [found, setFound] = useState<Found | null | undefined>(undefined);
+  const [scanned, setScanned] = useState(false);
+
+  // The scan is the real enrollment. Searching starts right away and runs
+  // while the person reads the rules, so the result is usually ready later.
+  const startSearch = useCallback((scanId: string) => {
+    setScanned(true);
+    setFound(undefined);
+    fetch("/api/face/discover", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scanId }),
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((result) => setFound((result as Found | null) ?? null))
+      .catch(() => setFound(null));
+    setStep(3);
+  }, []);
 
   useEffect(() => {
     fetch("/api/auth/session")
@@ -111,14 +131,14 @@ export default function OnboardingPage() {
       handle_length: handle.length,
       handle_available: isHandleAvailable ?? null,
     });
-    setStep((current) => current + 1);
+    setStep((current) => (current === 3 && !scanned ? 5 : current + 1));
   };
 
   const handleBack = () => {
     track("onboarding_back_clicked", {
       from_step: step,
     });
-    setStep((current) => current - 1);
+    setStep((current) => (current === 5 && !scanned ? 3 : current - 1));
   };
 
   const handleSubmit = () => {
@@ -159,7 +179,7 @@ export default function OnboardingPage() {
             Welcome to
             <BrandWordmark className="mx-auto mt-3 w-[360px]" />
           </h1>
-          <p className="mt-3 text-xs text-ink-3">Step {step} of 5</p>
+          <p className="mt-3 text-xs text-ink-3">Step {step} of 6</p>
         </div>
 
         <div className="rounded-2xl border border-line bg-surface p-6">
@@ -217,7 +237,9 @@ export default function OnboardingPage() {
             </div>
           )}
 
-          {step === 2 && <FaceOnboarding onDone={() => setStep(3)} />}
+          {step === 2 && (
+            <FaceOnboarding onScanned={startSearch} onSkip={() => setStep(3)} />
+          )}
 
           {step === 3 && (
             <div className="space-y-5">
@@ -282,6 +304,14 @@ export default function OnboardingPage() {
           )}
 
           {step === 4 && (
+            <FoundPhotos
+              found={found}
+              onContinue={handleNext}
+              onBack={handleBack}
+            />
+          )}
+
+          {step === 5 && (
             <div className="space-y-5">
               <div>
                 <h2 className="text-base font-semibold text-ink">
@@ -329,7 +359,7 @@ export default function OnboardingPage() {
             </div>
           )}
 
-          {step === 5 && (
+          {step === 6 && (
             <div className="space-y-5">
               <div>
                 <h2 className="text-base font-semibold text-ink">Confirm</h2>

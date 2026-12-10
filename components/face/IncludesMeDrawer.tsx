@@ -2,32 +2,67 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import ConfirmModal from "@/components/ui/ConfirmModal";
-import { captureError, captureFrames } from "./capture";
+import {
+  captureError,
+  captureGuided,
+  type FaceTracking,
+  type GuideState,
+  loadFaceTracker,
+  startFaceTracking,
+} from "./capture";
 import { FaceSetupView } from "./FaceSetupView";
 
-export type Scan = { id: string; isActive: boolean; highQuality: boolean; createdAt: string };
+export type Scan = {
+  id: string;
+  isActive: boolean;
+  highQuality: boolean;
+  createdAt: string;
+};
 export type FaceMatch = {
-  detectionId: string; mediaId: string; similarity: number;
+  detectionId: string;
+  mediaId: string;
+  similarity: number;
   region: { x: number; y: number; width: number; height: number };
 };
 export type PhoneCapture = {
-  token: string; url: string;
+  token: string;
+  url: string;
   status: "created" | "opened" | "processing" | "completed" | "failed";
-  scanId?: string; error?: string;
+  scanId?: string;
+  error?: string;
 };
-export type Step = "loading" | "intro" | "method" | "phone" | "camera" | "processing" | "scans";
+export type Step =
+  | "loading"
+  | "intro"
+  | "method"
+  | "phone"
+  | "camera"
+  | "processing"
+  | "scans";
 const MAX_BLUR_SCAN_AGE = 30 * 24 * 60 * 60 * 1000;
 function canUseScan(scan: Scan, mode: "filter" | "blur") {
-  return mode === "filter" || (scan.highQuality &&
-    Number.isFinite(new Date(scan.createdAt).getTime()) &&
-    Date.now() - new Date(scan.createdAt).getTime() <= MAX_BLUR_SCAN_AGE);
+  return (
+    mode === "filter" ||
+    (scan.highQuality &&
+      Number.isFinite(new Date(scan.createdAt).getTime()) &&
+      Date.now() - new Date(scan.createdAt).getTime() <= MAX_BLUR_SCAN_AGE)
+  );
 }
 
 export default function IncludesMeDrawer({
-  eventId, open, mode = "filter", onClose, onApply, onManual,
+  eventId,
+  open,
+  mode = "filter",
+  onClose,
+  onApply,
+  onManual,
 }: {
-  eventId: string; open: boolean; mode?: "filter" | "blur";
-  onClose: () => void; onApply: (matches: FaceMatch[], scanId: string) => void; onManual?: () => void;
+  eventId: string;
+  open: boolean;
+  mode?: "filter" | "blur";
+  onClose: () => void;
+  onApply: (matches: FaceMatch[], scanId: string) => void;
+  onManual?: () => void;
 }) {
   const [scans, setScans] = useState<Scan[]>([]);
   const [step, setStep] = useState<Step>("loading");
@@ -36,7 +71,11 @@ export default function IncludesMeDrawer({
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [progress, setProgress] = useState<{ indexed: number; total: number; status: string } | null>(null);
+  const [progress, setProgress] = useState<{
+    indexed: number;
+    total: number;
+    status: string;
+  } | null>(null);
   const [autoSuggestions, setAutoSuggestions] = useState(false);
   const [consent, setConsent] = useState(false);
   const [deleteScanId, setDeleteScanId] = useState<string | null>(null);
@@ -44,6 +83,9 @@ export default function IncludesMeDrawer({
   const [creatingPhoneCapture, setCreatingPhoneCapture] = useState(false);
   const [processingText, setProcessingText] = useState("Checking your face");
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const trackingRef = useRef<FaceTracking | null>(null);
+  const [guide, setGuide] = useState<GuideState | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const pollRef = useRef<number | null>(null);
   const phonePollRef = useRef<number | null>(null);
@@ -69,7 +111,10 @@ export default function IncludesMeDrawer({
     phoneRef.current = null;
     setPhoneCapture(null);
     if (capture && capture.status !== "completed") {
-      void fetch(`/api/face/capture-sessions/${capture.token}`, { method: "DELETE", keepalive: true }).catch(() => {});
+      void fetch(`/api/face/capture-sessions/${capture.token}`, {
+        method: "DELETE",
+        keepalive: true,
+      }).catch(() => {});
     }
   }
   function stopSearch() {
@@ -86,8 +131,12 @@ export default function IncludesMeDrawer({
   async function loadScans() {
     const response = await fetch("/api/face/scans", { cache: "no-store" });
     const body = await response.json();
-    if (!response.ok) throw new Error(body.error || "Could not load saved scans");
-    return { scans: body.scans as Scan[], autoSuggestions: Boolean(body.autoSuggestionsEnabled) };
+    if (!response.ok)
+      throw new Error(body.error || "Could not load saved scans");
+    return {
+      scans: body.scans as Scan[],
+      autoSuggestions: Boolean(body.autoSuggestionsEnabled),
+    };
   }
   const initialize = useEffectEvent(async () => {
     const generation = generationRef.current;
@@ -100,10 +149,16 @@ export default function IncludesMeDrawer({
       if (generation !== generationRef.current) return;
       setScans(loaded.scans);
       setAutoSuggestions(loaded.autoSuggestions);
-      setStep(loaded.scans.some((scan) => canUseScan(scan, mode)) ? "scans" : "intro");
+      setStep(
+        loaded.scans.some((scan) => canUseScan(scan, mode)) ? "scans" : "intro",
+      );
     } catch (failure) {
       if (generation !== generationRef.current) return;
-      setError(failure instanceof Error ? failure.message : "Could not load saved scans");
+      setError(
+        failure instanceof Error
+          ? failure.message
+          : "Could not load saved scans",
+      );
       setStep("intro");
     }
   });
@@ -123,7 +178,24 @@ export default function IncludesMeDrawer({
     });
   }, [cameraReady]);
 
+  // Live face mesh on the preview; the capture reads the same tracking.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!cameraReady || !video) return;
+    let stopped = false;
+    void startFaceTracking(video, canvasRef.current).then((tracking) => {
+      if (stopped) tracking.stop();
+      else trackingRef.current = tracking;
+    });
+    return () => {
+      stopped = true;
+      trackingRef.current?.stop();
+      trackingRef.current = null;
+    };
+  }, [cameraReady]);
+
   async function startCamera() {
+    void loadFaceTracker();
     setError(null);
     setCameraStarting(true);
     const generation = ++cameraGenerationRef.current;
@@ -134,7 +206,12 @@ export default function IncludesMeDrawer({
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false, video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 960 } },
+        audio: false,
+        video: {
+          facingMode: "user",
+          width: { ideal: 1280 },
+          height: { ideal: 960 },
+        },
       });
       if (generation !== cameraGenerationRef.current) {
         stream.getTracks().forEach((track) => track.stop());
@@ -144,33 +221,57 @@ export default function IncludesMeDrawer({
       setCameraReady(true);
     } catch (failure) {
       if (generation !== cameraGenerationRef.current) return;
-      setError(failure instanceof DOMException && failure.name === "NotAllowedError"
-        ? "Camera access is blocked. Allow it in your browser settings, then try again."
-        : "The camera could not start.");
+      setError(
+        failure instanceof DOMException && failure.name === "NotAllowedError"
+          ? "Camera access is blocked. Allow it in your browser settings, then try again."
+          : "The camera could not start.",
+      );
     } finally {
       if (generation === cameraGenerationRef.current) setCameraStarting(false);
     }
   }
   function beginSetup() {
-    setConsent(false);
+    setConsent(true);
+    setAutoSuggestions(true);
     setError(null);
     setStep("intro");
   }
+  /** Phones go straight to their own camera; computers show a QR code first. */
   function chooseMethod() {
-    if (!consent) return;
-    if (window.matchMedia("(min-width: 768px)").matches) setStep("method");
-    else { setStep("camera"); void startCamera(); }
+    setConsent(true);
+    setError(null);
+    if (window.matchMedia("(min-width: 768px)").matches)
+      void createPhoneCapture();
+    else {
+      setStep("camera");
+      void startCamera();
+    }
   }
   async function createScan() {
-    if (!streamRef.current || capturing || !consent) return;
+    if (!streamRef.current || capturing) return;
     const generation = generationRef.current;
     const cameraGeneration = cameraGenerationRef.current;
     setCapturing(true);
     setCaptureProgress(0);
     setError(null);
     try {
-      const frames = await captureFrames(videoRef.current, setCaptureProgress);
-      if (generation !== generationRef.current || cameraGeneration !== cameraGenerationRef.current) return;
+      const frames = await captureGuided(
+        videoRef.current,
+        (state) => {
+          setGuide(state);
+          setCaptureProgress(state.progress);
+        },
+        () =>
+          generation !== generationRef.current ||
+          cameraGeneration !== cameraGenerationRef.current,
+        trackingRef.current,
+      );
+      if (frames.length === 0) return;
+      if (
+        generation !== generationRef.current ||
+        cameraGeneration !== cameraGenerationRef.current
+      )
+        return;
       setStep("processing");
       setProcessingText("Checking your face");
       stopCamera();
@@ -178,8 +279,13 @@ export default function IncludesMeDrawer({
       form.set("eventId", eventId);
       form.set("highQuality", String(mode === "blur"));
       form.set("autoSuggestions", String(autoSuggestions));
-      frames.forEach((frame, index) => form.append("frames", frame, `capture-${index}.jpg`));
-      const response = await fetch("/api/face/scans", { method: "POST", body: form });
+      frames.forEach((frame, index) =>
+        form.append("frames", frame, `capture-${index}.jpg`),
+      );
+      const response = await fetch("/api/face/scans", {
+        method: "POST",
+        body: form,
+      });
       const body = await response.json();
       if (generation !== generationRef.current) return;
       if (!response.ok) throw new Error(captureError(body.reason, body.error));
@@ -189,10 +295,13 @@ export default function IncludesMeDrawer({
       await search(body.scan.id);
     } catch (failure) {
       if (generation !== generationRef.current) return;
-      setError(failure instanceof Error ? failure.message : "Could not use that scan.");
+      setError(
+        failure instanceof Error ? failure.message : "Could not use that scan.",
+      );
       setStep("camera");
     } finally {
       setCapturing(false);
+      setGuide(null);
     }
   }
   async function search(scanId: string) {
@@ -211,13 +320,15 @@ export default function IncludesMeDrawer({
       running = true;
       try {
         const response = await fetch("/api/face/search", {
-          method: "POST", headers: { "content-type": "application/json" },
+          method: "POST",
+          headers: { "content-type": "application/json" },
           body: JSON.stringify({ eventId, scanId, mode, poll: hasStarted }),
           signal: controller.signal,
         });
         const body = await response.json();
         if (controller.signal.aborted) return;
-        if (!response.ok) throw new Error(body.error || "Could not search photos");
+        if (!response.ok)
+          throw new Error(body.error || "Could not search photos");
         hasStarted = true;
         setProgress(body.progress);
         if (body.progress.indexed >= body.progress.total) {
@@ -233,25 +344,35 @@ export default function IncludesMeDrawer({
         if (controller.signal.aborted) return;
         finished = true;
         stopSearch();
-        setError(failure instanceof Error ? failure.message : "Could not search photos");
+        setError(
+          failure instanceof Error
+            ? failure.message
+            : "Could not search photos",
+        );
         setStep("scans");
-      } finally { running = false; }
+      } finally {
+        running = false;
+      }
     };
     // Websocket messages accelerate updates; HTTP polling remains the source of truth.
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     try {
-      const socket = new WebSocket(`${protocol}//${window.location.host}/api/face/search/${scanId}/ws?eventId=${encodeURIComponent(eventId)}`);
+      const socket = new WebSocket(
+        `${protocol}//${window.location.host}/api/face/search/${scanId}/ws?eventId=${encodeURIComponent(eventId)}`,
+      );
       socketRef.current = socket;
       socket.onmessage = () => {
         if (pollRef.current) window.clearTimeout(pollRef.current);
         void check();
       };
       socket.onerror = () => {}; // Polling continues when websocket transport is unavailable.
-    } catch { /* HTTP fallback below */ }
+    } catch {
+      /* HTTP fallback below */
+    }
     await check();
   }
   async function createPhoneCapture() {
-    if (creatingPhoneCapture || !consent) return;
+    if (creatingPhoneCapture) return;
     stopPhone();
     const generation = phoneGenerationRef.current;
     setStep("phone");
@@ -259,23 +380,31 @@ export default function IncludesMeDrawer({
     setError(null);
     try {
       const response = await fetch("/api/face/capture-sessions", {
-        method: "POST", headers: { "content-type": "application/json" },
+        method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ eventId, mode, autoSuggestions }),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Could not make QR code");
       if (generation !== phoneGenerationRef.current) {
-        void fetch(`/api/face/capture-sessions/${body.token}`, { method: "DELETE", keepalive: true }).catch(() => {});
+        void fetch(`/api/face/capture-sessions/${body.token}`, {
+          method: "DELETE",
+          keepalive: true,
+        }).catch(() => {});
         return;
       }
       phoneRef.current = { ...body, status: "created" };
       setPhoneCapture(phoneRef.current);
       const poll = async () => {
         try {
-          const result = await fetch(`/api/face/capture-sessions/${body.token}`, { cache: "no-store" });
+          const result = await fetch(
+            `/api/face/capture-sessions/${body.token}`,
+            { cache: "no-store" },
+          );
           const status = await result.json();
           if (generation !== phoneGenerationRef.current) return;
-          if (!result.ok) throw new Error(status.error || "QR code expired. Make a new one.");
+          if (!result.ok)
+            throw new Error(status.error || "QR code expired. Make a new one.");
           phoneRef.current = { ...phoneRef.current, ...status };
           setPhoneCapture(phoneRef.current);
           if (status.status === "completed" && status.scanId) {
@@ -291,54 +420,107 @@ export default function IncludesMeDrawer({
           }
         } catch (failure) {
           if (generation !== phoneGenerationRef.current) return;
-          setError(failure instanceof Error ? failure.message : "Phone disconnected. Try again.");
+          setError(
+            failure instanceof Error
+              ? failure.message
+              : "Phone disconnected. Try again.",
+          );
           return;
         }
         phonePollRef.current = window.setTimeout(() => void poll(), 1000);
       };
       phonePollRef.current = window.setTimeout(() => void poll(), 900);
     } catch (failure) {
-      if (generation === phoneGenerationRef.current) setError(failure instanceof Error ? failure.message : "Could not make QR code");
-    } finally { setCreatingPhoneCapture(false); }
+      if (generation === phoneGenerationRef.current)
+        setError(
+          failure instanceof Error ? failure.message : "Could not make QR code",
+        );
+    } finally {
+      setCreatingPhoneCapture(false);
+    }
   }
   async function deleteScan() {
     if (!deleteScanId) return;
     try {
-      const response = await fetch(`/api/face/scans/${deleteScanId}`, { method: "DELETE" });
+      const response = await fetch(`/api/face/scans/${deleteScanId}`, {
+        method: "DELETE",
+      });
       const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(body?.error || "Could not remove scan");
       const loaded = await loadScans();
       setScans(loaded.scans);
-      if (!loaded.scans.some((scan) => canUseScan(scan, mode))) setStep("intro");
+      if (!loaded.scans.some((scan) => canUseScan(scan, mode)))
+        setStep("intro");
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not remove scan");
-    } finally { setDeleteScanId(null); }
+      setError(
+        failure instanceof Error ? failure.message : "Could not remove scan",
+      );
+    } finally {
+      setDeleteScanId(null);
+    }
   }
   function back() {
     stopCamera();
     stopPhone();
     stopSearch();
     setError(null);
-    setStep(step === "method" ? "intro" : consent ? "method" : usableScans.length ? "scans" : "intro");
+    setStep(
+      step === "camera" && phoneCapture
+        ? "phone"
+        : step === "phone" || step === "camera"
+          ? "intro"
+          : usableScans.length
+            ? "scans"
+            : "intro",
+    );
   }
   return (
     <>
       <FaceSetupView
-        open={open} step={step} mode={mode} error={error} scans={usableScans}
-        videoRef={videoRef} cameraReady={cameraReady} cameraStarting={cameraStarting}
-        capturing={capturing} captureProgress={captureProgress} consent={consent}
-        autoSuggestions={autoSuggestions} phoneCapture={phoneCapture}
-        creatingPhoneCapture={creatingPhoneCapture} processingText={processingText} progress={progress}
-        onConsent={setConsent} onAutoSuggestions={setAutoSuggestions} onClose={onClose}
-        onContinue={chooseMethod} onAdd={beginSetup} onBack={back}
-        onCamera={() => { setStep("camera"); void startCamera(); }}
-        onCapture={() => void createScan()} onPhone={() => void createPhoneCapture()}
-        onSearch={(id) => void search(id)} onDelete={setDeleteScanId} onManual={onManual}
+        open={open}
+        step={step}
+        mode={mode}
+        error={error}
+        scans={usableScans}
+        videoRef={videoRef}
+        canvasRef={canvasRef}
+        guide={guide}
+        cameraReady={cameraReady}
+        cameraStarting={cameraStarting}
+        capturing={capturing}
+        captureProgress={captureProgress}
+        consent={consent}
+        autoSuggestions={autoSuggestions}
+        phoneCapture={phoneCapture}
+        creatingPhoneCapture={creatingPhoneCapture}
+        processingText={processingText}
+        progress={progress}
+        onConsent={setConsent}
+        onAutoSuggestions={setAutoSuggestions}
+        onClose={onClose}
+        onContinue={chooseMethod}
+        onAdd={beginSetup}
+        onBack={back}
+        onCamera={() => {
+          setStep("camera");
+          void startCamera();
+        }}
+        onCapture={() => void createScan()}
+        onPhone={() => void createPhoneCapture()}
+        onSearch={(id) => void search(id)}
+        onDelete={setDeleteScanId}
+        onManual={onManual}
       />
-      <ConfirmModal isOpen={Boolean(deleteScanId)} onClose={() => setDeleteScanId(null)}
-        onConfirm={deleteScan} title="Remove saved scan"
+      <ConfirmModal
+        isOpen={Boolean(deleteScanId)}
+        onClose={() => setDeleteScanId(null)}
+        onConfirm={deleteScan}
+        title="Remove saved scan"
         message="Remove this saved face scan? You can add it again later."
-        confirmText="Remove" cancelText="Cancel" danger />
+        confirmText="Remove"
+        cancelText="Cancel"
+        danger
+      />
     </>
   );
 }

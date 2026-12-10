@@ -41,11 +41,12 @@ export function FaceCamera({
           )}
         />
         {canvasRef ? (
-          <canvas
-            ref={canvasRef}
-            role="presentation"
-            className="pointer-events-none absolute inset-0 h-full w-full scale-x-[-1]"
-          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 scale-x-[-1]"
+          >
+            <canvas ref={canvasRef} className="h-full w-full" />
+          </div>
         ) : null}
         <div className="absolute inset-0 flex items-center justify-center text-ink-3">
           {done ? (

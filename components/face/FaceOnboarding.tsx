@@ -3,7 +3,6 @@
 import { IconDeviceDesktop, IconShieldLock } from "@tabler/icons-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Photo } from "@/components/photos/Photo";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import {
@@ -16,15 +15,9 @@ import {
   startFaceTracking,
 } from "./capture";
 import { FaceCamera } from "./FaceCamera";
+import { FaceIdIcon } from "./FaceIdIcon";
 
-type Phase = "scan" | "camera" | "processing" | "results";
-type Found = {
-  count: number;
-  eventCount: number;
-  events: { name: string; slug: string; count: number }[];
-  photos: { id: string; slug: string }[];
-};
-
+type Phase = "scan" | "camera";
 /** Seconds remaining while `active`; resets whenever `active` turns on. */
 function useCountdown(active: boolean, seconds: number) {
   const [left, setLeft] = useState(seconds);
@@ -40,50 +33,20 @@ function useCountdown(active: boolean, seconds: number) {
   return left;
 }
 
-function FaceIdIcon() {
-  return (
-    <div className="relative mx-auto h-20 w-20 text-ink" aria-hidden="true">
-      <style>{`
-        @keyframes face-scan-line { 0%,100% { transform: translateY(0); opacity: .15 } 50% { transform: translateY(46px); opacity: 1 } }
-        @keyframes face-bracket { 0%,100% { opacity: .55 } 50% { opacity: 1 } }
-        @media (prefers-reduced-motion: reduce) { .face-anim { animation: none !important } }
-      `}</style>
-      <svg
-        viewBox="0 0 80 80"
-        className="h-full w-full"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      >
-        <title>Face scan</title>
-        <g
-          className="face-anim"
-          style={{ animation: "face-bracket 2.4s ease-in-out infinite" }}
-        >
-          <path d="M8 24V14a6 6 0 0 1 6-6h10M56 8h10a6 6 0 0 1 6 6v10M72 56v10a6 6 0 0 1-6 6H56M24 72H14a6 6 0 0 1-6-6V56" />
-        </g>
-        <path
-          d="M30 30v6M50 30v6M40 32v10h-3M30 52c6 5 14 5 20 0"
-          strokeWidth="2.2"
-        />
-      </svg>
-      <div
-        className="face-anim absolute left-[18%] top-[16%] h-0.5 w-[64%] rounded-full bg-ink"
-        style={{ animation: "face-scan-line 2.4s ease-in-out infinite" }}
-      />
-    </div>
-  );
-}
-
-export function FaceOnboarding({ onDone }: { onDone: () => void }) {
+export function FaceOnboarding({
+  onScanned,
+  onSkip,
+}: {
+  /** Called once a scan is saved; the caller searches in the background. */
+  onScanned: (scanId: string) => void;
+  onSkip: () => void;
+}) {
   const [phase, setPhase] = useState<Phase>("scan");
   const [error, setError] = useState<string | null>(null);
   const [skipStage, setSkipStage] = useState<0 | 1>(0);
   const [phone, setPhone] = useState<{ token: string; url: string } | null>(
     null,
   );
-  const [found, setFound] = useState<Found | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [starting, setStarting] = useState(false);
   const [capturing, setCapturing] = useState(false);
@@ -95,7 +58,7 @@ export function FaceOnboarding({ onDone }: { onDone: () => void }) {
   const cancelled = useRef(false);
   const phoneDone = useRef(false);
 
-  const firstLock = useCountdown(phase === "scan" && skipStage === 0, 3);
+  const firstLock = useCountdown(phase === "scan" && skipStage === 0, 5);
   const secondLock = useCountdown(phase === "scan" && skipStage === 1, 2);
 
   const stopCamera = useCallback(() => {
@@ -104,27 +67,6 @@ export function FaceOnboarding({ onDone }: { onDone: () => void }) {
     });
     streamRef.current = null;
     setCameraReady(false);
-  }, []);
-
-  const discover = useCallback(async (scanId?: string) => {
-    setPhase("processing");
-    setError(null);
-    const minimum = new Promise((resolve) => setTimeout(resolve, 3200));
-    let result: Found | null = null;
-    try {
-      const response = await fetch("/api/face/discover", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ scanId }),
-      });
-      if (response.ok) result = (await response.json()) as Found;
-    } catch {
-      // Not finding photos must never block onboarding.
-    }
-    await minimum;
-    if (cancelled.current) return;
-    setFound(result);
-    setPhase("results");
   }, []);
 
   // Phone hand-off: the QR code is there from the first moment of this step.
@@ -172,7 +114,7 @@ export function FaceOnboarding({ onDone }: { onDone: () => void }) {
         }
         if (body.status === "completed" && body.scanId) {
           phoneDone.current = true;
-          void discover(body.scanId);
+          onScanned(body.scanId);
           return;
         }
         if (body.status === "failed")
@@ -187,7 +129,7 @@ export function FaceOnboarding({ onDone }: { onDone: () => void }) {
       alive = false;
       if (timer) window.clearTimeout(timer);
     };
-  }, [phone, phase, discover]);
+  }, [phone, phase, onScanned]);
 
   useEffect(() => {
     cancelled.current = false;
@@ -279,7 +221,7 @@ export function FaceOnboarding({ onDone }: { onDone: () => void }) {
       const body = await response.json();
       if (!response.ok) throw new Error(captureError(body.reason, body.error));
       stopCamera();
-      void discover(body.scan?.id);
+      onScanned(body.scan?.id);
     } catch (failure) {
       setError(
         failure instanceof Error
@@ -300,77 +242,11 @@ export function FaceOnboarding({ onDone }: { onDone: () => void }) {
         aria-hidden="true"
       />
       <span>
-        We don&apos;t store your face or a template of it, and we never use it
-        to train AI.
+        We don&apos;t keep the image from your scan and never use it to train
+        AI. Only a private face template is stored, so we can find you.
       </span>
     </p>
   );
-
-  if (phase === "processing") {
-    return (
-      <div className="space-y-5 py-4 text-center" aria-live="polite">
-        <FaceIdIcon />
-        <div>
-          <h2 className="text-base font-semibold text-ink">Looking for you…</h2>
-          <p className="mt-1 text-sm text-ink-2">
-            Checking albums across Hack Club Photos.
-          </p>
-        </div>
-        <LoadingSpinner size="lg" />
-      </div>
-    );
-  }
-
-  if (phase === "results") {
-    const count = found?.count ?? 0;
-    return (
-      <div className="space-y-5">
-        {count > 0 && found ? (
-          <>
-            <div className="text-center">
-              <h2 className="text-lg font-semibold text-ink">
-                We already found {count} photo{count === 1 ? "" : "s"} of you
-              </h2>
-              <p className="mt-1 text-sm text-ink-2">
-                {found.events
-                  .map((event) => event.name)
-                  .filter(Boolean)
-                  .slice(0, 3)
-                  .join(", ")}
-                {found.eventCount > 3
-                  ? ` and ${found.eventCount - 3} more`
-                  : ""}
-              </p>
-            </div>
-            <ul className="grid grid-cols-4 gap-1.5">
-              {found.photos.map((photo) => (
-                <li key={photo.id}>
-                  <Photo
-                    src={`/media/${photo.id}/thumbnail?size=sm`}
-                    alt="A photo of you"
-                    className="aspect-square w-full overflow-hidden rounded-ctl bg-canvas"
-                  />
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <div className="text-center">
-            <h2 className="text-lg font-semibold text-ink">
-              You&apos;re set up
-            </h2>
-            <p className="mt-1 text-sm text-ink-2">
-              No photos of you yet. We&apos;ll suggest them as they&apos;re
-              added to albums you join.
-            </p>
-          </div>
-        )}
-        <Button variant="primary" className="w-full" onClick={onDone}>
-          Continue
-        </Button>
-      </div>
-    );
-  }
 
   if (phase === "camera") {
     return (
@@ -438,7 +314,7 @@ export function FaceOnboarding({ onDone }: { onDone: () => void }) {
           <Button variant="primary" onClick={() => setSkipStage(0)}>
             Okay, scan my face
           </Button>
-          <Button variant="ghost" disabled={secondLock > 0} onClick={onDone}>
+          <Button variant="ghost" disabled={secondLock > 0} onClick={onSkip}>
             {secondLock > 0 ? `Skip anyway (${secondLock})` : "Skip anyway"}
           </Button>
         </div>
@@ -482,11 +358,15 @@ export function FaceOnboarding({ onDone }: { onDone: () => void }) {
       {privacy}
       <Button
         variant="ghost"
-        className="w-full"
+        className={`w-full transition-[filter,opacity] duration-700 ${
+          firstLock > 0 ? "pointer-events-none opacity-40 blur-[3px]" : ""
+        }`}
         disabled={firstLock > 0}
+        aria-hidden={firstLock > 0}
+        tabIndex={firstLock > 0 ? -1 : 0}
         onClick={() => setSkipStage(1)}
       >
-        {firstLock > 0 ? `Skip for now (${firstLock})` : "Skip for now"}
+        Skip for now
       </Button>
     </div>
   );

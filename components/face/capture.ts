@@ -87,6 +87,24 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * On-device face tracking (MediaPipe, served from our own origin). Nothing
  * leaves the browser. Returns null when it can't load, so capture still works.
  */
+function hasHardwareGpu() {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    if (!gl) return false;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const renderer = info
+      ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
+      : "";
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return (
+      renderer !== "" &&
+      !/swiftshader|llvmpipe|software|basic render|microsoft/i.test(renderer)
+    );
+  } catch {
+    return false;
+  }
+}
+
 let trackerPromise: Promise<Tracker | null> | null = null;
 export function loadFaceTracker(): Promise<Tracker | null> {
   trackerPromise ??= (async () => {
@@ -95,11 +113,20 @@ export function loadFaceTracker(): Promise<Tracker | null> {
         "@mediapipe/tasks-vision"
       );
       const fileset = await FilesetResolver.forVisionTasks("/mediapipe");
-      const landmarker = await FaceLandmarker.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: "/mediapipe/face_landmarker.task" },
-        runningMode: "VIDEO",
-        numFaces: 2,
-      });
+      const make = (delegate: "GPU" | "CPU") =>
+        FaceLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath: "/mediapipe/face_landmarker.task",
+            delegate,
+          },
+          runningMode: "VIDEO",
+          numFaces: 2,
+        });
+      // GPU keeps the mesh locked to a moving face, but only on real hardware:
+      // software WebGL (SwiftShader, llvmpipe) is slower and can crash the tab.
+      const landmarker = await (hasHardwareGpu()
+        ? make("GPU").catch(() => make("CPU"))
+        : make("CPU"));
       let lastTime = -1;
       return async (video: HTMLVideoElement) => {
         const now = performance.now();
@@ -243,6 +270,15 @@ export async function startFaceTracking(
   let reading: FaceReading | null = null;
   let seenAt = 0;
   let stopped = false;
+  const FRESH_MS = 220;
+  const schedule = () => {
+    if (stopped) return;
+    if ("requestVideoFrameCallback" in video) {
+      (video as HTMLVideoElement).requestVideoFrameCallback(() => void loop());
+    } else {
+      window.setTimeout(() => void loop(), 33);
+    }
+  };
   const loop = async () => {
     if (stopped) return;
     if (video.readyState >= 2 && !video.paused) {
@@ -252,14 +288,18 @@ export async function startFaceTracking(
         seenAt = Date.now();
       }
       if (canvas)
-        drawMesh(canvas, video, Date.now() - seenAt < 600 ? reading : null);
+        drawMesh(
+          canvas,
+          video,
+          Date.now() - seenAt < FRESH_MS ? reading : null,
+        );
     }
-    if (!stopped) window.setTimeout(loop, 45);
+    schedule();
   };
   void loop();
   return {
     available: true,
-    latest: () => (Date.now() - seenAt < 600 ? reading : null),
+    latest: () => (Date.now() - seenAt < 700 ? reading : null),
     stop: () => {
       stopped = true;
       canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
