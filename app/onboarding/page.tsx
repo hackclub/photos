@@ -26,12 +26,14 @@ export default function OnboardingPage() {
   const [alreadyOnboarded, setAlreadyOnboarded] = useState(false);
   // undefined = still searching, null = nothing found / search failed.
   const [found, setFound] = useState<Found | null | undefined>(undefined);
-  const [scanned, setScanned] = useState(false);
+
+  // The results page only appears when photos were already found by the time
+  // the person finishes the rules. Never wait on it, never show a spinner.
+  const hasFound = Boolean(found && found.count > 0);
 
   // The scan is the real enrollment. Searching starts right away and runs
   // while the person reads the rules, so the result is usually ready later.
   const startSearch = useCallback((scanId: string) => {
-    setScanned(true);
     setFound(undefined);
     fetch("/api/face/discover", {
       method: "POST",
@@ -131,14 +133,14 @@ export default function OnboardingPage() {
       handle_length: handle.length,
       handle_available: isHandleAvailable ?? null,
     });
-    setStep((current) => (current === 3 && !scanned ? 5 : current + 1));
+    setStep((current) => (current === 3 && !hasFound ? 5 : current + 1));
   };
 
   const handleBack = () => {
     track("onboarding_back_clicked", {
       from_step: step,
     });
-    setStep((current) => (current === 5 && !scanned ? 3 : current - 1));
+    setStep((current) => (current === 5 && !hasFound ? 3 : current - 1));
   };
 
   const handleSubmit = () => {
@@ -179,7 +181,9 @@ export default function OnboardingPage() {
             Welcome to
             <BrandWordmark className="mx-auto mt-3 w-[360px]" />
           </h1>
-          <p className="mt-3 text-xs text-ink-3">Step {step} of 6</p>
+          <p className="mt-3 text-xs text-ink-3">
+            Step {hasFound || step < 4 ? step : step - 1} of {hasFound ? 6 : 5}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-line bg-surface p-6">

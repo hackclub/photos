@@ -2,7 +2,6 @@
 
 import { Photo } from "@/components/photos/Photo";
 import { Button } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
 export type Found = {
   count: number;
@@ -11,7 +10,7 @@ export type Found = {
   photos: { id: string; slug: string }[];
 };
 
-/** "We already found N photos of you". `found` is undefined while still looking. */
+/** "We already found N photos of you". Only shown when there are some. */
 export function FoundPhotos({
   found,
   onContinue,
@@ -21,19 +20,6 @@ export function FoundPhotos({
   onContinue: () => void;
   onBack: () => void;
 }) {
-  if (found === undefined) {
-    return (
-      <div className="space-y-5 py-6 text-center" aria-live="polite">
-        <LoadingSpinner size="lg" />
-        <div>
-          <h2 className="text-base font-semibold text-ink">
-            Finding your photos…
-          </h2>
-          <p className="mt-1 text-sm text-ink-2">Almost there.</p>
-        </div>
-      </div>
-    );
-  }
   const count = found?.count ?? 0;
   return (
     <div className="space-y-5">
