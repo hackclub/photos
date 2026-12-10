@@ -22,11 +22,11 @@ import {
   media,
   mediaComments,
   mediaLikes,
-  mediaMentions,
   series,
   users,
 } from "@/lib/db/schema";
 import { toClientMedia } from "@/lib/media/client-media";
+import { taggedMediaIds } from "@/lib/media/tagged";
 import {
   augmentMediaWithPermissions,
   can,
@@ -220,15 +220,7 @@ export async function getLibraryPage(
   if (uploaderIds?.length)
     conditions.push(inArray(media.uploadedById, uploaderIds));
   if (peopleIds?.length) {
-    conditions.push(
-      inArray(
-        media.id,
-        db
-          .select({ id: mediaMentions.mediaId })
-          .from(mediaMentions)
-          .where(inArray(mediaMentions.userId, peopleIds)),
-      ),
-    );
+    conditions.push(inArray(media.id, taggedMediaIds(peopleIds)));
   }
   if (filters.from) {
     conditions.push(
@@ -340,15 +332,7 @@ export async function getLibraryPage(
       ),
     );
   } else if (scope.kind === "mentions") {
-    conditions.push(
-      inArray(
-        media.id,
-        db
-          .select({ id: mediaMentions.mediaId })
-          .from(mediaMentions)
-          .where(eq(mediaMentions.userId, scope.userId)),
-      ),
-    );
+    conditions.push(inArray(media.id, taggedMediaIds([scope.userId])));
   }
   if (cursor) {
     conditions.push(

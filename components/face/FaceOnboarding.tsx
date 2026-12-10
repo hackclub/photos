@@ -11,6 +11,7 @@ import {
   captureError,
   captureGuided,
   type GuideState,
+  loadFaceTracker,
 } from "./capture";
 import { FaceCamera } from "./FaceCamera";
 
@@ -215,6 +216,7 @@ export function FaceOnboarding({ onDone }: { onDone: () => void }) {
     setError(null);
     setPhase("camera");
     setStarting(true);
+    void loadFaceTracker();
     try {
       streamRef.current = await navigator.mediaDevices.getUserMedia({
         audio: false,

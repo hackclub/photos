@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  IconCheck,
   IconDots,
   IconFlag,
   IconHeart,
@@ -483,11 +484,9 @@ function People({
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PublicUser[]>([]);
-  const [suggestion, setSuggestion] = useState<{
-    id: string;
-    user: PublicUser;
-  } | null>(null);
-  const [reviewing, setReviewing] = useState(false);
+  const [suggestions, setSuggestions] = useState<
+    { id: string; user: PublicUser; canConfirm: boolean }[]
+  >([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -495,13 +494,12 @@ function People({
     const result = await getMediaMentions(item.id);
     if (result.success && result.mentions) {
       setPeople(result.mentions);
-      setSuggestion(
-        result.suggestion
-          ? {
-              id: result.suggestion.id,
-              user: toPublicUser(result.suggestion.user),
-            }
-          : null,
+      setSuggestions(
+        (result.suggestions ?? []).map((entry) => ({
+          id: entry.id,
+          user: toPublicUser(entry.user),
+          canConfirm: entry.canConfirm,
+        })),
       );
     }
   }, [item.id]);
@@ -523,27 +521,64 @@ function People({
     return () => clearTimeout(timer);
   }, [query]);
 
-  if (people.length === 0 && !viewer) return null;
+  async function review(id: string, accept: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = accept
+        ? await confirmFaceSuggestion(id)
+        : await rejectFaceSuggestion(id);
+      if (result.success) await load();
+      else setError(result.error || "Couldn't review this match.");
+    } catch {
+      setError("Couldn't review this match. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (people.length === 0 && suggestions.length === 0 && !viewer) return null;
   return (
     <Section title="People">
       <ul className="flex flex-wrap gap-2">
-        {suggestion && viewer ? (
-          <li>
-            <button
-              type="button"
-              onClick={() => setReviewing((value) => !value)}
-              aria-expanded={reviewing}
-              className="flex min-h-9 items-center gap-2 rounded-full border border-dashed border-blue-400 py-1 pl-1 pr-3 text-[13px] text-blue-400 hover:bg-blue-400/10"
+        {suggestions.map((entry) => (
+          <li
+            key={entry.id}
+            className="flex items-center gap-2 rounded-full bg-raised py-1 pl-1 pr-3 text-[13px]"
+          >
+            <UserAvatar user={entry.user} size="xs" className="!size-6" />
+            <Link
+              href={`/users/${entry.user.handle || entry.user.id}`}
+              className="hover:underline"
             >
-              <UserAvatar
-                user={suggestion.user}
-                size="xs"
-                className="!size-6"
-              />
-              {suggestion.user.name} · suggested
-            </button>
+              {entry.user.name}
+            </Link>
+            {entry.canConfirm ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label="Yes, this is me"
+                  title="Yes, this is me"
+                  className="text-ink-2 hover:text-ink disabled:opacity-50"
+                  onClick={() => void review(entry.id, true)}
+                >
+                  <IconCheck size={14} />
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label="Not me"
+                  title="Not me"
+                  className="-mr-1 text-ink-3 hover:text-ink disabled:opacity-50"
+                  onClick={() => void review(entry.id, false)}
+                >
+                  <IconX size={13} />
+                </button>
+              </>
+            ) : null}
           </li>
-        ) : null}
+        ))}
         {people.map((person) => (
           <li
             key={person.id}
@@ -583,49 +618,10 @@ function People({
           </li>
         ) : null}
       </ul>
-      {reviewing && suggestion ? (
-        <div className="mt-3">
-          <p className="text-xs leading-5 text-ink-2">
-            Only you can review this match. Accepting adds you to this photo’s
-            People.
-          </p>
-          <div className="mt-2 flex gap-2">
-            {busy ? <LoadingSpinner size="sm" /> : null}
-            {[true, false].map((accept) => (
-              <button
-                key={String(accept)}
-                type="button"
-                disabled={busy}
-                className="min-h-9 rounded-ctl bg-raised px-3 text-sm text-ink hover:bg-hover disabled:opacity-50"
-                onClick={async () => {
-                  setBusy(true);
-                  setError(null);
-                  try {
-                    const result = accept
-                      ? await confirmFaceSuggestion(suggestion.id)
-                      : await rejectFaceSuggestion(suggestion.id);
-                    if (result.success) {
-                      setReviewing(false);
-                      await load();
-                    } else
-                      setError(result.error || "Couldn't review this match.");
-                  } catch {
-                    setError("Couldn't review this match. Try again.");
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                {accept ? "Accept match" : "Not me"}
-              </button>
-            ))}
-          </div>
-          {error ? (
-            <p role="alert" className="mt-2 text-xs text-red-400">
-              {error}
-            </p>
-          ) : null}
-        </div>
+      {error ? (
+        <p role="alert" className="mt-2 text-xs text-red-400">
+          {error}
+        </p>
       ) : null}
       {adding ? (
         <div className="mt-3">

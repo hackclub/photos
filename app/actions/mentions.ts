@@ -191,25 +191,48 @@ export async function getMediaMentions(mediaId: string) {
         },
       },
     });
+    // Pending suggestions are shown like any other tag. Only the person
+    // themself can make them permanent.
+    const pending = await db.query.faceMatchSuggestions.findMany({
+      where: and(
+        eq(faceMatchSuggestions.mediaId, mediaId),
+        eq(faceMatchSuggestions.status, "pending"),
+      ),
+      columns: { id: true, userId: true },
+      with: {
+        user: {
+          columns: {
+            id: true,
+            handle: true,
+            preferredName: true,
+            slackId: true,
+          },
+          with: {
+            facePrivacyPreference: {
+              columns: { hideAiSuggestions: true, hideMentions: true },
+            },
+          },
+        },
+      },
+    });
+    const confirmedIds = new Set(results.map((r) => r.user.id));
+    const suggested = pending.filter(
+      (item) =>
+        !confirmedIds.has(item.userId) &&
+        (item.userId === currentUser?.id ||
+          !(
+            item.user.facePrivacyPreference?.hideAiSuggestions ||
+            item.user.facePrivacyPreference?.hideMentions
+          )),
+    );
     return {
       success: true,
       mentions: results.map((r) => toPublicUser(r.user)),
-      // Candidates only see their own unconfirmed identity, never someone else's.
-      suggestion: currentUser
-        ? await db.query.faceMatchSuggestions.findFirst({
-            where: and(
-              eq(faceMatchSuggestions.mediaId, mediaId),
-              eq(faceMatchSuggestions.userId, currentUser.id),
-              eq(faceMatchSuggestions.status, "pending"),
-            ),
-            columns: { id: true },
-            with: {
-              user: {
-                columns: { id: true, handle: true, preferredName: true, slackId: true },
-              },
-            },
-          })
-        : undefined,
+      suggestions: suggested.map((item) => ({
+        id: item.id,
+        user: toPublicUser(item.user),
+        canConfirm: item.userId === currentUser?.id,
+      })),
     };
   } catch (error) {
     logger.error("Failed to get media mentions:", error);

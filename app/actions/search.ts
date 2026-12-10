@@ -2,10 +2,11 @@
 import { and, desc, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { events, media, mediaMentions, series, users } from "@/lib/db/schema";
+import { events, media, series, users } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
 import { toClientMedia } from "@/lib/media/client-media";
 import { getMediaProxyUrl } from "@/lib/media/s3";
+import { taggedMediaIds } from "@/lib/media/tagged";
 import {
   augmentMediaWithPermissions,
   can,
@@ -152,11 +153,9 @@ export async function globalSearch(query: string): Promise<{
     ];
     if (matchingUserIds.length > 0) {
       mediaSearchConditions.push(inArray(media.uploadedById, matchingUserIds));
-      const mentionSubquery = db
-        .select({ mediaId: mediaMentions.mediaId })
-        .from(mediaMentions)
-        .where(inArray(mediaMentions.userId, matchingUserIds));
-      mediaSearchConditions.push(inArray(media.id, mentionSubquery));
+      mediaSearchConditions.push(
+        inArray(media.id, taggedMediaIds(matchingUserIds)),
+      );
     }
     const mediaResults = await db.query.media.findMany({
       where: or(...mediaSearchConditions),
@@ -385,11 +384,9 @@ export async function advancedSearch(
       ];
       if (matchingUserIds.length > 0) {
         textSearchConditions.push(inArray(media.uploadedById, matchingUserIds));
-        const mentionSubquery = db
-          .select({ mediaId: mediaMentions.mediaId })
-          .from(mediaMentions)
-          .where(inArray(mediaMentions.userId, matchingUserIds));
-        textSearchConditions.push(inArray(media.id, mentionSubquery));
+        textSearchConditions.push(
+          inArray(media.id, taggedMediaIds(matchingUserIds)),
+        );
       }
       mediaConditions.push(or(...textSearchConditions));
     }
@@ -435,14 +432,10 @@ export async function advancedSearch(
       mediaConditions.push(gte(media.takenAt, startDate));
     }
     if (filters.mentionedUserIds && filters.mentionedUserIds.length > 0) {
-      const mentionSubquery = db
-        .select({ mediaId: mediaMentions.mediaId })
-        .from(mediaMentions)
-        .where(inArray(mediaMentions.userId, filters.mentionedUserIds));
       mediaConditions.push(
         or(
           inArray(media.uploadedById, filters.mentionedUserIds),
-          inArray(media.id, mentionSubquery),
+          inArray(media.id, taggedMediaIds(filters.mentionedUserIds)),
         ),
       );
     }

@@ -66,70 +66,89 @@ export function captureError(reason?: string, fallback?: string) {
   return fallback || "We couldn't use that scan. Please try again.";
 }
 
-type FaceBox = {
-  boundingBox: { x: number; y: number; width: number; height: number };
+export type FaceReading = {
+  faces: number;
+  /** Face centre and width, as fractions of the frame. */
+  cx: number;
+  cy: number;
+  size: number;
+  /** True when part of the face is outside the frame. */
+  cutOff: boolean;
+  /** 0.5 = facing the camera; above = turned to their left, below = right. */
+  yaw: number | null;
 };
-type FaceDetectorLike = {
-  detect: (source: HTMLVideoElement) => Promise<FaceBox[]>;
-};
-
-function createDetector(): FaceDetectorLike | null {
-  const Detector = (
-    globalThis as unknown as {
-      FaceDetector?: new (options?: {
-        fastMode?: boolean;
-        maxDetectedFaces?: number;
-      }) => FaceDetectorLike;
-    }
-  ).FaceDetector;
-  try {
-    return Detector
-      ? new Detector({ fastMode: true, maxDetectedFaces: 2 })
-      : null;
-  } catch {
-    return null;
-  }
-}
+type Tracker = (video: HTMLVideoElement) => Promise<FaceReading | null>;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Light positioning check. Uses the browser's FaceDetector when it exists and
- * simply passes through when it does not, so it never blocks anyone.
+ * On-device face tracking (MediaPipe, served from our own origin). Nothing
+ * leaves the browser. Returns null when it can't load, so capture still works.
  */
-async function waitForPosition(
-  video: HTMLVideoElement,
-  detector: FaceDetectorLike | null,
-  onHint: (hint: string | null) => void,
-  isCancelled: () => boolean,
-) {
-  if (!detector) return;
-  const deadline = Date.now() + 8000;
-  while (Date.now() < deadline && !isCancelled()) {
+let trackerPromise: Promise<Tracker | null> | null = null;
+export function loadFaceTracker(): Promise<Tracker | null> {
+  trackerPromise ??= (async () => {
     try {
-      const faces = await detector.detect(video);
-      if (faces.length === 0) onHint("We can't see your face yet");
-      else if (faces.length > 1) onHint("Only one face, please");
-      else {
-        const { x, y, width, height } = faces[0].boundingBox;
-        const cx = (x + width / 2) / video.videoWidth;
-        const cy = (y + height / 2) / video.videoHeight;
-        const size = width / video.videoWidth;
-        if (size < 0.22) onHint("Move a little closer");
-        else if (size > 0.75) onHint("Move back a little");
-        else if (Math.abs(cx - 0.5) > 0.18 || Math.abs(cy - 0.5) > 0.2)
-          onHint("Centre your face in the circle");
-        else {
-          onHint(null);
-          return;
+      const { FaceLandmarker, FilesetResolver } = await import(
+        "@mediapipe/tasks-vision"
+      );
+      const fileset = await FilesetResolver.forVisionTasks("/mediapipe");
+      const landmarker = await FaceLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: "/mediapipe/face_landmarker.task" },
+        runningMode: "VIDEO",
+        numFaces: 2,
+      });
+      let lastTime = -1;
+      return async (video: HTMLVideoElement) => {
+        const now = performance.now();
+        if (now <= lastTime) return null;
+        lastTime = now;
+        const result = landmarker.detectForVideo(video, now);
+        const faces = result.faceLandmarks.length;
+        if (faces === 0)
+          return { faces, cx: 0, cy: 0, size: 0, cutOff: false, yaw: null };
+        const points = result.faceLandmarks[0];
+        let minX = 1;
+        let maxX = 0;
+        let minY = 1;
+        let maxY = 0;
+        for (const point of points) {
+          minX = Math.min(minX, point.x);
+          maxX = Math.max(maxX, point.x);
+          minY = Math.min(minY, point.y);
+          maxY = Math.max(maxY, point.y);
         }
-      }
+        const left = points[234];
+        const right = points[454];
+        const nose = points[1];
+        const span = right.x - left.x;
+        return {
+          faces,
+          cx: (minX + maxX) / 2,
+          cy: (minY + maxY) / 2,
+          size: maxX - minX,
+          cutOff: minX < 0.01 || maxX > 0.99 || minY < 0.01 || maxY > 0.99,
+          yaw: span > 0.01 ? (nose.x - left.x) / span : null,
+        };
+      };
     } catch {
-      return;
+      return null;
     }
-    await wait(250);
-  }
-  onHint(null);
+  })();
+  return trackerPromise;
+}
+
+function positionHint(reading: FaceReading | null): string | null {
+  if (!reading) return null;
+  if (reading.faces === 0)
+    return "We can't see you. Make sure your whole face is in the circle";
+  if (reading.faces > 1) return "Just you in the frame, please";
+  if (reading.cutOff) return "Your whole face needs to be in view";
+  if (reading.size < 0.2) return "Come a little closer";
+  if (reading.size > 0.7) return "Move back a little";
+  if (Math.abs(reading.cx - 0.5) > 0.2 || Math.abs(reading.cy - 0.5) > 0.22)
+    return "Centre your face in the circle";
+  return null;
 }
 
 export type GuideState = {
@@ -139,55 +158,102 @@ export type GuideState = {
   countdown: number | null;
   /** Overall progress 0..1. */
   progress: number;
-  /** Something to fix (positioning); empty when fine. */
+  /** A gentle fix to make (position, angle); null when fine. */
   hint: string | null;
 };
 
-const POSES = [
-  { message: "Look straight at the camera", frames: 3, settle: 400 },
+type Pose = {
+  message: string;
+  frames: number;
+  /** Accepts a reading once the head is where we want it. */
+  ready: (reading: FaceReading) => boolean;
+  nudge: string;
+};
+const POSES: Pose[] = [
+  {
+    message: "Look straight at the camera",
+    frames: 3,
+    ready: (r) => r.yaw === null || Math.abs(r.yaw - 0.5) < 0.12,
+    nudge: "Face the camera",
+  },
   {
     message: "Slowly turn your head a little to the left",
     frames: 2,
-    settle: 1300,
+    ready: (r) => r.yaw !== null && r.yaw > 0.6,
+    nudge: "A little more",
   },
-  { message: "Now a little to the right", frames: 2, settle: 1700 },
-] as const;
+  {
+    message: "Now a little to the right",
+    frames: 2,
+    ready: (r) => r.yaw !== null && r.yaw < 0.4,
+    nudge: "A little more",
+  },
+];
 const TOTAL_FRAMES = POSES.reduce((sum, pose) => sum + pose.frames, 0);
 
 /**
- * Guided capture: a 3-2-1 countdown, a light positioning check, then three
- * poses so the template sees more than one angle. Not strict like Face ID.
+ * Guided capture: a 3-2-1 countdown, a position check, then three poses so the
+ * template sees more than one angle. Hints are gentle and every wait has a
+ * time limit, so it never traps anyone; the server still has the final say.
  */
 export async function captureGuided(
   video: HTMLVideoElement | null,
   onState: (state: GuideState) => void,
   isCancelled: () => boolean = () => false,
 ) {
-  const detector = createDetector();
+  const trackerPromise = loadFaceTracker();
   let hint: string | null = null;
   const emit = (message: string, countdown: number | null, progress: number) =>
     onState({ message, countdown, progress, hint });
+  const tracker = video ? await trackerPromise : null;
 
   for (let n = 3; n >= 1; n--) {
     emit("Centre your face in the circle", n, 0);
+    if (video && tracker) {
+      // Use the countdown to show position hints early.
+      hint = positionHint(await tracker(video).catch(() => null));
+      emit("Centre your face in the circle", n, 0);
+    }
     await wait(1000);
     if (isCancelled()) return [];
   }
-  if (video) {
-    await waitForPosition(
-      video,
-      detector,
-      (next) => {
-        hint = next;
-        emit("Centre your face in the circle", null, 0);
-      },
-      isCancelled,
-    );
+
+  // Wait (briefly) until the face is properly in view.
+  if (video && tracker) {
+    const deadline = Date.now() + 7000;
+    while (Date.now() < deadline && !isCancelled()) {
+      hint = positionHint(await tracker(video).catch(() => null));
+      emit("Centre your face in the circle", null, 0);
+      if (!hint) break;
+      await wait(200);
+    }
+    hint = null;
   }
+
   const frames: Blob[] = [];
   for (const pose of POSES) {
     emit(pose.message, null, frames.length / TOTAL_FRAMES);
-    await wait(pose.settle);
+    if (video && tracker) {
+      const deadline = Date.now() + 4500;
+      let held = 0;
+      while (Date.now() < deadline && !isCancelled()) {
+        const reading = await tracker(video).catch(() => null);
+        const problem = positionHint(reading);
+        if (reading && reading.faces === 1 && !problem && pose.ready(reading)) {
+          hint = null;
+          held += 1;
+          if (held >= 3) break;
+        } else {
+          held = 0;
+          hint = problem ?? (reading?.faces === 1 ? pose.nudge : null);
+        }
+        emit(pose.message, null, frames.length / TOTAL_FRAMES);
+        await wait(150);
+      }
+      hint = null;
+    } else {
+      await wait(1500);
+    }
     for (let i = 0; i < pose.frames; i++) {
       if (isCancelled()) return [];
       frames.push(await captureFrame(video));

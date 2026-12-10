@@ -2,7 +2,12 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
-import { captureError, captureGuided, type GuideState } from "./capture";
+import {
+  captureError,
+  captureGuided,
+  type GuideState,
+  loadFaceTracker,
+} from "./capture";
 import { FaceCamera } from "./FaceCamera";
 
 type CaptureInfo = {
@@ -108,6 +113,7 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   }
 
   async function startCamera() {
+    void loadFaceTracker();
     setError(null);
     setCameraStarting(true);
     if (!navigator.mediaDevices?.getUserMedia) {
