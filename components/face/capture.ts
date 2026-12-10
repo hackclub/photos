@@ -1,3 +1,6 @@
+import { loadFaceTracker } from "./tracker";
+
+export { loadFaceTracker } from "./tracker";
 export const FRAME_COUNT = 6;
 const FRAME_GAP_MS = 350;
 
@@ -79,102 +82,7 @@ export type FaceReading = {
   /** All landmarks (0..1), for drawing the live mesh. */
   points: { x: number; y: number }[];
 };
-type Tracker = (video: HTMLVideoElement) => Promise<FaceReading | null>;
-
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/**
- * On-device face tracking (MediaPipe, served from our own origin). Nothing
- * leaves the browser. Returns null when it can't load, so capture still works.
- */
-function hasHardwareGpu() {
-  try {
-    const gl = document.createElement("canvas").getContext("webgl2");
-    if (!gl) return false;
-    const info = gl.getExtension("WEBGL_debug_renderer_info");
-    const renderer = info
-      ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
-      : "";
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
-    return (
-      renderer !== "" &&
-      !/swiftshader|llvmpipe|software|basic render|microsoft/i.test(renderer)
-    );
-  } catch {
-    return false;
-  }
-}
-
-let trackerPromise: Promise<Tracker | null> | null = null;
-export function loadFaceTracker(): Promise<Tracker | null> {
-  trackerPromise ??= (async () => {
-    try {
-      const { FaceLandmarker, FilesetResolver } = await import(
-        "@mediapipe/tasks-vision"
-      );
-      const fileset = await FilesetResolver.forVisionTasks("/mediapipe");
-      const make = (delegate: "GPU" | "CPU") =>
-        FaceLandmarker.createFromOptions(fileset, {
-          baseOptions: {
-            modelAssetPath: "/mediapipe/face_landmarker.task",
-            delegate,
-          },
-          runningMode: "VIDEO",
-          numFaces: 2,
-        });
-      // GPU keeps the mesh locked to a moving face, but only on real hardware:
-      // software WebGL (SwiftShader, llvmpipe) is slower and can crash the tab.
-      const landmarker = await (hasHardwareGpu()
-        ? make("GPU").catch(() => make("CPU"))
-        : make("CPU"));
-      let lastTime = -1;
-      return async (video: HTMLVideoElement) => {
-        const now = performance.now();
-        if (now <= lastTime) return null;
-        lastTime = now;
-        const result = landmarker.detectForVideo(video, now);
-        const faces = result.faceLandmarks.length;
-        if (faces === 0)
-          return {
-            faces,
-            cx: 0,
-            cy: 0,
-            size: 0,
-            cutOff: false,
-            yaw: null,
-            points: [],
-          };
-        const points = result.faceLandmarks[0];
-        let minX = 1;
-        let maxX = 0;
-        let minY = 1;
-        let maxY = 0;
-        for (const point of points) {
-          minX = Math.min(minX, point.x);
-          maxX = Math.max(maxX, point.x);
-          minY = Math.min(minY, point.y);
-          maxY = Math.max(maxY, point.y);
-        }
-        const left = points[234];
-        const right = points[454];
-        const nose = points[1];
-        const span = right.x - left.x;
-        return {
-          faces,
-          cx: (minX + maxX) / 2,
-          cy: (minY + maxY) / 2,
-          size: maxX - minX,
-          cutOff: minX < 0.01 || maxX > 0.99 || minY < 0.01 || maxY > 0.99,
-          yaw: span > 0.01 ? (nose.x - left.x) / span : null,
-          points,
-        };
-      };
-    } catch {
-      return null;
-    }
-  })();
-  return trackerPromise;
-}
 
 export function positionHint(reading: FaceReading | null): string | null {
   if (!reading) return null;
@@ -195,7 +103,12 @@ export type FaceTracking = {
   stop: () => void;
 };
 
-let ovalLinks: { start: number; end: number }[] | null = null;
+// MediaPipe's face-oval landmark order. Drawing needs no ML runtime on the UI.
+const oval = [
+  10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378,
+  400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21,
+  54, 103, 67, 109, 10,
+];
 
 /** Draws the live mesh, matching the circular `object-cover` video crop. */
 function drawMesh(
@@ -234,14 +147,14 @@ function drawMesh(
     ctx.arc(x, y, 1.1, 0, Math.PI * 2);
     ctx.fill();
   }
-  if (ovalLinks) {
+  if (reading.points.length) {
     ctx.strokeStyle = `rgba(${color}, 0.95)`;
     ctx.lineWidth = 2;
     ctx.lineCap = "round";
     ctx.beginPath();
-    for (const link of ovalLinks) {
-      const a = at(reading.points[link.start]);
-      const b = at(reading.points[link.end]);
+    for (let i = 1; i < oval.length; i++) {
+      const a = at(reading.points[oval[i - 1]]);
+      const b = at(reading.points[oval[i]]);
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
     }
@@ -257,16 +170,8 @@ export async function startFaceTracking(
   video: HTMLVideoElement,
   canvas: HTMLCanvasElement | null,
 ): Promise<FaceTracking> {
-  const tracker = await loadFaceTracker();
-  if (!tracker) return { available: false, latest: () => null, stop: () => {} };
-  if (!ovalLinks) {
-    try {
-      const { FaceLandmarker } = await import("@mediapipe/tasks-vision");
-      ovalLinks = FaceLandmarker.FACE_LANDMARKS_FACE_OVAL;
-    } catch {
-      ovalLinks = [];
-    }
-  }
+  // Return a usable handle immediately. ML is optional and may arrive later.
+  let tracker: Awaited<ReturnType<typeof loadFaceTracker>> = null;
   let reading: FaceReading | null = null;
   let seenAt = 0;
   let stopped = false;
@@ -281,9 +186,18 @@ export async function startFaceTracking(
   };
   const loop = async () => {
     if (stopped) return;
-    if (video.readyState >= 2 && !video.paused) {
-      const next = await tracker(video).catch(() => null);
-      if (next) {
+    if (tracker && video.readyState >= 2 && !video.paused) {
+      const sourceWidth = video.videoWidth;
+      const sourceHeight = video.videoHeight;
+      const next = await tracker.detect(video).catch(() => null);
+      if (
+        sourceWidth !== video.videoWidth ||
+        sourceHeight !== video.videoHeight
+      ) {
+        // Rotation / camera renegotiation invalidates the previous projection.
+        reading = null;
+        seenAt = 0;
+      } else if (next) {
         reading = next;
         seenAt = Date.now();
       }
@@ -294,14 +208,24 @@ export async function startFaceTracking(
           Date.now() - seenAt < FRESH_MS ? reading : null,
         );
     }
-    schedule();
+    // At most ~10 inferences/sec; don't waste battery processing every frame.
+    if (!stopped) window.setTimeout(schedule, 80);
   };
-  void loop();
+  void loadFaceTracker().then((loaded) => {
+    if (stopped) loaded?.stop();
+    else {
+      tracker = loaded;
+      if (tracker) void loop();
+    }
+  });
   return {
-    available: true,
+    get available() {
+      return tracker !== null;
+    },
     latest: () => (Date.now() - seenAt < 700 ? reading : null),
     stop: () => {
       stopped = true;
+      tracker?.stop();
       canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
     },
   };
@@ -358,16 +282,15 @@ export async function captureGuided(
   isCancelled: () => boolean = () => false,
   tracking: FaceTracking | null = null,
 ) {
-  const live = tracking?.available ? tracking : null;
   let hint: string | null = null;
   const emit = (message: string, countdown: number | null, progress: number) =>
     onState({ message, countdown, progress, hint });
 
   for (let n = 3; n >= 1; n--) {
     emit("Centre your face in the circle", n, 0);
-    if (live) {
+    if (tracking?.available) {
       // Use the countdown to show position hints early.
-      hint = positionHint(live.latest());
+      hint = positionHint(tracking.latest());
       emit("Centre your face in the circle", n, 0);
     }
     await wait(1000);
@@ -375,8 +298,9 @@ export async function captureGuided(
   }
 
   // Wait (briefly) until the face is properly in view.
+  const live = tracking?.available && tracking.latest() ? tracking : null;
   if (live) {
-    const deadline = Date.now() + 7000;
+    const deadline = Date.now() + 2000;
     while (Date.now() < deadline && !isCancelled()) {
       hint = positionHint(live.latest());
       emit("Centre your face in the circle", null, 0);
@@ -389,8 +313,8 @@ export async function captureGuided(
   const frames: Blob[] = [];
   for (const pose of POSES) {
     emit(pose.message, null, frames.length / TOTAL_FRAMES);
-    if (live) {
-      const deadline = Date.now() + 4500;
+    if (live?.latest()) {
+      const deadline = Date.now() + 2000;
       let held = 0;
       while (Date.now() < deadline && !isCancelled()) {
         const reading = live.latest();

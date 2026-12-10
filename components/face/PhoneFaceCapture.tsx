@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import {
   captureError,
@@ -11,6 +12,7 @@ import {
   startFaceTracking,
 } from "./capture";
 import { FaceCamera } from "./FaceCamera";
+import { FaceIdIcon } from "./FaceIdIcon";
 
 type CaptureInfo = {
   status: "created" | "opened" | "processing" | "completed" | "failed";
@@ -23,6 +25,7 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   const [info, setInfo] = useState<CaptureInfo | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
+  const [previewReady, setPreviewReady] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [captureProgress, setCaptureProgress] = useState(0);
   const [guide, setGuide] = useState<GuideState | null>(null);
@@ -33,6 +36,7 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   const trackingRef = useRef<FaceTracking | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const cameraGeneration = useRef(0);
+  const captureBusy = useRef(false);
   const stopCameraEvent = useEffectEvent(stopCamera);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: Effect Events stay out of dependency arrays.
@@ -51,6 +55,8 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
       if (cancelled) return;
       setInfo(body);
       if (body.status === "completed" || body.status === "failed") return;
+      // Warm optional guidance while the person reads / grants camera access.
+      void loadFaceTracker();
       await fetch(`/api/face/capture-sessions/${token}/opened`, {
         method: "POST",
       });
@@ -67,16 +73,21 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
     const stream = streamRef.current;
     if (!cameraReady || !video || !stream) return;
     video.srcObject = stream;
-    void video.play().catch(() => {
-      cameraGeneration.current++;
-      stream.getTracks().forEach((track) => {
-        track.stop();
+    void video
+      .play()
+      .then(() => {
+        if (streamRef.current === stream) setPreviewReady(true);
+      })
+      .catch(() => {
+        cameraGeneration.current++;
+        stream.getTracks().forEach((track) => {
+          track.stop();
+        });
+        streamRef.current = null;
+        setCameraReady(false);
+        setCameraStarting(false);
+        setError("The camera could not start.");
       });
-      streamRef.current = null;
-      setCameraReady(false);
-      setCameraStarting(false);
-      setError("The camera could not start.");
-    });
   }, [cameraReady]);
 
   // Live face mesh on the preview; capture reads the same tracking.
@@ -128,6 +139,9 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
       track.stop();
     });
     streamRef.current = null;
+    trackingRef.current?.stop();
+    trackingRef.current = null;
+    setPreviewReady(false);
     setCameraReady(false);
     setCameraStarting(false);
   }
@@ -160,6 +174,7 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
       streamRef.current = stream;
       setCameraReady(true);
     } catch (cameraError) {
+      if (generation !== cameraGeneration.current) return;
       const denied =
         cameraError instanceof DOMException &&
         cameraError.name === "NotAllowedError";
@@ -169,13 +184,24 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
           : "The camera could not start.",
       );
     } finally {
-      setCameraStarting(false);
+      if (generation === cameraGeneration.current) setCameraStarting(false);
     }
   }
 
   async function completeCapture() {
-    if (!streamRef.current?.getVideoTracks()[0] || capturing) return;
+    if (captureBusy.current) return;
+    if (!videoRef.current?.videoWidth || !previewReady) {
+      setError("The camera is still getting ready. Try again in a moment.");
+      return;
+    }
+    captureBusy.current = true;
     setCapturing(true);
+    setGuide({
+      message: "Centre your face in the circle",
+      countdown: 3,
+      progress: 0,
+      hint: null,
+    });
     setError(null);
     try {
       const generation = cameraGeneration.current;
@@ -189,7 +215,7 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
         () => generation !== cameraGeneration.current,
         trackingRef.current,
       );
-      if (generation !== cameraGeneration.current) return;
+      if (generation !== cameraGeneration.current || !frames.length) return;
       stopCamera();
       const form = new FormData();
       frames.forEach((frame, index) => {
@@ -199,9 +225,14 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
         method: "POST",
         headers: { "x-face-capture-token": token },
         body: form,
+        signal: AbortSignal.timeout(45_000),
       });
       const body = await response.json();
       if (!response.ok) {
+        if (response.status === 404 || response.status === 409) {
+          setExpired(true);
+          return;
+        }
         const message = captureError(body.reason, body.error);
         setInfo((current) =>
           current ? { ...current, status: "failed", error: message } : current,
@@ -213,12 +244,17 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
       );
     } catch (captureFailure) {
       setError(
-        captureFailure instanceof Error
-          ? captureFailure.message
-          : "We could not use that scan.",
+        captureFailure instanceof DOMException &&
+          captureFailure.name === "TimeoutError"
+          ? "Checking the scan took too long. Reopen the camera and try again."
+          : captureFailure instanceof Error
+            ? captureFailure.message
+            : "We could not use that scan.",
       );
     } finally {
+      captureBusy.current = false;
       setCapturing(false);
+      setGuide(null);
     }
   }
 
@@ -240,7 +276,12 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   }
 
   if (info.status === "completed") {
-    return <PageState title="Done" text="Go back to your computer." />;
+    return (
+      <PageState
+        title="You're all set"
+        text="Your scan is saved. You can go back to your computer."
+      />
+    );
   }
 
   if (info.status === "failed") {
@@ -250,6 +291,16 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
         text={
           info.error || "Make a new QR code on your computer and try again."
         }
+        action="Try again"
+        onAction={() => {
+          setInfo((current) =>
+            current
+              ? { ...current, status: "opened", error: undefined }
+              : current,
+          );
+          setError(null);
+          void startCamera();
+        }}
       />
     );
   }
@@ -259,14 +310,15 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   }
 
   return (
-    <main className="min-h-dvh bg-canvas px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] text-ink">
-      <div className="mx-auto flex min-h-[calc(100dvh-2.5rem)] max-w-md flex-col">
+    <main className="min-h-dvh bg-surface px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] text-ink">
+      <div className="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col">
         <p className="text-sm font-medium text-ink-3">Hack Club Photos</p>
 
         {!cameraReady ? (
-          <section className="face-step flex flex-1 flex-col justify-center py-12">
-            <h1 className="mt-3 text-3xl font-semibold tracking-tight">
-              Use your front camera
+          <section className="face-step flex flex-1 flex-col items-center justify-center py-8 text-center">
+            <FaceIdIcon className="h-28 w-28" />
+            <h1 className="mt-8 text-[26px] font-semibold tracking-tight">
+              Find the photos of you
             </h1>
             <p className="mt-3 text-sm leading-6 text-ink-2">
               {info.eventName
@@ -277,18 +329,22 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
             {error ? (
               <p className="mt-5 text-sm text-red-400">{error}</p>
             ) : null}
-            <button
-              type="button"
+            <Button
+              variant="primary"
               onClick={() => void startCamera()}
               disabled={cameraStarting}
-              className="mt-8 min-h-12 w-full rounded-ctl bg-ink px-6 font-medium text-canvas transition-colors hover:opacity-90 disabled:opacity-50"
+              className="mt-8 h-12 w-full rounded-xl"
             >
               {cameraStarting ? "Opening camera..." : "Open camera"}
-            </button>
+            </Button>
+            <p className="mt-5 text-xs leading-5 text-ink-3">
+              We don't keep the images from your scan or use them to train AI. A
+              private face template is saved to find your photos.
+            </p>
           </section>
         ) : (
-          <section className="face-step flex flex-1 flex-col pt-8">
-            <h1 className="mt-3 text-2xl font-semibold">
+          <section className="face-step flex flex-1 flex-col items-center pt-6 text-center">
+            <h1 className="min-h-16 max-w-xs text-[22px] font-semibold leading-snug tracking-tight">
               {capturing && guide ? guide.message : "Ready when you are"}
             </h1>
             <p className="mt-2 min-h-5 text-sm text-ink-2" aria-live="polite">
@@ -305,27 +361,31 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
               ready={cameraReady}
               starting={cameraStarting}
               progress={captureProgress}
-              className="my-8 w-72 max-w-full"
+              className="my-6 w-[min(18rem,65svh)] max-w-full"
             />
             {error ? (
               <p className="mt-3 text-sm text-red-400">{error}</p>
             ) : null}
-            <button
-              type="button"
+            <Button
+              variant="primary"
               onClick={() => void completeCapture()}
-              disabled={capturing}
-              className="mt-4 min-h-12 w-full rounded-ctl bg-ink px-6 font-medium text-canvas transition-colors hover:opacity-90 disabled:opacity-50"
+              disabled={capturing || !previewReady}
+              className="mt-auto h-12 w-full rounded-xl"
             >
-              {capturing ? "Capturing…" : "Start scan"}
-            </button>
-            <button
-              type="button"
+              {capturing
+                ? "Capturing…"
+                : !previewReady
+                  ? "Starting camera…"
+                  : "Start scan"}
+            </Button>
+            <Button
+              variant="ghost"
               disabled={capturing}
               onClick={stopCamera}
-              className="mt-3 min-h-11 text-sm text-ink-2 hover:text-ink"
+              className="mt-2 min-h-11 w-full"
             >
               Turn off camera
-            </button>
+            </Button>
           </section>
         )}
       </div>
@@ -338,30 +398,29 @@ function PageState({
   text,
   action,
   loading = false,
+  onAction,
 }: {
   title: string;
   text?: string;
   action?: string;
   loading?: boolean;
+  onAction?: () => void;
 }) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-canvas p-6 text-center text-ink">
       <div className="face-step max-w-sm">
-        {loading ? (
-          <div className="mb-6 flex justify-center">
-            <LoadingSpinner size="xl" />
-          </div>
-        ) : null}
+        <FaceIdIcon className="mb-8 h-28 w-28" />
+        {loading ? <LoadingSpinner size="sm" label={title} /> : null}
         <h1 className="text-2xl font-semibold">{title}</h1>
         {text ? <p className="mt-2 text-ink-2">{text}</p> : null}
         {action ? (
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="mt-6 min-h-12 rounded-ctl bg-ink px-6 font-medium text-canvas"
+          <Button
+            variant="primary"
+            onClick={onAction ?? (() => window.location.reload())}
+            className="mt-6 min-h-12 w-full rounded-xl"
           >
             {action}
-          </button>
+          </Button>
         ) : null}
       </div>
     </main>
