@@ -60,6 +60,7 @@ const opt = (name: string) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const WRITE = flag("write");
 const WINDOW_DAYS = Number(opt("window") ?? 5);
 const DAY = 86_400_000;
@@ -348,16 +349,26 @@ async function put(
   keys: string[],
 ) {
   // Same parameters the browser's presigned upload uses: content type only.
+  // A dropped connection restarts the whole object, with a fresh stream.
   const size = statSync(file).size;
-  await s3Client.send(
-    new PutObjectCommand({
-      Bucket: S3_BUCKET_NAME,
-      Key: key,
-      Body: createReadStream(file),
-      ContentLength: size,
-      ContentType: contentType,
-    }),
-  );
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await s3Client.send(
+        new PutObjectCommand({
+          Bucket: S3_BUCKET_NAME,
+          Key: key,
+          Body: createReadStream(file),
+          ContentLength: size,
+          ContentType: contentType,
+        }),
+      );
+      break;
+    } catch (error) {
+      if (attempt >= 4) throw error;
+      console.warn(`  retrying upload of ${key} (attempt ${attempt + 1})`);
+      await sleep(2000 * attempt);
+    }
+  }
   keys.push(key);
   expectedSizes.set(key, size);
 }
