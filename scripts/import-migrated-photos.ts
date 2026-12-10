@@ -27,15 +27,31 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, extname, join } from "node:path";
-import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { eq, ilike, or, sql } from "drizzle-orm";
 import { db } from "../lib/db";
-import { auditLogs, events, media, users } from "../lib/db/schema";
-import { processImage } from "../lib/media/derivatives";
+import {
+  auditLogs,
+  eventParticipants,
+  events,
+  media,
+  users,
+} from "../lib/db/schema";
+import {
+  derivativeKey,
+  ensureDerivative,
+  processImage,
+} from "../lib/media/derivatives";
 import { extractExifData } from "../lib/media/exif";
 import { cleanString, stripJsonUnsafe } from "../lib/media/json-safe";
 import { assessMetadataQuality } from "../lib/media/metadata-quality";
 import { deleteFromS3, S3_BUCKET_NAME, s3Client } from "../lib/media/s3";
+import {
+  isUnsupportedImageBuffer,
+  MAX_IMAGE_SIZE,
+  validateMediaFile,
+} from "../lib/media/validation";
+import { extractVideoMetadataFromS3Key } from "../lib/media/video-metadata";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
@@ -142,6 +158,15 @@ console.log(
 );
 console.log(
   `Window  : ${new Date(windowStart).toISOString().slice(0, 10)} .. ${new Date(windowEnd - DAY).toISOString().slice(0, 10)}`,
+);
+const [existingCount] = await db.execute(
+  sql`select count(*)::int as n from media where event_id = ${event.id}`,
+);
+const [alreadyMember] = await db.execute(
+  sql`select 1 as m from event_participants where event_id = ${event.id} and user_id = ${owner.id}`,
+);
+console.log(
+  `In album: ${existingCount.n} photos/videos already, account is ${alreadyMember ? "already" : "not yet"} a participant`,
 );
 console.log(`Mode    : ${WRITE ? "WRITE" : "dry run"}`);
 
@@ -290,6 +315,22 @@ if (!WRITE) {
 }
 
 // ------------------------------------------------------------------ import --
+// Join the album the way the website does (participant row + audit entry), so
+// the account is a normal member of it.
+if (!alreadyMember) {
+  await db
+    .insert(eventParticipants)
+    .values({ eventId: event.id, userId: owner.id });
+  await db.insert(auditLogs).values({
+    userId: owner.id,
+    action: "join",
+    resourceType: "event",
+    resourceId: event.id,
+    ipAddress: "import-script",
+    userAgent: "import-migrated-photos",
+  });
+  console.log("Joined the album.");
+}
 mkdirSync(WORK, { recursive: true });
 const limit = opt("limit") ? Number(opt("limit")) : items.length;
 const manifestPath = join(WORK, `manifest-${Date.now()}.json`);
@@ -299,36 +340,57 @@ const save = () =>
 const sha = (file: string) =>
   createHash("sha256").update(readFileSync(file)).digest("hex");
 
-async function put(key: string, file: string, contentType: string) {
+const expectedSizes = new Map<string, number>();
+async function put(
+  key: string,
+  file: string,
+  contentType: string,
+  keys: string[],
+) {
+  // Same parameters the browser's presigned upload uses: content type only.
+  const size = statSync(file).size;
   await s3Client.send(
     new PutObjectCommand({
       Bucket: S3_BUCKET_NAME,
       Key: key,
       Body: createReadStream(file),
-      ContentLength: statSync(file).size,
+      ContentLength: size,
       ContentType: contentType,
     }),
   );
-  manifest.keys.push(key);
+  keys.push(key);
+  expectedSizes.set(key, size);
 }
 
 function toJpeg(it: Item): string {
   const out = join(WORK, `${it.name}.jpg`);
   if (existsSync(out)) return out;
   const ext = extname(it.name).toLowerCase();
-  if (ext === ".dng")
+  if (ext === ".dng") {
+    // Raw: let the system's raw engine develop it, at maximum JPEG quality.
     run("sips", [
       "-s",
       "format",
       "jpeg",
       "-s",
       "formatOptions",
-      "92",
+      "100",
       it.path,
       "--out",
       out,
     ]);
-  else run("magick", [it.path, "-auto-orient", "-quality", "92", out]);
+  } else {
+    // HEIC: full-quality JPEG, full chroma, ICC profile (Display P3) and EXIF kept.
+    run("magick", [
+      it.path,
+      "-auto-orient",
+      "-quality",
+      "95",
+      "-sampling-factor",
+      "4:4:4",
+      out,
+    ]);
+  }
   return out;
 }
 
@@ -356,6 +418,22 @@ function limitPixels(
     ]);
   }
   return { file: out, downscaled: true };
+}
+
+/** The uploader rejects images over MAX_IMAGE_SIZE; re-encode like a person would. */
+function fitSize(
+  file: string,
+  name: string,
+): { file: string; reencoded: boolean } {
+  if (statSync(file).size <= MAX_IMAGE_SIZE) return { file, reencoded: false };
+  for (const quality of [95, 90, 85, 80]) {
+    const out = join(WORK, `${name}.q${quality}.jpg`);
+    if (!existsSync(out))
+      run("magick", [file, "-auto-orient", "-quality", String(quality), out]);
+    if (statSync(out).size <= MAX_IMAGE_SIZE)
+      return { file: out, reencoded: true };
+  }
+  throw new Error("Image cannot be brought under the size limit");
 }
 
 function probe(file: string) {
@@ -389,31 +467,91 @@ function probe(file: string) {
   };
 }
 
+function streamOf(file: string, type: "video" | "audio") {
+  const out = JSON.parse(
+    run("ffprobe", [
+      "-v",
+      "error",
+      "-select_streams",
+      type === "video" ? "v:0" : "a:0",
+      "-show_entries",
+      "stream=codec_name,pix_fmt,color_transfer,color_range",
+      "-print_format",
+      "json",
+      file,
+    ]),
+  );
+  return (out.streams?.[0] ?? null) as null | {
+    codec_name: string;
+    pix_fmt?: string;
+    color_transfer?: string;
+    color_range?: string;
+  };
+}
+
+/**
+ * Makes a video playable in every browser without losing quality:
+ *  - already H.264 + AAC (or no audio) in an MP4 -> the original bytes, untouched
+ *  - H.264 in another container -> remuxed to MP4, no re-encode
+ *  - HEVC / anything else -> H.264 High, CRF 18, even dimensions, correct range
+ *  - HDR (HLG/PQ, 10-bit) -> SDR BT.709, since browsers cannot show HDR H.264
+ *  - uncompressed/odd audio (PCM...) -> AAC 192k
+ */
 function toWebVideo(it: Item) {
   const out = join(WORK, `${it.name}.mp4`);
   const info = probe(it.path);
+  const video = streamOf(it.path, "video");
+  const audio = streamOf(it.path, "audio");
+  const aacOrNone = !audio || audio.codec_name === "aac";
+  const isMp4 = extname(it.name).toLowerCase() === ".mp4";
+  if (info.codec === "h264" && isMp4 && aacOrNone)
+    return { file: it.path, info };
   if (!existsSync(out)) {
-    if (info.codec === "h264" && extname(it.name).toLowerCase() === ".mp4") {
-      return { file: it.path, info };
-    }
+    const hdr =
+      ["arib-std-b67", "smpte2084"].includes(video?.color_transfer ?? "") ||
+      (video?.pix_fmt ?? "").includes("10");
+    const evenSize = "scale=trunc(iw/2)*2:trunc(ih/2)*2";
+    const range =
+      video?.color_range === "pc"
+        ? "scale=in_range=full:out_range=limited,"
+        : "";
+    const filter = hdr
+      ? `${evenSize},colorspace=all=bt709:iall=bt2020:format=yuv420p`
+      : `${evenSize},${range}format=yuv420p`;
+    const copyVideo = info.codec === "h264" && !hdr;
     run("ffmpeg", [
       "-y",
       "-v",
       "error",
       "-i",
       it.path,
-      "-c:v",
-      "libx264",
-      "-preset",
-      "veryfast",
-      "-crf",
-      "22",
-      "-pix_fmt",
-      "yuv420p",
-      "-c:a",
-      "aac",
-      "-b:a",
-      "160k",
+      ...(copyVideo
+        ? ["-c:v", "copy"]
+        : [
+            "-vf",
+            filter,
+            "-c:v",
+            "libx264",
+            "-profile:v",
+            "high",
+            "-preset",
+            "medium",
+            "-crf",
+            "18",
+            "-colorspace",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-color_primaries",
+            "bt709",
+            "-color_range",
+            "tv",
+          ]),
+      ...(audio
+        ? audio.codec_name === "aac"
+          ? ["-c:a", "copy"]
+          : ["-c:a", "aac", "-b:a", "192k"]
+        : ["-an"]),
       "-movflags",
       "+faststart",
       out,
@@ -426,16 +564,17 @@ let done = 0;
 let skipped = 0;
 let failed = 0;
 const queue = items.slice(0, limit);
-async function importOne(it: Item) {
+async function importOneInner(it: Item, keys: string[]) {
   const decision = decided.get(it) as { date: Date; source: string };
   let downscaled = false;
   let source: { file: string; info: ReturnType<typeof probe> | null };
   if (it.kind === "video") {
     source = toWebVideo(it);
   } else {
-    const prepared = limitPixels(it.convert ? toJpeg(it) : it.path, it.name);
-    downscaled = prepared.downscaled;
-    source = { file: prepared.file, info: null };
+    const pixels = limitPixels(it.convert ? toJpeg(it) : it.path, it.name);
+    const fitted = fitSize(pixels.file, it.name);
+    downscaled = pixels.downscaled || fitted.reencoded;
+    source = { file: fitted.file, info: null };
   }
   const hash = sha(source.file);
   const existing = await db.execute(
@@ -472,6 +611,21 @@ async function importOne(it: Item) {
       : it.name,
   );
 
+  // Exactly the checks the real uploader applies to a file before accepting it.
+  const validation = validateMediaFile({
+    type: mimeType,
+    size: fileSize,
+    name: filename,
+  });
+  if (!validation.valid)
+    throw new Error(`Rejected by upload rules: ${validation.error}`);
+  if (
+    it.kind === "image" &&
+    isUnsupportedImageBuffer(readFileSync(source.file).subarray(0, 4096))
+  ) {
+    throw new Error("Rejected: unsupported image format after conversion");
+  }
+
   let thumbnailS3Key: string | null = null;
   let exif: Record<string, unknown> | null = null;
   let width: number | null = null;
@@ -479,14 +633,15 @@ async function importOne(it: Item) {
   let duration: number | null = null;
   const metadata: Record<string, unknown> = {};
 
-  await put(s3Key, source.file, mimeType);
+  await put(s3Key, source.file, mimeType, keys);
   if (it.kind === "image") {
     const buffer = readFileSync(source.file);
-    const processed = await processImage({ mediaId, buffer, mimeType });
-    manifest.keys.push(
-      processed.thumbKey,
-      processed.thumbKey.replace(/t\.jpg$/, "s.jpg"),
+    // Registered before the call so a half-finished item can still be cleaned up.
+    keys.push(
+      derivativeKey(mediaId, "none", "t"),
+      derivativeKey(mediaId, "none", "s"),
     );
+    const processed = await processImage({ mediaId, buffer, mimeType });
     thumbnailS3Key = processed.thumbKey;
     exif = processed.exif
       ? { ...processed.exif }
@@ -518,8 +673,31 @@ async function importOne(it: Item) {
       poster,
     ]);
     thumbnailS3Key = `media/${mediaId}/thumbnail.jpg`;
-    await put(thumbnailS3Key, poster, "image/jpeg");
-    exif = { width, height, duration, codecName: "h264" };
+    await put(thumbnailS3Key, poster, "image/jpeg", keys);
+    // The real pipeline reads container metadata from storage after the upload
+    // (enrichVideoMetadata) and stores it in exif_data. Do the same.
+    const detail = await extractVideoMetadataFromS3Key(s3Key).catch(() => null);
+    exif = detail
+      ? {
+          width: detail.width ?? width,
+          height: detail.height ?? height,
+          duration: detail.duration ?? duration,
+          make: detail.make,
+          model: detail.model,
+          codecName: detail.codecName,
+          codecLongName: detail.codecLongName,
+          pixelFormat: detail.pixelFormat,
+          rotation: detail.rotation,
+          frameRate: detail.frameRate,
+          formatName: detail.formatName,
+          formatLongName: detail.formatLongName,
+          ...(detail.formatTags ? { formatTags: detail.formatTags } : {}),
+          ...(detail.streamTags ? { streamTags: detail.streamTags } : {}),
+        }
+      : { width, height, duration, codecName: "h264" };
+    width = (exif.width as number | null | undefined) ?? width;
+    height = (exif.height as number | null | undefined) ?? height;
+    duration = (exif.duration as number | null | undefined) ?? duration;
   }
 
   // The policy sees the original EXIF; the date override carries the decision,
@@ -569,6 +747,20 @@ async function importOne(it: Item) {
     }),
   });
   manifest.ids.push(mediaId);
+  manifest.keys.push(...keys);
+  if (it.kind === "image") {
+    // The real uploader builds the 2048px display copy straight after saving.
+    const display = derivativeKey(mediaId, "none", "d");
+    manifest.keys.push(display);
+    await ensureDerivative({
+      mediaId,
+      sourceKey: s3Key,
+      tag: "none",
+      kind: "d",
+    }).catch((e) =>
+      console.error(`  note: display copy failed for ${it.name}: ${e}`),
+    );
+  }
   await db
     .insert(auditLogs)
     .values({
@@ -582,6 +774,17 @@ async function importOne(it: Item) {
     })
     .catch(() => {});
   done++;
+}
+
+async function importOne(it: Item) {
+  const keys: string[] = [];
+  try {
+    await importOneInner(it, keys);
+  } catch (error) {
+    // Nothing from a failed file may stay in storage.
+    for (const key of keys) await deleteFromS3(key).catch(() => {});
+    throw error;
+  }
 }
 
 const CONCURRENCY = 3;
@@ -606,6 +809,28 @@ await Promise.all(
   }),
 );
 save();
+// Verify every object really landed in storage, with the size we sent.
+let problems = 0;
+for (const key of manifest.keys) {
+  try {
+    const head = await s3Client.send(
+      new HeadObjectCommand({ Bucket: S3_BUCKET_NAME, Key: key }),
+    );
+    const expected = expectedSizes.get(key);
+    if (expected !== undefined && head.ContentLength !== expected) {
+      problems++;
+      console.error(
+        `  SIZE MISMATCH ${key}: ${head.ContentLength} != ${expected}`,
+      );
+    }
+  } catch {
+    problems++;
+    console.error(`  MISSING in storage: ${key}`);
+  }
+}
+console.log(
+  `Storage check: ${manifest.keys.length} objects, ${problems} problems.`,
+);
 console.log(
   `\nImported ${done}, already present ${skipped}, failed ${failed}.`,
 );
