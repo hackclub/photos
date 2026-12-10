@@ -10,7 +10,7 @@ import { rateLimit } from "@/lib/rate-limit";
 
 const inputSchema = z
   .object({
-    eventId: z.string().uuid(),
+    eventId: z.string().uuid().optional(),
     mode: z.enum(["filter", "blur"]),
     autoSuggestions: z.boolean().default(true),
   })
@@ -28,7 +28,10 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  if (!(await can(user, "view", "event", parsed.data.eventId))) {
+  if (
+    parsed.data.eventId &&
+    !(await can(user, "view", "event", parsed.data.eventId))
+  ) {
     return NextResponse.json({ error: "Event not found" }, { status: 404 });
   }
   const limited = await rateLimit(`face_capture_session:${user.id}`, {
@@ -46,18 +49,20 @@ export async function POST(request: Request) {
       { status: limited.backendAvailable ? 429 : 503 },
     );
   }
-  const event = await db.query.events.findFirst({
-    where: eq(events.id, parsed.data.eventId),
-    columns: { name: true },
-  });
-  if (!event)
+  const event = parsed.data.eventId
+    ? await db.query.events.findFirst({
+        where: eq(events.id, parsed.data.eventId),
+        columns: { name: true },
+      })
+    : null;
+  if (parsed.data.eventId && !event)
     return NextResponse.json({ error: "Event not found" }, { status: 404 });
 
   try {
     const { token, session: capture } = await createFaceCaptureSession({
       userId: user.id,
       eventId: parsed.data.eventId,
-      eventName: event.name,
+      eventName: event?.name,
       mode: parsed.data.mode,
       autoSuggestions: parsed.data.autoSuggestions,
     });

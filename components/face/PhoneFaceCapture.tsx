@@ -2,8 +2,8 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { captureError, captureGuided, type GuideState } from "./capture";
 import { FaceCamera } from "./FaceCamera";
-import { captureError, captureFrames } from "./capture";
 
 type CaptureInfo = {
   status: "created" | "opened" | "processing" | "completed" | "failed";
@@ -18,6 +18,7 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   const [cameraStarting, setCameraStarting] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [captureProgress, setCaptureProgress] = useState(0);
+  const [guide, setGuide] = useState<GuideState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -153,7 +154,14 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
     try {
       const generation = cameraGeneration.current;
       setCaptureProgress(0);
-      const frames = await captureFrames(videoRef.current, setCaptureProgress);
+      const frames = await captureGuided(
+        videoRef.current,
+        (state) => {
+          setGuide(state);
+          setCaptureProgress(state.progress);
+        },
+        () => generation !== cameraGeneration.current,
+      );
       if (generation !== cameraGeneration.current) return;
       stopCamera();
       const form = new FormData();
@@ -233,7 +241,12 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
             <h1 className="mt-3 text-3xl font-semibold tracking-tight">
               Use your front camera
             </h1>
-            <p className="mt-3 text-sm leading-6 text-ink-2">A short live scan for {info.eventName}. Your computer will show matches for you to review; no tags are confirmed automatically.</p>
+            <p className="mt-3 text-sm leading-6 text-ink-2">
+              {info.eventName
+                ? `A short live scan so we can find you in ${info.eventName}.`
+                : "A short live scan so we can find photos of you."}{" "}
+              Your face data is never used to train AI.
+            </p>
             {error ? (
               <p className="mt-5 text-sm text-red-400">{error}</p>
             ) : null}
@@ -248,12 +261,24 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
           </section>
         ) : (
           <section className="face-step flex flex-1 flex-col pt-8">
-            <h1 className="mt-3 text-2xl font-semibold">Look at the camera</h1>
-            <p className="mt-2 text-sm text-ink-2">
-              Keep still for a moment.
+            <h1 className="mt-3 text-2xl font-semibold">
+              {capturing && guide ? guide.message : "Ready when you are"}
+            </h1>
+            <p className="mt-2 min-h-5 text-sm text-ink-2" aria-live="polite">
+              {capturing && guide
+                ? (guide.hint ??
+                  (guide.countdown
+                    ? `Starting in ${guide.countdown}…`
+                    : "Keep your face in the circle"))
+                : "Press the button, then follow the prompts. It takes a few seconds."}
             </p>
-            <FaceCamera videoRef={videoRef} ready={cameraReady} starting={cameraStarting}
-              progress={captureProgress} className="my-8 w-72 max-w-full" />
+            <FaceCamera
+              videoRef={videoRef}
+              ready={cameraReady}
+              starting={cameraStarting}
+              progress={captureProgress}
+              className="my-8 w-72 max-w-full"
+            />
             {error ? (
               <p className="mt-3 text-sm text-red-400">{error}</p>
             ) : null}
@@ -263,9 +288,16 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
               disabled={capturing}
               className="mt-4 min-h-12 w-full rounded-ctl bg-ink px-6 font-medium text-canvas transition-colors hover:opacity-90 disabled:opacity-50"
             >
-              {capturing ? "Hold still..." : "Continue"}
+              {capturing ? "Capturing…" : "Start scan"}
             </button>
-            <button type="button" disabled={capturing} onClick={stopCamera} className="mt-3 min-h-11 text-sm text-ink-2 hover:text-ink">Turn off camera</button>
+            <button
+              type="button"
+              disabled={capturing}
+              onClick={stopCamera}
+              className="mt-3 min-h-11 text-sm text-ink-2 hover:text-ink"
+            >
+              Turn off camera
+            </button>
           </section>
         )}
       </div>

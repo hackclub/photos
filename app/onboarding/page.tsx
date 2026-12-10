@@ -4,6 +4,7 @@ import { track } from "@vercel/analytics";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useDebounce } from "use-debounce";
+import { FaceOnboarding } from "@/components/face/FaceOnboarding";
 import { BrandWordmark } from "@/components/ui/BrandWordmark";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
@@ -85,6 +86,18 @@ export default function OnboardingPage() {
           setError(result.error || "Handle is unavailable");
           return;
         }
+        // The account exists from here on, so the face scan step has a user.
+        const { completeOnboarding } = await import("@/app/actions/onboarding");
+        const created = await completeOnboarding({ handle });
+        if (!created.success) {
+          track("onboarding_failed", {
+            handle_length: handle.length,
+            error: created.error || "unknown",
+          });
+          setError(created.error || "Failed to create your account");
+          return;
+        }
+        track("onboarding_account_created", { handle_length: handle.length });
       } catch (err) {
         logger.error(err);
         setError("Failed to verify handle availability");
@@ -108,32 +121,9 @@ export default function OnboardingPage() {
     setStep((current) => current - 1);
   };
 
-  const handleSubmit = async () => {
-    setLoading(true);
-    try {
-      const { completeOnboarding } = await import("@/app/actions/onboarding");
-      const result = await completeOnboarding({ handle });
-      if (!result.success) {
-        track("onboarding_failed", {
-          handle_length: handle.length,
-          error: result.error || "unknown",
-        });
-        setError(result.error || "Failed to complete onboarding");
-        return;
-      }
-      track("onboarding_completed", {
-        handle_length: handle.length,
-      });
-      window.location.href = "/";
-    } catch (_err) {
-      track("onboarding_failed", {
-        handle_length: handle.length,
-        error: "client_exception",
-      });
-      setError("Something went wrong. Please try again.");
-    } finally {
-      setLoading(false);
-    }
+  const handleSubmit = () => {
+    track("onboarding_completed", { handle_length: handle.length });
+    window.location.href = "/";
   };
 
   const input =
@@ -169,7 +159,7 @@ export default function OnboardingPage() {
             Welcome to
             <BrandWordmark className="mx-auto mt-3 w-[360px]" />
           </h1>
-          <p className="mt-3 text-xs text-ink-3">Step {step} of 4</p>
+          <p className="mt-3 text-xs text-ink-3">Step {step} of 5</p>
         </div>
 
         <div className="rounded-2xl border border-line bg-surface p-6">
@@ -227,7 +217,9 @@ export default function OnboardingPage() {
             </div>
           )}
 
-          {step === 2 && (
+          {step === 2 && <FaceOnboarding onDone={() => setStep(3)} />}
+
+          {step === 3 && (
             <div className="space-y-5">
               <div>
                 <h2 className="text-base font-semibold text-ink">
@@ -289,7 +281,7 @@ export default function OnboardingPage() {
             </div>
           )}
 
-          {step === 3 && (
+          {step === 4 && (
             <div className="space-y-5">
               <div>
                 <h2 className="text-base font-semibold text-ink">
@@ -337,7 +329,7 @@ export default function OnboardingPage() {
             </div>
           )}
 
-          {step === 4 && (
+          {step === 5 && (
             <div className="space-y-5">
               <div>
                 <h2 className="text-base font-semibold text-ink">Confirm</h2>
@@ -377,9 +369,8 @@ export default function OnboardingPage() {
                   variant="primary"
                   className="flex-1"
                   onClick={handleSubmit}
-                  disabled={loading}
                 >
-                  {loading ? <LoadingSpinner size="sm" /> : "Finish"}
+                  Finish
                 </Button>
               </div>
             </div>

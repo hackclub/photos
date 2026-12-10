@@ -7,8 +7,8 @@ const SESSION_TTL_SECONDS = 10 * 60;
 
 export type FaceCaptureSession = {
   userId: string;
-  eventId: string;
-  eventName: string;
+  eventId?: string;
+  eventName?: string;
   mode: "filter" | "blur";
   autoSuggestions: boolean;
   status: "created" | "opened" | "processing" | "completed" | "failed";
@@ -44,8 +44,8 @@ async function writeSession(token: string, session: FaceCaptureSession) {
 
 export async function createFaceCaptureSession(input: {
   userId: string;
-  eventId: string;
-  eventName: string;
+  eventId?: string;
+  eventName?: string;
   mode: "filter" | "blur";
   autoSuggestions: boolean;
 }) {

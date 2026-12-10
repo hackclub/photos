@@ -97,7 +97,8 @@ export async function POST(request: Request) {
     }
     const form = await request.formData();
 
-    const eventId = handoff?.eventId ?? String(form.get("eventId") ?? "");
+    const eventId =
+      handoff?.eventId ?? (String(form.get("eventId") ?? "") || undefined);
     const highQuality =
       handoff?.mode === "blur" || form.get("highQuality") === "true";
     const autoSuggestions =

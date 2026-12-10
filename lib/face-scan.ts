@@ -34,12 +34,16 @@ export class FaceScanError extends Error {
 
 export async function createFaceScanForUser(input: {
   user: UserContext;
-  eventId: string;
+  /** Absent during onboarding, before the person has picked an album. */
+  eventId?: string;
   frames: Buffer[];
   highQuality: boolean;
   autoSuggestions: boolean;
 }) {
-  if (!(await can(input.user, "view", "event", input.eventId))) {
+  if (
+    input.eventId &&
+    !(await can(input.user, "view", "event", input.eventId))
+  ) {
     throw new FaceScanError("Event not found", 404);
   }
 
@@ -128,9 +132,11 @@ export async function createFaceScanForUser(input: {
         highQuality: input.highQuality,
         autoSuggestions: input.autoSuggestions,
       });
-      const eventIndex = await ensureEventFaceIndex(input.eventId);
-      if (eventIndex.enabled) {
-        await queuePendingFaceMedia({ eventId: input.eventId, limit: 500 });
+      if (input.eventId) {
+        const eventIndex = await ensureEventFaceIndex(input.eventId);
+        if (eventIndex.enabled) {
+          await queuePendingFaceMedia({ eventId: input.eventId, limit: 500 });
+        }
       }
       const joinedEvents = await db.query.eventParticipants.findMany({
         where: eq(eventParticipants.userId, input.user.id),
