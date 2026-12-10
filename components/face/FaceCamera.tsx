@@ -1,8 +1,8 @@
 "use client";
 
 import { IconCheck } from "@tabler/icons-react";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import type { RefObject } from "react";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { cn } from "@/lib/cn";
 
 /**
@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
  */
 export function FaceCamera({
   videoRef,
+  canvasRef,
   ready,
   starting,
   progress = 0,
@@ -18,6 +19,8 @@ export function FaceCamera({
   className,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
+  /** Canvas the live face mesh is painted on. */
+  canvasRef?: RefObject<HTMLCanvasElement | null>;
   ready: boolean;
   starting?: boolean;
   progress?: number;
@@ -37,6 +40,13 @@ export function FaceCamera({
             ready && !done ? "opacity-100" : "opacity-0",
           )}
         />
+        {canvasRef ? (
+          <canvas
+            ref={canvasRef}
+            role="presentation"
+            className="pointer-events-none absolute inset-0 h-full w-full scale-x-[-1]"
+          />
+        ) : null}
         <div className="absolute inset-0 flex items-center justify-center text-ink-3">
           {done ? (
             <IconCheck size={44} stroke={1.5} className="text-ink" />
@@ -55,8 +65,8 @@ export function FaceCamera({
           cy="50"
           r="48"
           fill="none"
-           stroke="currentColor"
-           className="text-line"
+          stroke="currentColor"
+          className="text-line"
           strokeWidth="0.8"
         />
         <circle

@@ -10,8 +10,10 @@ import {
   cameraErrorMessage,
   captureError,
   captureGuided,
+  type FaceTracking,
   type GuideState,
   loadFaceTracker,
+  startFaceTracking,
 } from "./capture";
 import { FaceCamera } from "./FaceCamera";
 
@@ -87,6 +89,8 @@ export function FaceOnboarding({ onDone }: { onDone: () => void }) {
   const [capturing, setCapturing] = useState(false);
   const [guide, setGuide] = useState<GuideState | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const trackingRef = useRef<FaceTracking | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const cancelled = useRef(false);
   const phoneDone = useRef(false);
@@ -200,6 +204,22 @@ export function FaceOnboarding({ onDone }: { onDone: () => void }) {
     }
   }, [cameraReady]);
 
+  // Live face mesh on the preview; capture reads the same tracking.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!cameraReady || !video) return;
+    let stopped = false;
+    void startFaceTracking(video, canvasRef.current).then((tracking) => {
+      if (stopped) tracking.stop();
+      else trackingRef.current = tracking;
+    });
+    return () => {
+      stopped = true;
+      trackingRef.current?.stop();
+      trackingRef.current = null;
+    };
+  }, [cameraReady]);
+
   // Drop an unused phone link when leaving the step.
   useEffect(() => {
     return () => {
@@ -243,6 +263,7 @@ export function FaceOnboarding({ onDone }: { onDone: () => void }) {
         videoRef.current,
         setGuide,
         () => cancelled.current,
+        trackingRef.current,
       );
       if (cancelled.current || frames.length === 0) return;
       const form = new FormData();
@@ -369,6 +390,7 @@ export function FaceOnboarding({ onDone }: { onDone: () => void }) {
         </div>
         <FaceCamera
           videoRef={videoRef}
+          canvasRef={canvasRef}
           ready={cameraReady}
           starting={starting}
           progress={guide?.progress ?? 0}

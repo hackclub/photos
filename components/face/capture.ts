@@ -76,6 +76,8 @@ export type FaceReading = {
   cutOff: boolean;
   /** 0.5 = facing the camera; above = turned to their left, below = right. */
   yaw: number | null;
+  /** All landmarks (0..1), for drawing the live mesh. */
+  points: { x: number; y: number }[];
 };
 type Tracker = (video: HTMLVideoElement) => Promise<FaceReading | null>;
 
@@ -106,7 +108,15 @@ export function loadFaceTracker(): Promise<Tracker | null> {
         const result = landmarker.detectForVideo(video, now);
         const faces = result.faceLandmarks.length;
         if (faces === 0)
-          return { faces, cx: 0, cy: 0, size: 0, cutOff: false, yaw: null };
+          return {
+            faces,
+            cx: 0,
+            cy: 0,
+            size: 0,
+            cutOff: false,
+            yaw: null,
+            points: [],
+          };
         const points = result.faceLandmarks[0];
         let minX = 1;
         let maxX = 0;
@@ -129,6 +139,7 @@ export function loadFaceTracker(): Promise<Tracker | null> {
           size: maxX - minX,
           cutOff: minX < 0.01 || maxX > 0.99 || minY < 0.01 || maxY > 0.99,
           yaw: span > 0.01 ? (nose.x - left.x) / span : null,
+          points,
         };
       };
     } catch {
@@ -138,7 +149,7 @@ export function loadFaceTracker(): Promise<Tracker | null> {
   return trackerPromise;
 }
 
-function positionHint(reading: FaceReading | null): string | null {
+export function positionHint(reading: FaceReading | null): string | null {
   if (!reading) return null;
   if (reading.faces === 0)
     return "We can't see you. Make sure your whole face is in the circle";
@@ -149,6 +160,111 @@ function positionHint(reading: FaceReading | null): string | null {
   if (Math.abs(reading.cx - 0.5) > 0.2 || Math.abs(reading.cy - 0.5) > 0.22)
     return "Centre your face in the circle";
   return null;
+}
+
+export type FaceTracking = {
+  available: boolean;
+  latest: () => FaceReading | null;
+  stop: () => void;
+};
+
+let ovalLinks: { start: number; end: number }[] | null = null;
+
+/** Draws the live mesh, matching the circular `object-cover` video crop. */
+function drawMesh(
+  canvas: HTMLCanvasElement,
+  video: HTMLVideoElement,
+  reading: FaceReading | null,
+) {
+  const dpr = window.devicePixelRatio || 1;
+  const cw = canvas.clientWidth;
+  const ch = canvas.clientHeight;
+  if (
+    canvas.width !== Math.round(cw * dpr) ||
+    canvas.height !== Math.round(ch * dpr)
+  ) {
+    canvas.width = Math.round(cw * dpr);
+    canvas.height = Math.round(ch * dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+  if (!reading || reading.faces !== 1 || !video.videoWidth) return;
+  const scale = Math.max(cw / video.videoWidth, ch / video.videoHeight);
+  const ox = (cw - video.videoWidth * scale) / 2;
+  const oy = (ch - video.videoHeight * scale) / 2;
+  const at = (point: { x: number; y: number }) => ({
+    x: ox + point.x * video.videoWidth * scale,
+    y: oy + point.y * video.videoHeight * scale,
+  });
+  const good = !positionHint(reading);
+  const color = good ? "74, 222, 128" : "251, 191, 36";
+  ctx.fillStyle = `rgba(${color}, 0.55)`;
+  for (let i = 0; i < reading.points.length; i += 2) {
+    const { x, y } = at(reading.points[i]);
+    ctx.beginPath();
+    ctx.arc(x, y, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (ovalLinks) {
+    ctx.strokeStyle = `rgba(${color}, 0.95)`;
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    for (const link of ovalLinks) {
+      const a = at(reading.points[link.start]);
+      const b = at(reading.points[link.end]);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.stroke();
+  }
+}
+
+/**
+ * Runs the on-device tracker against a live video and (optionally) paints the
+ * mesh on `canvas`. Safe to call when tracking can't load: `available` is false.
+ */
+export async function startFaceTracking(
+  video: HTMLVideoElement,
+  canvas: HTMLCanvasElement | null,
+): Promise<FaceTracking> {
+  const tracker = await loadFaceTracker();
+  if (!tracker) return { available: false, latest: () => null, stop: () => {} };
+  if (!ovalLinks) {
+    try {
+      const { FaceLandmarker } = await import("@mediapipe/tasks-vision");
+      ovalLinks = FaceLandmarker.FACE_LANDMARKS_FACE_OVAL;
+    } catch {
+      ovalLinks = [];
+    }
+  }
+  let reading: FaceReading | null = null;
+  let seenAt = 0;
+  let stopped = false;
+  const loop = async () => {
+    if (stopped) return;
+    if (video.readyState >= 2 && !video.paused) {
+      const next = await tracker(video).catch(() => null);
+      if (next) {
+        reading = next;
+        seenAt = Date.now();
+      }
+      if (canvas)
+        drawMesh(canvas, video, Date.now() - seenAt < 600 ? reading : null);
+    }
+    if (!stopped) window.setTimeout(loop, 45);
+  };
+  void loop();
+  return {
+    available: true,
+    latest: () => (Date.now() - seenAt < 600 ? reading : null),
+    stop: () => {
+      stopped = true;
+      canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    },
+  };
 }
 
 export type GuideState = {
@@ -200,18 +316,18 @@ export async function captureGuided(
   video: HTMLVideoElement | null,
   onState: (state: GuideState) => void,
   isCancelled: () => boolean = () => false,
+  tracking: FaceTracking | null = null,
 ) {
-  const trackerPromise = loadFaceTracker();
+  const live = tracking?.available ? tracking : null;
   let hint: string | null = null;
   const emit = (message: string, countdown: number | null, progress: number) =>
     onState({ message, countdown, progress, hint });
-  const tracker = video ? await trackerPromise : null;
 
   for (let n = 3; n >= 1; n--) {
     emit("Centre your face in the circle", n, 0);
-    if (video && tracker) {
+    if (live) {
       // Use the countdown to show position hints early.
-      hint = positionHint(await tracker(video).catch(() => null));
+      hint = positionHint(live.latest());
       emit("Centre your face in the circle", n, 0);
     }
     await wait(1000);
@@ -219,10 +335,10 @@ export async function captureGuided(
   }
 
   // Wait (briefly) until the face is properly in view.
-  if (video && tracker) {
+  if (live) {
     const deadline = Date.now() + 7000;
     while (Date.now() < deadline && !isCancelled()) {
-      hint = positionHint(await tracker(video).catch(() => null));
+      hint = positionHint(live.latest());
       emit("Centre your face in the circle", null, 0);
       if (!hint) break;
       await wait(200);
@@ -233,11 +349,11 @@ export async function captureGuided(
   const frames: Blob[] = [];
   for (const pose of POSES) {
     emit(pose.message, null, frames.length / TOTAL_FRAMES);
-    if (video && tracker) {
+    if (live) {
       const deadline = Date.now() + 4500;
       let held = 0;
       while (Date.now() < deadline && !isCancelled()) {
-        const reading = await tracker(video).catch(() => null);
+        const reading = live.latest();
         const problem = positionHint(reading);
         if (reading && reading.faces === 1 && !problem && pose.ready(reading)) {
           hint = null;

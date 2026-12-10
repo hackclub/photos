@@ -5,8 +5,10 @@ import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import {
   captureError,
   captureGuided,
+  type FaceTracking,
   type GuideState,
   loadFaceTracker,
+  startFaceTracking,
 } from "./capture";
 import { FaceCamera } from "./FaceCamera";
 
@@ -27,6 +29,8 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const trackingRef = useRef<FaceTracking | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const cameraGeneration = useRef(0);
   const stopCameraEvent = useEffectEvent(stopCamera);
@@ -73,6 +77,22 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
       setCameraStarting(false);
       setError("The camera could not start.");
     });
+  }, [cameraReady]);
+
+  // Live face mesh on the preview; capture reads the same tracking.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!cameraReady || !video) return;
+    let stopped = false;
+    void startFaceTracking(video, canvasRef.current).then((tracking) => {
+      if (stopped) tracking.stop();
+      else trackingRef.current = tracking;
+    });
+    return () => {
+      stopped = true;
+      trackingRef.current?.stop();
+      trackingRef.current = null;
+    };
   }, [cameraReady]);
 
   useEffect(() => {
@@ -167,6 +187,7 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
           setCaptureProgress(state.progress);
         },
         () => generation !== cameraGeneration.current,
+        trackingRef.current,
       );
       if (generation !== cameraGeneration.current) return;
       stopCamera();
@@ -280,6 +301,7 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
             </p>
             <FaceCamera
               videoRef={videoRef}
+              canvasRef={canvasRef}
               ready={cameraReady}
               starting={cameraStarting}
               progress={captureProgress}
