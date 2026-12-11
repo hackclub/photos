@@ -61,7 +61,9 @@ export function SeriesFormFields({
           error={errors.slug}
           currentSlug={currentSlug}
           check={checkSeriesSlugAvailability}
-          hint={autoSlug ? "Generated from the name. You can change it." : undefined}
+          hint={
+            autoSlug ? "Generated from the name. You can change it." : undefined
+          }
         />
         <FormTextarea
           label="Description"

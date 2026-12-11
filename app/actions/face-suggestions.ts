@@ -19,16 +19,18 @@ export async function getMyFaceSuggestions() {
     with: { media: { with: { event: true } } },
     orderBy: [desc(faceMatchSuggestions.createdAt)],
   });
-  const visible = await Promise.all(pending.map(async (suggestion) =>
-    await can(user, "view", "event", suggestion.media.eventId)
-      ? {
-          id: suggestion.id,
-          mediaId: suggestion.mediaId,
-          filename: suggestion.media.filename,
-          album: suggestion.media.event.name,
-          slug: suggestion.media.event.slug,
-        }
-      : null,
-  ));
+  const visible = await Promise.all(
+    pending.map(async (suggestion) =>
+      (await can(user, "view", "event", suggestion.media.eventId))
+        ? {
+            id: suggestion.id,
+            mediaId: suggestion.mediaId,
+            filename: suggestion.media.filename,
+            album: suggestion.media.event.name,
+            slug: suggestion.media.event.slug,
+          }
+        : null,
+    ),
+  );
   return visible.filter((item) => item !== null);
 }

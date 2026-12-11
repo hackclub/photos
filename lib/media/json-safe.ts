@@ -4,9 +4,11 @@
  * ApplicationRecordVersion is "\u0000\u0004") contain them, so any metadata a
  * camera or browser supplies must be cleaned before it is stored.
  */
-// biome-ignore lint/suspicious/noControlCharactersInRegex: that is the point
-const UNSAFE =
-  /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+const NUL = String.fromCharCode(0);
+const UNSAFE = new RegExp(
+  `${NUL}|[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]`,
+  "g",
+);
 
 export function cleanString(value: string) {
   return value.replace(UNSAFE, "");

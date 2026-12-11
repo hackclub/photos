@@ -29,5 +29,5 @@ declare module "archiver" {
     constructor(options?: ArchiverOptions);
   }
 
-  export { Archiver, ZipArchive, TarArchive, JsonArchive };
+  export { Archiver, JsonArchive, TarArchive, ZipArchive };
 }

@@ -1,5 +1,4 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import {
   IconCheck,
   IconCopy,
@@ -40,6 +39,7 @@ import BannerUpload from "@/components/media/BannerUpload";
 import { buttonClass } from "@/components/ui/button-class";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 import { cn } from "@/lib/cn";
 import type { eventAdmins, events, series } from "@/lib/db/schema";
@@ -291,7 +291,11 @@ export default function EditEventClient({
             disabled={regeneratingInvite}
             className="inline-flex items-center gap-1.5 text-xs text-ink-2 transition-colors hover:text-ink disabled:opacity-50"
           >
-            {regeneratingInvite ? <LoadingSpinner size="sm" /> : <IconRefresh size={14} stroke={1.75} />}
+            {regeneratingInvite ? (
+              <LoadingSpinner size="sm" />
+            ) : (
+              <IconRefresh size={14} stroke={1.75} />
+            )}
             Regenerate
           </button>
         </div>
@@ -324,10 +328,7 @@ export default function EditEventClient({
 
   return (
     <FormPage>
-      <FormHeader
-        title="Edit album"
-        description={event.name}
-      />
+      <FormHeader title="Edit album" description={event.name} />
       <form onSubmit={handleSubmit}>
         <EventFormFields
           data={formData}
@@ -447,7 +448,11 @@ export default function EditEventClient({
             Cancel
           </Link>
           <Button type="submit" variant="primary" disabled={loading}>
-            {loading ? <LoadingSpinner size="sm" label="Saving…" /> : "Save changes"}
+            {loading ? (
+              <LoadingSpinner size="sm" label="Saving…" />
+            ) : (
+              "Save changes"
+            )}
           </Button>
         </StickyFooter>
       </form>
@@ -467,7 +472,13 @@ export default function EditEventClient({
         onConfirm={handleDelete}
         title="Delete album"
         message={`Delete "${event.name}" and every photo in it? This cannot be undone.`}
-        confirmText={deleting ? <LoadingSpinner size="sm" label="Deleting…" /> : "Delete album"}
+        confirmText={
+          deleting ? (
+            <LoadingSpinner size="sm" label="Deleting…" />
+          ) : (
+            "Delete album"
+          )
+        }
         disabled={deleting}
       />
     </FormPage>

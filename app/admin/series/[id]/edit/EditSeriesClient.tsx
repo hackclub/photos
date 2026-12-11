@@ -1,5 +1,4 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -27,6 +26,7 @@ import BannerUpload from "@/components/media/BannerUpload";
 import { buttonClass } from "@/components/ui/button-class";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 import type { series, seriesAdmins } from "@/lib/db/schema";
 import type { PublicUser } from "@/lib/user-display";
@@ -284,7 +284,11 @@ export default function EditSeriesClient({
             Cancel
           </Link>
           <Button type="submit" variant="primary" disabled={loading}>
-            {loading ? <LoadingSpinner size="sm" label="Saving…" /> : "Save changes"}
+            {loading ? (
+              <LoadingSpinner size="sm" label="Saving…" />
+            ) : (
+              "Save changes"
+            )}
           </Button>
         </StickyFooter>
       </form>
@@ -304,7 +308,13 @@ export default function EditSeriesClient({
         onConfirm={handleDelete}
         title="Delete folder"
         message={`Delete the folder "${series.name}"? Its albums are kept. This cannot be undone.`}
-        confirmText={deleting ? <LoadingSpinner size="sm" label="Deleting…" /> : "Delete folder"}
+        confirmText={
+          deleting ? (
+            <LoadingSpinner size="sm" label="Deleting…" />
+          ) : (
+            "Delete folder"
+          )
+        }
         disabled={deleting}
       />
     </FormPage>

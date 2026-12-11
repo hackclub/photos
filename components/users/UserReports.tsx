@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { getUserReports } from "@/app/actions/reports";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { EmptyState } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 
 interface Report {
@@ -94,5 +94,7 @@ function StatusLabel({ status }: { status: string }) {
     pending: { text: "Pending", className: "text-amber-400" },
   };
   const { text, className } = map[status] ?? map.pending;
-  return <span className={`shrink-0 text-xs font-medium ${className}`}>{text}</span>;
+  return (
+    <span className={`shrink-0 text-xs font-medium ${className}`}>{text}</span>
+  );
 }

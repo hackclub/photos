@@ -1,5 +1,4 @@
 "use client";
-import { useState } from "react";
 import {
   IconBrandBluesky,
   IconBrandDiscord,
@@ -15,9 +14,10 @@ import {
   IconGlobe,
   IconX,
 } from "@tabler/icons-react";
+import { useState } from "react";
 import { adminUpdateUser } from "@/app/actions/admins";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 
 interface User {
@@ -155,9 +155,7 @@ export default function EditUserModal({
             )}
 
             <div className="space-y-4">
-              <h3 className="text-sm font-medium text-ink">
-                Basic Info
-              </h3>
+              <h3 className="text-sm font-medium text-ink">Basic Info</h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -410,9 +408,7 @@ export default function EditUserModal({
             form="edit-user-form"
             disabled={saving}
           >
-            {saving ? (
-              <LoadingSpinner size="sm" />
-            ) : null}
+            {saving ? <LoadingSpinner size="sm" /> : null}
             Save changes
           </Button>
         </div>

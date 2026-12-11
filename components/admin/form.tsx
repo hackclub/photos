@@ -1,13 +1,14 @@
 "use client";
 
 import { IconCheck, IconChevronDown } from "@tabler/icons-react";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import {
   type ReactNode,
   type SelectHTMLAttributes,
   useEffect,
+  useId,
   useState,
 } from "react";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { cn } from "@/lib/cn";
 
 /** Shared control styling for every admin form. */
@@ -183,6 +184,7 @@ export function VisibilityPicker({
   value: Visibility;
   onChange: (value: Visibility) => void;
 }) {
+  const groupName = useId();
   return (
     <div
       role="radiogroup"
@@ -192,30 +194,36 @@ export function VisibilityPicker({
       {VISIBILITY_OPTIONS.map((option) => {
         const selected = option.value === value;
         return (
-          <button
+          <label
             key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={() => onChange(option.value)}
             className={cn(
-              "flex w-full items-start gap-3 px-3.5 py-2.5 text-left transition-colors",
+              "flex w-full cursor-pointer items-start gap-3 px-3.5 py-2.5 text-left transition-colors",
               selected ? "bg-raised" : "hover:bg-surface",
             )}
           >
+            <input
+              type="radio"
+              name={groupName}
+              value={option.value}
+              checked={selected}
+              onChange={() => onChange(option.value)}
+              className="sr-only"
+            />
             <span
               className={cn(
                 "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border",
                 selected ? "border-ink" : "border-line-strong",
               )}
             >
-              {selected ? <span className="size-2 rounded-full bg-ink" /> : null}
+              {selected ? (
+                <span className="size-2 rounded-full bg-ink" />
+              ) : null}
             </span>
             <span className="min-w-0">
               <span className="block text-sm text-ink">{option.label}</span>
               <span className="block text-xs text-ink-3">{option.hint}</span>
             </span>
-          </button>
+          </label>
         );
       })}
     </div>
@@ -280,8 +288,7 @@ export function SlugField({
   }, [value, check, currentSlug]);
 
   const message =
-    error ||
-    (status === "taken" ? "This slug is already taken." : undefined);
+    error || (status === "taken" ? "This slug is already taken." : undefined);
 
   return (
     <Field label="URL slug" htmlFor="slug" error={message} hint={hint}>

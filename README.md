@@ -34,16 +34,16 @@ Hack Club Photos is a shared photo library for the Hack Club community. Instead 
 
 ## What it's built on
 
-| | |
-|---|---|
-| **App** | Next.js (App Router), React, TypeScript, Tailwind CSS |
-| **Database** | PostgreSQL with Drizzle ORM |
-| **Storage** | Any S3-compatible bucket (originals and generated thumbnails) |
-| **Images** | One server pipeline with `sharp`: 320 px and 720 px thumbnails, 2048 px display size, blur previews |
-| **Cache and locks** | Redis for rate limits, upload state and cron locks |
-| **Auth** | Hack Club OAuth |
-| **Hosting** | Vercel |
-| **Maps** | MapLibre GL |
+|                     |                                                                                                     |
+| ------------------- | --------------------------------------------------------------------------------------------------- |
+| **App**             | Next.js (App Router), React, TypeScript, Tailwind CSS                                               |
+| **Database**        | PostgreSQL with Drizzle ORM                                                                         |
+| **Storage**         | Any S3-compatible bucket (originals and generated thumbnails)                                       |
+| **Images**          | One server pipeline with `sharp`: 320 px and 720 px thumbnails, 2048 px display size, blur previews |
+| **Cache and locks** | Redis for rate limits, upload state and cron locks                                                  |
+| **Auth**            | Hack Club OAuth                                                                                     |
+| **Hosting**         | Vercel                                                                                              |
+| **Maps**            | MapLibre GL                                                                                         |
 
 ## Run it locally
 
@@ -62,14 +62,14 @@ Open [localhost:3000](http://localhost:3000).
 
 ## Scripts
 
-| Command | What it does |
-|---|---|
-| `bun run dev` | Start the dev server |
-| `bun run build` | Production build |
-| `bun run typecheck` | Type-check the project |
-| `bun run lint` | Lint with Biome |
+| Command               | What it does                             |
+| --------------------- | ---------------------------------------- |
+| `bun run dev`         | Start the dev server                     |
+| `bun run build`       | Production build                         |
+| `bun run typecheck`   | Type-check the project                   |
+| `bun run lint`        | Lint with Biome                          |
 | `bun run db:generate` | Generate a migration from schema changes |
-| `bun run db:migrate` | Apply migrations |
+| `bun run db:migrate`  | Apply migrations                         |
 
 ## Deploying
 

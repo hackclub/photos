@@ -1,10 +1,7 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState, useTransition } from "react";
 import { IconX } from "@tabler/icons-react";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
-import { SelectField, Switch, inputClass } from "@/components/admin/form";
-import { Button } from "@/components/ui/kit";
+import { useEffect, useEffectEvent, useState, useTransition } from "react";
 import {
   cancelFaceJob,
   controlFaceQueue,
@@ -15,6 +12,9 @@ import {
   synchronizeFaceJobs,
   updateFaceSystemSettings,
 } from "@/app/actions/faces-admin";
+import { inputClass, SelectField, Switch } from "@/components/admin/form";
+import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
 type State = Awaited<ReturnType<typeof getFaceAdminState>>;
 
@@ -94,7 +94,9 @@ export default function FaceAdminClient() {
 
   return (
     <div className="space-y-6">
-      {isPending ? <LoadingSpinner size="sm" label="Updating face queue…" /> : null}
+      {isPending ? (
+        <LoadingSpinner size="sm" label="Updating face queue…" />
+      ) : null}
       {error ? (
         <p className="rounded-ctl border border-red-500/25 px-3 py-2.5 text-sm text-red-400">
           {error}
@@ -111,10 +113,7 @@ export default function FaceAdminClient() {
           label="Active"
           value={(state.queue.counts.active ?? 0).toString()}
         />
-        <Stat
-          label="Queue"
-          value={state.queue.paused ? "Paused" : "Running"}
-        />
+        <Stat label="Queue" value={state.queue.paused ? "Paused" : "Running"} />
       </dl>
 
       <section>

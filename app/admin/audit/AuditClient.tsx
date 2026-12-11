@@ -190,7 +190,11 @@ export function AuditClient({
                 onClick={handleLoadMore}
                 disabled={isLoadingMore}
               >
-                {isLoadingMore ? <LoadingSpinner size="sm" label="Loading…" /> : "Show more"}
+                {isLoadingMore ? (
+                  <LoadingSpinner size="sm" label="Loading…" />
+                ) : (
+                  "Show more"
+                )}
               </Button>
             ) : null}
           </div>

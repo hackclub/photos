@@ -1,15 +1,15 @@
 "use client";
+import { IconDownload, IconRefresh, IconTrash } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
-import { IconDownload, IconRefresh, IconTrash } from "@tabler/icons-react";
 import {
   cancelDataExport,
   deleteExport,
   requestDataExport,
 } from "@/app/actions/data-export";
-import { Button, PageHeader } from "@/components/ui/kit";
 import { buttonClass } from "@/components/ui/button-class";
+import { Button, PageHeader } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 
 interface Export {
@@ -142,7 +142,10 @@ export default function DataExportClient({
             </div>
           ) : (
             <div className="mt-3">
-              {latestExport.status === "pending" || latestExport.status === "processing" ? <LoadingSpinner size="lg" /> : null}
+              {latestExport.status === "pending" ||
+              latestExport.status === "processing" ? (
+                <LoadingSpinner size="lg" />
+              ) : null}
               <div className="flex items-baseline justify-between gap-3">
                 <h3 className="text-sm font-medium capitalize text-ink">
                   {latestExport.status === "processing"
@@ -214,7 +217,11 @@ export default function DataExportClient({
                       onClick={handleRequestExport}
                       disabled={loading}
                     >
-                      {loading ? <LoadingSpinner size="sm" /> : <IconRefresh size={16} stroke={1.75} />}
+                      {loading ? (
+                        <LoadingSpinner size="sm" />
+                      ) : (
+                        <IconRefresh size={16} stroke={1.75} />
+                      )}
                       Try again
                     </Button>
                     <Button

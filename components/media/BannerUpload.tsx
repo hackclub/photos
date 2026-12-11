@@ -1,6 +1,5 @@
 "use client";
 import { IconPhoto } from "@tabler/icons-react";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import { useDropzone } from "react-dropzone";
@@ -12,6 +11,7 @@ import {
 } from "@/app/actions/media";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { cn } from "@/lib/cn";
 
 interface BannerUploadProps {
@@ -147,7 +147,9 @@ export default function BannerUpload({
           >
             <IconPhoto size={28} stroke={1.5} />
             <span className="text-sm text-ink-2">
-              {isDragActive ? "Drop to upload" : "Drop an image, or click to browse"}
+              {isDragActive
+                ? "Drop to upload"
+                : "Drop an image, or click to browse"}
             </span>
             <span className="text-xs">JPG, PNG, WebP or GIF, up to 10 MB</span>
           </button>
@@ -174,7 +176,11 @@ export default function BannerUpload({
               onClick={() => setShowDeleteModal(true)}
               disabled={uploading || deleting}
             >
-              {deleting ? <LoadingSpinner size="sm" label="Removing…" /> : "Remove"}
+              {deleting ? (
+                <LoadingSpinner size="sm" label="Removing…" />
+              ) : (
+                "Remove"
+              )}
             </Button>
           </div>
         ) : null}

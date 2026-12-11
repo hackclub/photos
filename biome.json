@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.2.0/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -16,7 +16,7 @@
       "!mobile",
       "!drizzle/meta",
       "!public/maplibre",
-      "!public/mediapipe/vision_bundle-1.3.0.js"
+      "!public/mediapipe"
     ]
   },
   "formatter": {
@@ -27,7 +27,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "a11y": {
         "noLabelWithoutControl": "off",
         "noStaticElementInteractions": "off",
@@ -48,6 +48,11 @@
         "noArrayIndexKey": "off",
         "noExplicitAny": "off"
       }
+    }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
     }
   },
   "javascript": {

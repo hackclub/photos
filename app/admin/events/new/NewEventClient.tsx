@@ -1,5 +1,4 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -8,13 +7,10 @@ import {
   type EventFormData,
   EventFormFields,
 } from "@/components/admin/EventFormFields";
-import {
-  FormHeader,
-  FormPage,
-  StickyFooter,
-} from "@/components/admin/form";
+import { FormHeader, FormPage, StickyFooter } from "@/components/admin/form";
 import { buttonClass } from "@/components/ui/button-class";
 import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 
 interface NewEventClientProps {
@@ -103,7 +99,11 @@ export default function NewEventClient({ allowedSeries }: NewEventClientProps) {
             Cancel
           </Link>
           <Button type="submit" variant="primary" disabled={loading}>
-            {loading ? <LoadingSpinner size="sm" label="Creating…" /> : "Create album"}
+            {loading ? (
+              <LoadingSpinner size="sm" label="Creating…" />
+            ) : (
+              "Create album"
+            )}
           </Button>
         </StickyFooter>
       </form>

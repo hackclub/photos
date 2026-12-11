@@ -1,8 +1,8 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { StatusCard } from "@/components/ui/StatusCard";
 import { buttonClass } from "@/components/ui/button-class";
+import { StatusCard } from "@/components/ui/StatusCard";
 
 export default async function AccountDeletedPage() {
   const cookieStore = await cookies();

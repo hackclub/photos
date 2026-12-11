@@ -1,10 +1,10 @@
 "use client";
+import { IconSearch, IconUserPlus, IconX } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { IconSearch, IconUserPlus, IconX } from "@tabler/icons-react";
 import { logger } from "@/lib/client-logger";
-import UserAvatar from "./UserAvatar";
 import LoadingSpinner from "./LoadingSpinner";
+import UserAvatar from "./UserAvatar";
 
 interface User {
   id: string;
@@ -121,14 +121,20 @@ export default function UserSearch({
           disabled={isLoading}
           className="h-9 w-full rounded-ctl border border-line bg-canvas pl-9 pr-9 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong disabled:cursor-not-allowed disabled:opacity-50"
         />
-        {isLoading ? <span className="absolute right-2 top-1/2 -translate-y-1/2"><LoadingSpinner size="sm" /></span> : searchQuery && (
-          <button
-            type="button"
-            onClick={handleClear}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink transition-colors"
-          >
-            <IconX size={16} stroke={1.75} />
-          </button>
+        {isLoading ? (
+          <span className="absolute right-2 top-1/2 -translate-y-1/2">
+            <LoadingSpinner size="sm" />
+          </span>
+        ) : (
+          searchQuery && (
+            <button
+              type="button"
+              onClick={handleClear}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink transition-colors"
+            >
+              <IconX size={16} stroke={1.75} />
+            </button>
+          )
         )}
       </div>
 
@@ -144,7 +150,9 @@ export default function UserSearch({
             }}
           >
             {isSearching ? (
-              <div className="p-3 text-center text-sm text-ink-3"><LoadingSpinner size="sm" label="Searching…" /></div>
+              <div className="p-3 text-center text-sm text-ink-3">
+                <LoadingSpinner size="sm" label="Searching…" />
+              </div>
             ) : searchResults.length === 0 ? (
               <div className="p-3 text-center text-sm text-ink-3">
                 No users found
@@ -171,7 +179,11 @@ export default function UserSearch({
                         )}
                       </div>
                     </div>
-                    <IconUserPlus size={16} stroke={1.75} className="text-ink-3 group-hover:text-ink transition-colors" />
+                    <IconUserPlus
+                      size={16}
+                      stroke={1.75}
+                      className="text-ink-3 group-hover:text-ink transition-colors"
+                    />
                   </button>
                 ))}
               </div>

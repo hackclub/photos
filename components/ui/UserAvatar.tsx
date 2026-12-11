@@ -1,7 +1,7 @@
 "use client";
+import { IconUser } from "@tabler/icons-react";
 import Image from "next/image";
 import { useState } from "react";
-import { IconUser } from "@tabler/icons-react";
 import { getInitials } from "@/lib/avatar";
 import { getSlackAvatarUrl } from "@/lib/user-display";
 

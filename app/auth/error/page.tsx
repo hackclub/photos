@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { StatusCard } from "@/components/ui/StatusCard";
 import { buttonClass } from "@/components/ui/button-class";
+import { StatusCard } from "@/components/ui/StatusCard";
 export default async function ErrorPage({
   searchParams,
 }: {
@@ -64,7 +64,9 @@ export default async function ErrorPage({
       }
     >
       {detail ? (
-        <p className="mt-3 break-words font-mono text-xs text-ink-3">{detail}</p>
+        <p className="mt-3 break-words font-mono text-xs text-ink-3">
+          {detail}
+        </p>
       ) : null}
     </StatusCard>
   );

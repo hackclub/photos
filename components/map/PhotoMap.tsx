@@ -1,8 +1,7 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { IconMapPin, IconPlayerPlayFilled } from "@tabler/icons-react";
 import type { FeatureCollection, Point } from "geojson";
-import { type GeoJSONSource, type Map as MlMap, Marker } from "maplibre-gl";
+import { type GeoJSONSource, Marker, type Map as MlMap } from "maplibre-gl";
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -17,6 +16,7 @@ import MapLibreMap, {
 } from "react-map-gl/maplibre";
 import type { MapAlbum, MapPoints } from "@/app/actions/map";
 import { Segmented } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 import { OPENFREEMAP_DARK_STYLE_URL } from "@/lib/constants";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -94,7 +94,8 @@ const POINT_LAYER: LayerProps = {
 function makeThumb(url: string, video: boolean, size: number) {
   const wrap = document.createElement("button");
   wrap.type = "button";
-  wrap.className = "rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink";
+  wrap.className =
+    "rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink";
   wrap.setAttribute("aria-label", video ? "Open video" : "Open photo");
   wrap.style.cursor = "pointer";
   const inner = document.createElement("div");
@@ -245,7 +246,9 @@ export default function PhotoMap({
   const initialAlbum = data.albums.find((a) => a.slug === params.album);
   const initialCenter = initialPhoto
     ? [initialPhoto[1], initialPhoto[2]]
-    : initialAlbum ? [initialAlbum.lng, initialAlbum.lat] : [0, 20];
+    : initialAlbum
+      ? [initialAlbum.lng, initialAlbum.lat]
+      : [0, 20];
 
   // GeoJSON is built once per dataset/mode, never per frame.
   const geojson = useMemo<FeatureCollection<Point>>(() => {
@@ -282,8 +285,11 @@ export default function PhotoMap({
     const photo = data.photos.find((p) => p[0] === params.photo);
     const album = data.albums.find((a) => a.slug === params.album);
     setSelected(
-      photo ? { type: "photo", id: photo[0] } :
-      album ? { type: "event", id: album.id } : null,
+      photo
+        ? { type: "photo", id: photo[0] }
+        : album
+          ? { type: "event", id: album.id }
+          : null,
     );
     if (photo) setViewMode("photos");
     else if (album) setViewMode("events");
@@ -297,19 +303,30 @@ export default function PhotoMap({
       return;
     }
     if (photo) {
-      map.flyTo({ center: [photo[1], photo[2]], zoom: urlZoom ?? 16, duration: 0 });
+      map.flyTo({
+        center: [photo[1], photo[2]],
+        zoom: urlZoom ?? 16,
+        duration: 0,
+      });
       return;
     }
     const albumPhotos = album
       ? data.photos.filter((p) => data.events[p[3]]?.id === album.id)
       : [];
     if (album && albumPhotos.length === 0) {
-      map.flyTo({ center: [album.lng, album.lat], zoom: urlZoom ?? 13, duration: 0 });
+      map.flyTo({
+        center: [album.lng, album.lat],
+        zoom: urlZoom ?? 13,
+        duration: 0,
+      });
       return;
     }
     const coords = album
       ? albumPhotos.map((p) => [p[1], p[2]])
-      : [...data.photos.map((p) => [p[1], p[2]]), ...data.albums.map((a) => [a.lng, a.lat])];
+      : [
+          ...data.photos.map((p) => [p[1], p[2]]),
+          ...data.albums.map((a) => [a.lng, a.lat]),
+        ];
     if (coords.length === 0) return;
     let w = 180;
     let s = 90;
@@ -338,20 +355,37 @@ export default function PhotoMap({
   const syncMarkers = useCallback((map: MlMap) => {
     if (!map.getLayer("map-points")) return;
     const { data: d, viewMode: mode, albumById: albums } = latest.current;
-    const rendered = map.queryRenderedFeatures({ layers: ["map-clusters", "map-points"] });
+    const rendered = map.queryRenderedFeatures({
+      layers: ["map-clusters", "map-points"],
+    });
     const c = map.getCenter();
-    const seen = new Map<string, {
-      id: string; i: number; dist: number; cluster: boolean;
-      last: number; count: number; coords: [number, number];
-    }>();
+    const seen = new Map<
+      string,
+      {
+        id: string;
+        i: number;
+        dist: number;
+        cluster: boolean;
+        last: number;
+        count: number;
+        coords: [number, number];
+      }
+    >();
     for (const f of rendered) {
       const cluster = Boolean(f.properties?.cluster);
-      const id = cluster ? `cluster:${f.properties?.cluster_id}` : f.properties?.id as string | undefined;
-      const i = (cluster ? f.properties?.first : f.properties?.i) as number | undefined;
+      const id = cluster
+        ? `cluster:${f.properties?.cluster_id}`
+        : (f.properties?.id as string | undefined);
+      const i = (cluster ? f.properties?.first : f.properties?.i) as
+        | number
+        | undefined;
       if (id === undefined || i === undefined || seen.has(id)) continue;
       const [lng, lat] = (f.geometry as Point).coordinates;
       seen.set(id, {
-        id, i, cluster, last: Number(f.properties?.last ?? i),
+        id,
+        i,
+        cluster,
+        last: Number(f.properties?.last ?? i),
         count: Number(f.properties?.point_count ?? 1),
         coords: [lng, lat],
         dist: (lng - c.lng) ** 2 + (lat - c.lat) ** 2,
@@ -376,29 +410,48 @@ export default function PhotoMap({
       let sel: Selected;
       if (w.cluster) {
         const indices = [...new Set([w.i, w.last])];
-        const urls = mode === "photos"
-          ? indices.flatMap((i) => {
-              const p = d.photos[i];
-              return p ? [thumbUrl(p[0], p[4])] : [];
-            })
-          : indices.flatMap((i) => {
-              const a = d.albums[i];
-              return a ? a.photos.slice(0, 2).map((p) => thumbUrl(p[0], p[1])) : [];
-            });
+        const urls =
+          mode === "photos"
+            ? indices.flatMap((i) => {
+                const p = d.photos[i];
+                return p ? [thumbUrl(p[0], p[4])] : [];
+              })
+            : indices.flatMap((i) => {
+                const a = d.albums[i];
+                return a
+                  ? a.photos.slice(0, 2).map((p) => thumbUrl(p[0], p[1]))
+                  : [];
+              });
         el = makeStack(urls, w.count, "Cluster");
-        el.setAttribute("aria-label", `Zoom into ${w.count} ${mode === "photos" ? "photos" : "albums"}`);
+        el.setAttribute(
+          "aria-label",
+          `Zoom into ${w.count} ${mode === "photos" ? "photos" : "albums"}`,
+        );
         el.addEventListener("click", async (ev) => {
           ev.stopPropagation();
-          const source = map.getSource("map-points") as GeoJSONSource | undefined;
+          const source = map.getSource("map-points") as
+            | GeoJSONSource
+            | undefined;
           if (!source) return;
           try {
-            const zoom = await source.getClusterExpansionZoom(Number(w.id.slice(8)));
-            map.easeTo({ center: w.coords, zoom: Math.min(zoom + 0.5, 20), duration: 300 });
+            const zoom = await source.getClusterExpansionZoom(
+              Number(w.id.slice(8)),
+            );
+            map.easeTo({
+              center: w.coords,
+              zoom: Math.min(zoom + 0.5, 20),
+              duration: 300,
+            });
           } catch (error) {
             logger.error("Cluster expansion failed:", error);
           }
         });
-        markersRef.current.set(key, new Marker({ element: el, anchor: "center" }).setLngLat(w.coords).addTo(map));
+        markersRef.current.set(
+          key,
+          new Marker({ element: el, anchor: "center" })
+            .setLngLat(w.coords)
+            .addTo(map),
+        );
         continue;
       } else if (mode === "photos") {
         const p = d.photos[w.i];
@@ -421,9 +474,7 @@ export default function PhotoMap({
       });
       markersRef.current.set(
         key,
-        new Marker({ element: el, anchor })
-          .setLngLat(lngLat)
-          .addTo(map),
+        new Marker({ element: el, anchor }).setLngLat(lngLat).addTo(map),
       );
     }
   }, []);
@@ -440,6 +491,9 @@ export default function PhotoMap({
   }, [mapReady, syncMarkers]);
 
   // Dataset / mode switch and unmount: drop stale markers immediately.
+  // viewMode and data are the trigger. clearMarkers only reads a ref, so the
+  // linter would drop them and leave the previous mode's pins up.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: clear is keyed by mode and dataset, not by values the cleanup reads
   useEffect(() => {
     clearMarkers();
     return clearMarkers;
@@ -459,21 +513,20 @@ export default function PhotoMap({
       setSelected(null);
       return;
     }
-    const coords = (feature.geometry as Point).coordinates as [
-      number,
-      number,
-    ];
+    const coords = (feature.geometry as Point).coordinates as [number, number];
     if (feature.properties?.cluster) {
       setSelected(null);
-      const source = map.getSource("map-points") as
-        | GeoJSONSource
-        | undefined;
+      const source = map.getSource("map-points") as GeoJSONSource | undefined;
       if (!source) return;
       try {
         const zoom = await source.getClusterExpansionZoom(
           feature.properties.cluster_id as number,
         );
-        map.easeTo({ center: coords, zoom: Math.min(zoom + 0.5, 20), duration: 300 });
+        map.easeTo({
+          center: coords,
+          zoom: Math.min(zoom + 0.5, 20),
+          duration: 300,
+        });
       } catch (error) {
         logger.error("Cluster expansion failed:", error);
       }
@@ -501,7 +554,11 @@ export default function PhotoMap({
     return (
       <div className="flex h-full items-center justify-center bg-canvas">
         <div className="max-w-sm px-6 text-center">
-          <IconMapPin size={28} stroke={1.5} className="mx-auto mb-3 text-ink-3" />
+          <IconMapPin
+            size={28}
+            stroke={1.5}
+            className="mx-auto mb-3 text-ink-3"
+          />
           <p className="text-base font-medium text-ink">
             No photos with a location yet
           </p>
@@ -542,7 +599,12 @@ export default function PhotoMap({
         )}
         attributionControl={{ compact: false }}
         interactiveLayerIds={["map-clusters", "map-points"]}
-        style={{ height: "100%", width: "100%", background: "#0c0c0d", zIndex: 0 }}
+        style={{
+          height: "100%",
+          width: "100%",
+          background: "#0c0c0d",
+          zIndex: 0,
+        }}
         onLoad={() => setMapReady(true)}
         onClick={onMapClick}
         onMouseEnter={(e) => setCursor(e, "pointer")}
@@ -646,7 +708,10 @@ export default function PhotoMap({
                     {p[2] === 1 && (
                       <div className="absolute inset-0 flex items-center justify-center">
                         <div className="rounded-full bg-black/60 p-1">
-                          <IconPlayerPlayFilled size={10} className="text-white" />
+                          <IconPlayerPlayFilled
+                            size={10}
+                            className="text-white"
+                          />
                         </div>
                       </div>
                     )}

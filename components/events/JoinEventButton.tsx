@@ -1,10 +1,10 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
-import { buttonClass } from "@/components/ui/button-class";
 import { track } from "@vercel/analytics";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { joinEvent } from "@/app/actions/events";
+import { buttonClass } from "@/components/ui/button-class";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
 interface Props {
   eventId: string;

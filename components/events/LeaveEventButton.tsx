@@ -1,5 +1,4 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { IconLogout } from "@tabler/icons-react";
 import { track } from "@vercel/analytics";
 import { useRouter } from "next/navigation";
@@ -7,6 +6,7 @@ import { useState } from "react";
 import { leaveEvent } from "@/app/actions/events";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 
 interface LeaveEventButtonProps {
@@ -94,7 +94,13 @@ export default function LeaveEventButton({
             </p>
           </div>
         }
-        confirmText={isLeaving ? <LoadingSpinner size="sm" label="Leaving…" /> : "Leave album"}
+        confirmText={
+          isLeaving ? (
+            <LoadingSpinner size="sm" label="Leaving…" />
+          ) : (
+            "Leave album"
+          )
+        }
         disabled={isLeaving}
         timerSeconds={0}
       />

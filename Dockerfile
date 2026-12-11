@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM oven/bun:1.3.6 AS base
+FROM oven/bun:1.4.5 AS base
 WORKDIR /app
 
 FROM base AS deps
@@ -17,7 +17,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 
 RUN bun run build
 
-FROM oven/bun:1.3.6 AS runner
+FROM oven/bun:1.4.5 AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production

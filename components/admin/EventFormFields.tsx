@@ -6,8 +6,8 @@ import {
   FormSection,
   SelectField,
   SlugField,
-  slugify,
   Switch,
+  slugify,
   type Visibility,
   VisibilityPicker,
 } from "@/components/admin/form";
@@ -52,8 +52,10 @@ export function EventFormFields({
   currentSlug?: string;
   inviteExtras?: React.ReactNode;
 }) {
-  const set = <K extends keyof EventFormData>(key: K, value: EventFormData[K]) =>
-    setData((prev) => ({ ...prev, [key]: value }));
+  const set = <K extends keyof EventFormData>(
+    key: K,
+    value: EventFormData[K],
+  ) => setData((prev) => ({ ...prev, [key]: value }));
 
   const text =
     (key: keyof EventFormData) =>
@@ -89,7 +91,9 @@ export function EventFormFields({
           error={errors.slug}
           currentSlug={currentSlug}
           check={checkSlugAvailability}
-          hint={autoSlug ? "Generated from the name. You can change it." : undefined}
+          hint={
+            autoSlug ? "Generated from the name. You can change it." : undefined
+          }
         />
         <FormTextarea
           label="Description"

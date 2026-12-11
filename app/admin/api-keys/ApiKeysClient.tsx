@@ -1,12 +1,12 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { format } from "date-fns";
 import { useState } from "react";
 import { revokeApiKeyAdmin } from "@/app/actions/admin-api-keys";
-import { AdminSearch, AdminToolbar } from "@/components/ui/AdminPageLayout";
 import { RowMenu } from "@/components/admin/RowMenu";
+import { AdminSearch, AdminToolbar } from "@/components/ui/AdminPageLayout";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { EmptyState } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { logger } from "@/lib/client-logger";
 
@@ -169,7 +169,13 @@ export default function ApiKeyList({ initialKeys }: { initialKeys: ApiKey[] }) {
         onConfirm={handleRevoke}
         title="Revoke API key"
         message="Are you sure you want to revoke this API key? This action cannot be undone and any applications using this key will stop working immediately."
-        confirmText={isRevoking ? <LoadingSpinner size="sm" label="Revoking…" /> : "Revoke key"}
+        confirmText={
+          isRevoking ? (
+            <LoadingSpinner size="sm" label="Revoking…" />
+          ) : (
+            "Revoke key"
+          )
+        }
         danger={true}
         disabled={isRevoking}
       />

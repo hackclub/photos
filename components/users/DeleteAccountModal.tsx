@@ -1,7 +1,7 @@
 "use client";
+import { IconFile, IconX } from "@tabler/icons-react";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { IconFile, IconX } from "@tabler/icons-react";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import UserAvatar from "@/components/ui/UserAvatar";
 

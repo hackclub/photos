@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useEffect } from "react";
-import { Button } from "@/components/ui/kit";
 import { buttonClass } from "@/components/ui/button-class";
+import { Button } from "@/components/ui/kit";
 import { logger } from "@/lib/client-logger";
 
 export default function GlobalError({

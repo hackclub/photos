@@ -28,11 +28,16 @@ async function devLogin(request: NextRequest) {
   const callbackUrl = normalizeCallbackUrl(
     request.nextUrl.searchParams.get("callbackUrl"),
   );
-  return NextResponse.redirect(new URL(callbackUrl, process.env.NEXTAUTH_URL ?? request.nextUrl.origin));
+  return NextResponse.redirect(
+    new URL(callbackUrl, process.env.NEXTAUTH_URL ?? request.nextUrl.origin),
+  );
 }
 
 export async function GET(request: NextRequest) {
-  if (process.env.DEV_LOGIN === "true" && process.env.NODE_ENV !== "production") {
+  if (
+    process.env.DEV_LOGIN === "true" &&
+    process.env.NODE_ENV !== "production"
+  ) {
     const response = await devLogin(request);
     if (response) return response;
   }

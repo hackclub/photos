@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { StatusCard } from "@/components/ui/StatusCard";
 import { buttonClass } from "@/components/ui/button-class";
+import { StatusCard } from "@/components/ui/StatusCard";
 
 export default async function MigratedPage({
   searchParams,

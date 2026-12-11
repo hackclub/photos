@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import {
   IconArrowRight,
   IconArrowsExchange,
   IconSearch,
 } from "@tabler/icons-react";
+import { useEffect, useState } from "react";
 import {
   adminSearchMergeUsers,
   getUserMergePreview,
@@ -331,7 +331,11 @@ export default function MergeUserModal({
                 Search target by name, email, handle, Slack ID, or Hack Club ID
               </label>
               <div className="relative">
-                <IconSearch size={16} stroke={1.75} className="absolute left-3 top-3 text-ink-3" />
+                <IconSearch
+                  size={16}
+                  stroke={1.75}
+                  className="absolute left-3 top-3 text-ink-3"
+                />
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
@@ -694,7 +698,11 @@ export default function MergeUserModal({
               disabled={processing || confirmText !== "MERGE"}
               className="rounded-ctl bg-accent px-4 py-2 text-sm font-medium text-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {processing ? <LoadingSpinner size="sm" label="Merging…" /> : "Apply merge"}
+              {processing ? (
+                <LoadingSpinner size="sm" label="Merging…" />
+              ) : (
+                "Apply merge"
+              )}
             </button>
           </div>
         )}

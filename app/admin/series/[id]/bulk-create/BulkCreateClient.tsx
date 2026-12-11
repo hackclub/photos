@@ -1,9 +1,4 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import Papa from "papaparse";
-import { useEffect, useRef, useState } from "react";
 import {
   IconArrowDown,
   IconArrowLeft,
@@ -16,12 +11,17 @@ import {
   IconUpload,
   IconX,
 } from "@tabler/icons-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import Papa from "papaparse";
+import { useEffect, useRef, useState } from "react";
 import { bulkCreateEvents } from "@/app/actions/bulk";
 import { checkSlugAvailability } from "@/app/actions/events";
 import { searchLocation } from "@/app/actions/location";
 import { getUsersBySlackIds } from "@/app/actions/users";
 import LocationSearch from "@/components/map/LocationSearch";
 import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import UserAvatar from "@/components/ui/UserAvatar";
 import UserSearch from "@/components/ui/UserSearch";
 import { logger } from "@/lib/client-logger";
@@ -347,7 +347,9 @@ export default function BulkCreateClient({
     window.URL.revokeObjectURL(url);
   };
   const processParsedResults = async (results: Papa.ParseResult<CsvRow>) => {
-    const parsedRows = results.data.filter((row) => row["Album Name"] || row["Event Name"]);
+    const parsedRows = results.data.filter(
+      (row) => row["Album Name"] || row["Event Name"],
+    );
     const allSlackIds = new Set<string>();
     parsedRows.forEach((row) => {
       if (row["Admins (Slack IDs comma separated)"]) {
@@ -560,8 +562,8 @@ export default function BulkCreateClient({
             Bulk create albums
           </h1>
           <p className="mt-1 text-sm text-ink-2">
-            Add many albums to <span className="text-ink">{seriesName}</span>{" "}
-            at once. Fill the table, or import a CSV.
+            Add many albums to <span className="text-ink">{seriesName}</span> at
+            once. Fill the table, or import a CSV.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -1163,11 +1165,13 @@ export default function BulkCreateClient({
                 disabled={reviewTimer > 0 || isSubmitting}
                 className="min-w-[160px]"
               >
-                {isSubmitting
-                  ? <LoadingSpinner size="sm" label="Creating…" />
-                  : reviewTimer > 0
-                    ? `Confirm in ${reviewTimer}s`
-                    : "Create albums"}
+                {isSubmitting ? (
+                  <LoadingSpinner size="sm" label="Creating…" />
+                ) : reviewTimer > 0 ? (
+                  `Confirm in ${reviewTimer}s`
+                ) : (
+                  "Create albums"
+                )}
               </Button>
             </div>
           </div>

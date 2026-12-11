@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { getUserBlurRequests } from "@/app/actions/blur-requests";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { EmptyState } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
 type Request = {
   id: string;
@@ -66,7 +66,9 @@ export default function UserBlurRequests() {
                   : ""}
               </p>
             </div>
-            <span className={`shrink-0 text-xs font-medium ${status.className}`}>
+            <span
+              className={`shrink-0 text-xs font-medium ${status.className}`}
+            >
               {status.text}
             </span>
           </li>

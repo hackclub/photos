@@ -1,6 +1,6 @@
 "use client";
-import { buttonClass } from "@/components/ui/button-class";
 import { HiEyeSlash } from "react-icons/hi2";
+import { buttonClass } from "@/components/ui/button-class";
 
 export default function BlurMeButton() {
   return (

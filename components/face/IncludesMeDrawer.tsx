@@ -99,7 +99,9 @@ export default function IncludesMeDrawer({
 
   function stopCamera() {
     cameraGenerationRef.current++;
-    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current?.getTracks().forEach((track) => {
+      track.stop();
+    });
     streamRef.current = null;
     setCameraReady(false);
     setCameraStarting(false);
@@ -168,13 +170,16 @@ export default function IncludesMeDrawer({
     void initialize();
     return cleanupEvent;
   }, [open]);
+  const handlePlayError = useEffectEvent(() => {
+    stopCamera();
+    setError("The camera could not start. Try again.");
+  });
   // The dialog stays mounted, so attach a late camera stream after the preview mounts.
   useEffect(() => {
     if (!cameraReady || !videoRef.current || !streamRef.current) return;
     videoRef.current.srcObject = streamRef.current;
     void videoRef.current.play().catch(() => {
-      stopCamera();
-      setError("The camera could not start. Try again.");
+      handlePlayError();
     });
   }, [cameraReady]);
 
@@ -214,7 +219,9 @@ export default function IncludesMeDrawer({
         },
       });
       if (generation !== cameraGenerationRef.current) {
-        stream.getTracks().forEach((track) => track.stop());
+        stream.getTracks().forEach((track) => {
+          track.stop();
+        });
         return;
       }
       streamRef.current = stream;
@@ -279,9 +286,9 @@ export default function IncludesMeDrawer({
       form.set("eventId", eventId);
       form.set("highQuality", String(mode === "blur"));
       form.set("autoSuggestions", String(autoSuggestions));
-      frames.forEach((frame, index) =>
-        form.append("frames", frame, `capture-${index}.jpg`),
-      );
+      frames.forEach((frame, index) => {
+        form.append("frames", frame, `capture-${index}.jpg`);
+      });
       const response = await fetch("/api/face/scans", {
         method: "POST",
         body: form,

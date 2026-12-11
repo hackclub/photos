@@ -1,8 +1,7 @@
 "use client";
+import { IconWorld, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import { FaLinkedin } from "react-icons/fa";
-import { IconWorld, IconX } from "@tabler/icons-react";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import {
   SiBluesky,
   SiDiscord,
@@ -19,6 +18,7 @@ import { useDebouncedCallback } from "use-debounce";
 import { checkHandleAvailability } from "@/app/actions/onboarding";
 import { updateUserProfile } from "@/app/actions/users";
 import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 
 interface EditProfileModalProps {
@@ -152,9 +152,7 @@ export default function EditProfileModal({
             )}
 
             <div className="space-y-4">
-              <h3 className="text-sm font-medium text-ink">
-                Basic Info
-              </h3>
+              <h3 className="text-sm font-medium text-ink">Basic Info</h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -233,9 +231,7 @@ export default function EditProfileModal({
             </div>
 
             <div className="space-y-4">
-              <h3 className="text-sm font-medium text-ink">
-                Social Links
-              </h3>
+              <h3 className="text-sm font-medium text-ink">Social Links</h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <SocialInput
@@ -337,9 +333,7 @@ export default function EditProfileModal({
             form="edit-profile-form"
             disabled={saving || !!handleError || checkingHandle}
           >
-            {saving && (
-              <LoadingSpinner size="sm" />
-            )}
+            {saving && <LoadingSpinner size="sm" />}
             Save changes
           </Button>
         </div>

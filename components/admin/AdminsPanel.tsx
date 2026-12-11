@@ -1,10 +1,10 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
 import { IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import { inputClass } from "@/components/admin/form";
 import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import UserSearch from "@/components/ui/UserSearch";
 import { cn } from "@/lib/cn";
 import type { PublicUser } from "@/lib/user-display";

@@ -1,5 +1,4 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
 import { format } from "date-fns";
 import { useRouter } from "next/navigation";
@@ -7,6 +6,7 @@ import { useState } from "react";
 import { createApiKey, revokeApiKey } from "@/app/actions/api-keys";
 import FormInput from "@/components/ui/FormInput";
 import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
 interface ApiKey {
   id: string;
@@ -186,7 +186,11 @@ export default function DeveloperDashboard({
                 aria-label={`Revoke ${key.name || "untitled key"}`}
                 onClick={() => revoke(key)}
               >
-                {pending === key.id ? <LoadingSpinner size="sm" label="Revoking…" /> : "Revoke"}
+                {pending === key.id ? (
+                  <LoadingSpinner size="sm" label="Revoking…" />
+                ) : (
+                  "Revoke"
+                )}
               </Button>
             </li>
           ))}
@@ -244,7 +248,11 @@ export default function DeveloperDashboard({
             variant="primary"
             disabled={!!pending || !name.trim()}
           >
-            {pending === "create" ? <LoadingSpinner size="sm" label="Creating…" /> : "Create key"}
+            {pending === "create" ? (
+              <LoadingSpinner size="sm" label="Creating…" />
+            ) : (
+              "Create key"
+            )}
           </Button>
         </form>
       </details>

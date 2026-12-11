@@ -1,22 +1,22 @@
 "use client";
+import { IconEye, IconTrash } from "@tabler/icons-react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { IconEye, IconTrash } from "@tabler/icons-react";
 import { getBulkMediaUrls } from "@/app/actions/bulk";
 import { getLibraryItem } from "@/app/actions/library";
-import type { MediaItem } from "@/types/media";
 import { deleteMedia } from "@/app/actions/media";
 import { getReports, resolveReport } from "@/app/actions/reports";
 import { banUser } from "@/app/actions/users";
 import { RowMenu } from "@/components/admin/RowMenu";
 import VideoIndicator from "@/components/media/VideoIndicator";
 import ConfirmModal from "@/components/ui/ConfirmModal";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { EmptyState } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { useAuth } from "@/hooks/useAuth";
 import { logger } from "@/lib/client-logger";
+import type { MediaItem } from "@/types/media";
 
 const Lightbox = dynamic(
   () => import("@/components/photos/Lightbox").then((m) => m.Lightbox),
@@ -252,7 +252,11 @@ export default function ReportsClient() {
                           <VideoIndicator />
                         )}
                         <span className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 opacity-0 transition-opacity group-hover:opacity-100">
-                          <IconEye size={18} stroke={1.75} className="text-ink" />
+                          <IconEye
+                            size={18}
+                            stroke={1.75}
+                            className="text-ink"
+                          />
                         </span>
                       </button>
                     ) : (
@@ -273,7 +277,9 @@ export default function ReportsClient() {
                   <div className="hidden w-36 min-w-0 items-center gap-2 md:flex">
                     <UserAvatar user={report.reporter} size="sm" />
                     <div className="min-w-0">
-                      <p className="truncate text-ink-2">{report.reporter.name}</p>
+                      <p className="truncate text-ink-2">
+                        {report.reporter.name}
+                      </p>
                       <p className="truncate text-xs text-ink-3">
                         @{report.reporter.handle || "user"}
                       </p>
@@ -298,7 +304,9 @@ export default function ReportsClient() {
                   </div>
                   <span
                     className={`hidden w-24 text-xs capitalize sm:block ${
-                      report.status === "pending" ? "text-red-400" : "text-ink-3"
+                      report.status === "pending"
+                        ? "text-red-400"
+                        : "text-ink-3"
                     }`}
                   >
                     {report.status}
@@ -311,7 +319,8 @@ export default function ReportsClient() {
                           {
                             label: "Mark resolved",
                             disabled: busy,
-                            onSelect: () => handleResolve(report.id, "resolved"),
+                            onSelect: () =>
+                              handleResolve(report.id, "resolved"),
                           },
                           {
                             label: "Ignore",

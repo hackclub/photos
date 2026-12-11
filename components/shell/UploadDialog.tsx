@@ -4,8 +4,8 @@ import { IconX } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { getUploadTargets, type UploadTarget } from "@/app/actions/library";
 import PhotoUploader from "@/components/media/PhotoUploader";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { IconButton } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
 /**
  * Upload from anywhere: pick an album, then drop files. When `eventId` is

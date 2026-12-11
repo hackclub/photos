@@ -1,7 +1,7 @@
 "use client";
+import { IconCheck, IconPlus, IconX } from "@tabler/icons-react";
 import Image from "next/image";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
-import { IconCheck, IconPlus, IconX } from "@tabler/icons-react";
 import {
   getBlurRequests,
   getBlurRequestUrls,
@@ -314,7 +314,9 @@ function ReviewPanel({
             ) : null}
           </div>
           <div className="flex flex-wrap gap-2">
-            {busy ? <LoadingSpinner size="sm" label="Updating request…" /> : null}
+            {busy ? (
+              <LoadingSpinner size="sm" label="Updating request…" />
+            ) : null}
             <Button onClick={reject} disabled={busy}>
               <IconX size={16} stroke={1.75} />
               Reject

@@ -7,8 +7,8 @@ import {
   updatePrivacyPreferences,
 } from "@/app/actions/privacy";
 import ConfirmModal from "@/components/ui/ConfirmModal";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
 type Overview = Awaited<ReturnType<typeof getPrivacyOverview>>;
 
@@ -72,7 +72,9 @@ export default function PrivacyPanel() {
           value={overview.counts.mentions}
         />
       </div>
-      {isPending ? <LoadingSpinner size="sm" label="Updating privacy settings…" /> : null}
+      {isPending ? (
+        <LoadingSpinner size="sm" label="Updating privacy settings…" />
+      ) : null}
       <div className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
         <Preference
           label="Public profile"
@@ -151,7 +153,9 @@ function DataCount({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-panel border border-line bg-surface px-4 py-3">
       <p className="text-sm text-ink-3">{label}</p>
-      <p className="mt-0.5 text-lg font-medium tabular-nums text-ink">{value}</p>
+      <p className="mt-0.5 text-lg font-medium tabular-nums text-ink">
+        {value}
+      </p>
     </div>
   );
 }

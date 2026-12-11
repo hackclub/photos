@@ -1,4 +1,4 @@
-import { experimental_upgradeWebSocket } from "@vercel/functions";
+import { upgradeWebSocket } from "@vercel/functions";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { getSession } from "@/lib/auth";
@@ -58,7 +58,7 @@ export async function GET(
     return new Response("Not found", { status: 404 });
   }
 
-  return experimental_upgradeWebSocket((socket) => {
+  return upgradeWebSocket((socket) => {
     const channel = faceSearchChannel(eventId);
     let disposed = false;
     let pollTimer: ReturnType<typeof setInterval> | undefined;

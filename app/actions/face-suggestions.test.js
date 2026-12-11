@@ -11,10 +11,15 @@ let loseClaim;
 let transactionCalls;
 let pendingRows;
 const policyCalls = [];
-mock.module("@/lib/auth", () => ({ getSession: async () => viewer ? { id: viewer.id } : null }));
+mock.module("@/lib/auth", () => ({
+  getSession: async () => (viewer ? { id: viewer.id } : null),
+}));
 mock.module("@/lib/policy", () => ({
   getUserContext: async () => viewer,
-  can: async (...args) => { policyCalls.push(args); return allowed; },
+  can: async (...args) => {
+    policyCalls.push(args);
+    return allowed;
+  },
 }));
 mock.module("next/cache", () => ({ revalidatePath: () => {} }));
 mock.module("@/lib/audit", () => ({ auditLog: async () => {} }));
@@ -22,48 +27,73 @@ mock.module("@/lib/logger", () => ({ logger: { error: () => {} } }));
 function update() {
   return {
     set(values) {
-      return { where() {
-        return { returning: async () => {
-          if (loseClaim) { suggestion.status = "accepted"; return []; }
-          Object.assign(suggestion, values);
-          updates++;
-          return [{ id: suggestion.id }];
-        } };
-      } };
+      return {
+        where() {
+          return {
+            returning: async () => {
+              if (loseClaim) {
+                suggestion.status = "accepted";
+                return [];
+              }
+              Object.assign(suggestion, values);
+              updates++;
+              return [{ id: suggestion.id }];
+            },
+          };
+        },
+      };
     },
   };
 }
 const database = {
   query: {
     faceMatchSuggestions: {
-      findFirst: async () => suggestion ? { ...suggestion } : undefined,
+      findFirst: async () => (suggestion ? { ...suggestion } : undefined),
       findMany: async () => pendingRows,
     },
-    media: { findFirst: async () => ({ id: "photo", eventId: "album", event: {} }) },
+    media: {
+      findFirst: async () => ({ id: "photo", eventId: "album", event: {} }),
+    },
     mediaMentions: { findMany: async () => [] },
   },
   update,
-  insert: () => ({ values: () => ({ onConflictDoNothing: async () => {
-    if (failInsert) throw new Error("storage failed");
-    mentions.add(`${suggestion.mediaId}:${suggestion.userId}`);
-  } }) }),
+  insert: () => ({
+    values: () => ({
+      onConflictDoNothing: async () => {
+        if (failInsert) throw new Error("storage failed");
+        mentions.add(`${suggestion.mediaId}:${suggestion.userId}`);
+      },
+    }),
+  }),
   transaction: async (run) => {
     transactionCalls++;
     const snapshot = { ...suggestion };
-    try { return await run(database); }
-    catch (error) { suggestion = snapshot; throw error; }
+    try {
+      return await run(database);
+    } catch (error) {
+      suggestion = snapshot;
+      throw error;
+    }
   },
 };
 mock.module("@/lib/db", () => ({ db: database }));
-const { confirmFaceSuggestion, rejectFaceSuggestion, getMediaMentions } = await import("./mentions");
+const { confirmFaceSuggestion, rejectFaceSuggestion, getMediaMentions } =
+  await import("./mentions");
 const { getMyFaceSuggestions } = await import("./face-suggestions");
 
 beforeEach(() => {
   viewer = { id: "candidate", isGlobalAdmin: false };
   allowed = true;
   suggestion = {
-    id: "suggestion", userId: "candidate", mediaId: "photo", status: "pending",
-    media: { eventId: "album", filename: "Photo", event: { name: "Album", slug: "album" } },
+    id: "suggestion",
+    userId: "candidate",
+    mediaId: "photo",
+    status: "pending",
+    media: {
+      eventId: "album",
+      filename: "Photo",
+      event: { name: "Album", slug: "album" },
+    },
   };
   pendingRows = [suggestion];
   mentions = new Set();
@@ -112,7 +142,9 @@ test("an existing mention is harmless during confirmation", async () => {
 });
 test("transaction rollback keeps the suggestion pending on mention insert failure", async () => {
   failInsert = true;
-  await expect(confirmFaceSuggestion("suggestion")).rejects.toThrow("storage failed");
+  await expect(confirmFaceSuggestion("suggestion")).rejects.toThrow(
+    "storage failed",
+  );
   expect(suggestion.status).toBe("pending");
   expect(mentions.size).toBe(0);
 });
@@ -129,16 +161,24 @@ test("reject never creates a confirmed mention", async () => {
 });
 test("anonymous users cannot review or open an inbox", async () => {
   viewer = null;
-  expect((await confirmFaceSuggestion("suggestion")).error).toBe("Unauthorized");
+  expect((await confirmFaceSuggestion("suggestion")).error).toBe(
+    "Unauthorized",
+  );
   await expect(getMyFaceSuggestions()).rejects.toThrow("Unauthorized");
 });
 test("inbox omits photos in inaccessible events and returns only presentation fields", async () => {
   allowed = false;
   expect(await getMyFaceSuggestions()).toEqual([]);
   allowed = true;
-  expect(await getMyFaceSuggestions()).toEqual([{
-    id: "suggestion", mediaId: "photo", filename: "Photo", album: "Album", slug: "album",
-  }]);
+  expect(await getMyFaceSuggestions()).toEqual([
+    {
+      id: "suggestion",
+      mediaId: "photo",
+      filename: "Photo",
+      album: "Album",
+      slug: "album",
+    },
+  ]);
 });
 test("anonymous mention response has no pending identity", async () => {
   viewer = null;

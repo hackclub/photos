@@ -1,15 +1,19 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { IconPencil, IconX } from "@tabler/icons-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { updateSeries } from "@/app/actions/series";
-import { Field, type Visibility, VisibilityPicker } from "@/components/admin/form";
+import {
+  Field,
+  type Visibility,
+  VisibilityPicker,
+} from "@/components/admin/form";
 import { buttonClass } from "@/components/ui/button-class";
 import FormInput from "@/components/ui/FormInput";
 import FormTextarea from "@/components/ui/FormTextarea";
 import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 
 interface EditSeriesButtonProps {
@@ -70,7 +74,10 @@ export default function EditSeriesButton({ series }: EditSeriesButtonProps) {
             onClick={() => !isSaving && setIsOpen(false)}
           />
           <div className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface">
-            <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+            <form
+              onSubmit={handleSubmit}
+              className="flex min-h-0 flex-1 flex-col"
+            >
               <div className="flex items-center justify-between border-b border-line px-5 py-4">
                 <h2 className="text-base font-semibold text-ink">
                   Edit folder
@@ -135,7 +142,11 @@ export default function EditSeriesButton({ series }: EditSeriesButtonProps) {
                   Cancel
                 </button>
                 <Button type="submit" variant="primary" disabled={isSaving}>
-                  {isSaving ? <LoadingSpinner size="sm" label="Saving…" /> : "Save changes"}
+                  {isSaving ? (
+                    <LoadingSpinner size="sm" label="Saving…" />
+                  ) : (
+                    "Save changes"
+                  )}
                 </Button>
               </div>
             </form>

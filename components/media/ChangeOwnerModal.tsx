@@ -339,13 +339,15 @@ export default function ChangeOwnerModal({
             disabled={!canSubmit || submitting}
             className="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:bg-zinc-700 disabled:text-zinc-500 disabled:cursor-not-allowed transition"
           >
-            {submitting
-              ? <LoadingSpinner size="sm" label="Processing…" />
-              : selectedUser
-                ? `Transfer to ${selectedUser.name}`
-                : resolvedSlackIdOnly
-                  ? `Reserve for future user`
-                  : "Change Owner"}
+            {submitting ? (
+              <LoadingSpinner size="sm" label="Processing…" />
+            ) : selectedUser ? (
+              `Transfer to ${selectedUser.name}`
+            ) : resolvedSlackIdOnly ? (
+              `Reserve for future user`
+            ) : (
+              "Change Owner"
+            )}
           </button>
         </div>
       </div>

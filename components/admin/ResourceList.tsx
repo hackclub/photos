@@ -1,17 +1,17 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
 import { IconPhoto, IconTrash } from "@tabler/icons-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { RowMenu } from "@/components/admin/RowMenu";
 import { SelectField } from "@/components/admin/form";
+import { RowMenu } from "@/components/admin/RowMenu";
 import { Photo } from "@/components/photos/Photo";
 import { AdminSearch, AdminToolbar } from "@/components/ui/AdminPageLayout";
 import { buttonClass } from "@/components/ui/button-class";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { Button, EmptyState } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 
 export interface ResourceRow {
@@ -63,7 +63,8 @@ export function ResourceList({
       (row.name.toLowerCase().includes(q) ||
         row.meta.toLowerCase().includes(q)),
   );
-  const allSelected = shown.length > 0 && shown.every((r) => selected.has(r.id));
+  const allSelected =
+    shown.length > 0 && shown.every((r) => selected.has(r.id));
 
   const toggle = (id: string) => {
     const next = new Set(selected);
@@ -90,7 +91,9 @@ export function ResourceList({
 
   const deleteCount = pendingDelete?.length ?? 0;
   const deleteName =
-    deleteCount === 1 ? rows.find((r) => r.id === pendingDelete?.[0])?.name : "";
+    deleteCount === 1
+      ? rows.find((r) => r.id === pendingDelete?.[0])?.name
+      : "";
 
   return (
     <div>
@@ -249,7 +252,9 @@ export function ResourceList({
             ? `Delete "${deleteName}"? ${deleteWarning}`
             : `Delete ${deleteCount} ${nounPlural}? ${deleteWarning}`
         }
-        confirmText={deleting ? <LoadingSpinner size="sm" label="Deleting…" /> : "Delete"}
+        confirmText={
+          deleting ? <LoadingSpinner size="sm" label="Deleting…" /> : "Delete"
+        }
       />
     </div>
   );

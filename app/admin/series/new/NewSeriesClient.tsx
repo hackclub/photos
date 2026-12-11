@@ -1,5 +1,4 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -11,6 +10,7 @@ import {
 } from "@/components/admin/SeriesFormFields";
 import { buttonClass } from "@/components/ui/button-class";
 import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 
 export default function NewSeriesClient() {
@@ -84,7 +84,11 @@ export default function NewSeriesClient() {
             Cancel
           </Link>
           <Button type="submit" variant="primary" disabled={loading}>
-            {loading ? <LoadingSpinner size="sm" label="Creating…" /> : "Create folder"}
+            {loading ? (
+              <LoadingSpinner size="sm" label="Creating…" />
+            ) : (
+              "Create folder"
+            )}
           </Button>
         </StickyFooter>
       </form>

@@ -1,5 +1,4 @@
 "use client";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import Link from "next/link";
 import { useState } from "react";
 import {
@@ -9,10 +8,11 @@ import {
 } from "@/app/actions/admins";
 import { banUser, clearUserMigration, unbanUser } from "@/app/actions/users";
 import EditUserModal from "@/components/admin/EditUserModal";
-import { AdminSearch, AdminToolbar } from "@/components/ui/AdminPageLayout";
 import { RowMenu } from "@/components/admin/RowMenu";
+import { AdminSearch, AdminToolbar } from "@/components/ui/AdminPageLayout";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { Button, EmptyState, Segmented } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { logger } from "@/lib/client-logger";
 import { formatBytes } from "@/lib/format";
@@ -349,7 +349,9 @@ export default function UsersClient({
                 ? null
                 : [
                     user.isGlobalAdmin ? "Admin" : null,
-                    user.migrationMode ? `Migrated (${user.migrationMode})` : null,
+                    user.migrationMode
+                      ? `Migrated (${user.migrationMode})`
+                      : null,
                     user.verificationStatus === "verified"
                       ? "Verified"
                       : user.verificationStatus === "needs_submission"
@@ -420,7 +422,10 @@ export default function UsersClient({
                     <RowMenu
                       label={`Actions for ${user.name}`}
                       items={[
-                        { label: "Edit", onSelect: () => handleEditClick(entry) },
+                        {
+                          label: "Edit",
+                          onSelect: () => handleEditClick(entry),
+                        },
                         {
                           label: "Merge into another user",
                           onSelect: () => handleMergeClick(entry),
@@ -469,8 +474,16 @@ export default function UsersClient({
               <p className="text-xs text-ink-3">
                 Showing {visibleUsers.length} of {filteredUsers.length}
               </p>
-              <Button size="sm" onClick={handleLoadMore} disabled={isLoadingMore}>
-                {isLoadingMore ? <LoadingSpinner size="sm" label="Loading…" /> : "Show more"}
+              <Button
+                size="sm"
+                onClick={handleLoadMore}
+                disabled={isLoadingMore}
+              >
+                {isLoadingMore ? (
+                  <LoadingSpinner size="sm" label="Loading…" />
+                ) : (
+                  "Show more"
+                )}
               </Button>
             </div>
           ) : null}
@@ -532,7 +545,13 @@ export default function UsersClient({
             </div>
           </div>
         }
-        confirmText={processing ? <LoadingSpinner size="sm" label="Banning…" /> : "Ban user"}
+        confirmText={
+          processing ? (
+            <LoadingSpinner size="sm" label="Banning…" />
+          ) : (
+            "Ban user"
+          )
+        }
         confirmButtonClass="bg-red-600 text-white hover:bg-red-700"
         disabled={processing}
       />
@@ -553,7 +572,13 @@ export default function UsersClient({
             </p>
           </div>
         }
-        confirmText={processing ? <LoadingSpinner size="sm" label="Unbanning…" /> : "Unban user"}
+        confirmText={
+          processing ? (
+            <LoadingSpinner size="sm" label="Unbanning…" />
+          ) : (
+            "Unban user"
+          )
+        }
         confirmButtonClass="border border-line bg-raised text-ink hover:bg-hover"
         disabled={processing}
       />
@@ -572,13 +597,19 @@ export default function UsersClient({
             <div className="bg-surface border border-line rounded-ctl p-3">
               <p className="text-sm text-ink-2">
                 <strong>Warning:</strong> This action is irreversible. All data
-                associated with this user, including photos, albums, and folders,
-                will be permanently deleted.
+                associated with this user, including photos, albums, and
+                folders, will be permanently deleted.
               </p>
             </div>
           </div>
         }
-        confirmText={processing ? <LoadingSpinner size="sm" label="Deleting…" /> : "Delete user"}
+        confirmText={
+          processing ? (
+            <LoadingSpinner size="sm" label="Deleting…" />
+          ) : (
+            "Delete user"
+          )
+        }
         confirmButtonClass="bg-red-600 text-white hover:bg-red-700"
         disabled={processing}
       />
@@ -603,7 +634,13 @@ export default function UsersClient({
             </div>
           </div>
         }
-        confirmText={processing ? <LoadingSpinner size="sm" label="Switching…" /> : "Impersonate"}
+        confirmText={
+          processing ? (
+            <LoadingSpinner size="sm" label="Switching…" />
+          ) : (
+            "Impersonate"
+          )
+        }
         confirmButtonClass="border border-line bg-raised text-ink hover:bg-hover"
         disabled={processing}
       />
@@ -637,11 +674,13 @@ export default function UsersClient({
           </div>
         }
         confirmText={
-          processing
-            ? <LoadingSpinner size="sm" label="Updating…" />
-            : selectedUser?.user.isGlobalAdmin
-              ? "Remove Admin"
-              : "Make Admin"
+          processing ? (
+            <LoadingSpinner size="sm" label="Updating…" />
+          ) : selectedUser?.user.isGlobalAdmin ? (
+            "Remove Admin"
+          ) : (
+            "Make Admin"
+          )
         }
         confirmButtonClass={
           selectedUser?.user.isGlobalAdmin
@@ -671,7 +710,13 @@ export default function UsersClient({
             </div>
           </div>
         }
-        confirmText={processing ? <LoadingSpinner size="sm" label="Disabling…" /> : "Disable Migration"}
+        confirmText={
+          processing ? (
+            <LoadingSpinner size="sm" label="Disabling…" />
+          ) : (
+            "Disable Migration"
+          )
+        }
         confirmButtonClass="bg-red-600 text-white hover:bg-red-700"
         disabled={processing}
       />

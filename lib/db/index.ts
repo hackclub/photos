@@ -21,6 +21,9 @@ function createQueryClient() {
     : 40;
   return postgres(connectionString, {
     max,
+    // postgres.js 4 leaves parameter types to the server. This schema stores
+    // dates in `timestamp` without time zone, which v3 typed from the JS Date.
+    infer: true,
     prepare: false,
     connect_timeout: 10,
     idle_timeout: 30,

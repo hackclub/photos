@@ -15,6 +15,7 @@ if (!migrationUrl) {
 
 const client = postgres(migrationUrl, {
   max: 1,
+  infer: true,
   prepare: false,
   connect_timeout: 20,
 });
