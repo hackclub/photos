@@ -1,4 +1,6 @@
-import { setWorkerUrl } from "maplibre-gl";
+import { getVersion, setWorkerUrl } from "maplibre-gl";
 
-// Keep this in sync with the worker and shared module copied to public/maplibre/.
-setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
+// public/maplibre/maplibre-gl-worker.mjs is the worker from this exact
+// maplibre-gl build. The version query stops a cached worker from talking
+// to a newer library.
+setWorkerUrl(`/maplibre/maplibre-gl-worker.mjs?v=${getVersion()}`);
