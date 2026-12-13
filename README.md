@@ -16,41 +16,35 @@
 
 ---
 
-Hack Club Photos is the shared photo library for the Hack Club community. Instead of hunting for random Google Photos links after an event, everyone uploads to one album and everything stays there in original quality.
+Shared photo library for Hack Club events. Instead of chasing down random Google Photos links after a hackathon, everyone uploads to one album and keeps the original files.
 
-## Features
+## What's in here
 
-- **Gallery & Search:** Justified photo grid grouped by date with Slack-style search filters (`from:`, `in:`, `has:location`, etc.).
-- **Albums & Folders:** Events live in albums, and related events are grouped into folders.
-- **Uploads:** Drag-and-drop uploads with automatic retries, duplicate detection, and browser-side HEIC conversion.
-- **Map:** Interactive map showing geotagged photos.
-- **People & Privacy:** Find photos you're in via "Includes me" (matches stay private until you confirm them) or request face blurs.
-- **Sharing & Profiles:** Revocable share links, plus user profiles showing your uploads, likes, and tagged photos.
-- **API:** REST API with key auth. Check [`docs/API.md`](docs/API.md) for endpoints.
+* Photo gallery with date grouping and search filters like `from:`, `in:`, and `has:location`
+* Albums for events, grouped into folders
+* Drag-and-drop uploads with retries, duplicate checks, and in-browser HEIC conversion
+* Map view for geotagged photos
+* "Includes me" face matching (private until you confirm it) and blur requests
+* Shareable links, user profiles, and an API ([`docs/API.md`](docs/API.md))
 
 ## Stack
 
-- **Framework:** Next.js (App Router), React, TypeScript, Tailwind CSS
-- **Database & Cache:** PostgreSQL (Drizzle ORM) & Redis
-- **Storage & Media:** S3-compatible object storage + `sharp` for thumbnails
-- **Maps & Auth:** MapLibre GL & Hack Club OAuth
+Next.js, React, TypeScript, Tailwind CSS, PostgreSQL (Drizzle), Redis, S3-compatible storage, `sharp`, MapLibre GL, and Hack Club OAuth.
 
-## Local Setup
+## Running it locally
 
-You'll need [Bun](https://bun.sh), PostgreSQL, Redis, and an S3-compatible bucket.
+You need Bun, Postgres, Redis, and an S3-compatible bucket.
 
 ```bash
 git clone [https://github.com/hackclub/photos.git](https://github.com/hackclub/photos.git)
 cd photos
 bun install
-cp .env.example .env # fill in your env vars
+cp .env.example .env
 bun run db:migrate
 bun run dev
 
 ```
 
-Check `package.json` for other scripts (`build`, `lint`, `typecheck`, `db:generate`).
-
 ## License
 
-MIT — built by [Hack Clubbers](https://hackclub.com).
+MIT. Made by [Hack Clubbers](https://hackclub.com).
