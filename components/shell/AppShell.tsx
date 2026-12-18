@@ -22,6 +22,7 @@ import { buttonClass } from "@/components/ui/button-class";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { cn } from "@/lib/cn";
 import { CommandSearch } from "./CommandSearch";
+import { PrivateFaceFind } from "./PrivateFaceFind";
 import { UploadDialog } from "./UploadDialog";
 
 const NAV = [
@@ -147,6 +148,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
+            <PrivateFaceFind />
             {user ? (
               <>
                 {pathname === "/" ? (
