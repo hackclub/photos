@@ -5,11 +5,15 @@ import { db } from "@/lib/db";
 import {
   eventFaceIndexes,
   events,
+  faceMatchSuggestions,
   facePrivacyPreferences,
   faceScans,
   media,
 } from "@/lib/db/schema";
-import { searchFaceScanInEvent } from "@/lib/face-indexing";
+import {
+  getFaceSystemSettings,
+  searchFaceScanInEvent,
+} from "@/lib/face-indexing";
 import { logger } from "@/lib/logger";
 import { getAccessibleEventIds, getUserContext } from "@/lib/policy";
 import { rateLimit } from "@/lib/rate-limit";
@@ -55,7 +59,7 @@ export async function POST(request: Request) {
     }),
     db.query.facePrivacyPreferences.findFirst({
       where: eq(facePrivacyPreferences.userId, user.id),
-      columns: { matchingEnabled: true },
+      columns: { matchingEnabled: true, autoSuggestionsEnabled: true },
     }),
   ]);
   if (!scan)
@@ -90,7 +94,12 @@ export async function POST(request: Request) {
     .filter((event) => accessible.has(event.id))
     .slice(0, MAX_EVENTS);
 
-  const found: { mediaId: string; eventId: string; similarity: number }[] = [];
+  const found: {
+    mediaId: string;
+    detectionId: string;
+    eventId: string;
+    similarity: number;
+  }[] = [];
   let cursor = 0;
   await Promise.all(
     Array.from({ length: CONCURRENCY }, async () => {
@@ -107,6 +116,7 @@ export async function POST(request: Request) {
           for (const match of matches) {
             found.push({
               mediaId: match.mediaId,
+              detectionId: match.detectionId,
               eventId: event.id,
               similarity: match.similarity,
             });
@@ -136,6 +146,40 @@ export async function POST(request: Request) {
       best.set(item.mediaId, item);
   }
   const photos = [...best.values()].sort((a, b) => b.similarity - a.similarity);
+
+  // Matches here already cleared each album's strict (blur) threshold, so they
+  // are confident enough to feed the user's suggestions. Upsert only: never
+  // delete, so lower-confidence suggestions from album refreshes survive.
+  const settings = await getFaceSystemSettings();
+  if (settings.autoSuggestions && preferences.autoSuggestionsEnabled) {
+    const confident = found.filter((item) => live.has(item.mediaId));
+    for (const item of confident) {
+      try {
+        await db
+          .insert(faceMatchSuggestions)
+          .values({
+            userId: user.id,
+            faceScanId: scan.id,
+            detectionId: item.detectionId,
+            mediaId: item.mediaId,
+            similarity: item.similarity,
+          })
+          .onConflictDoUpdate({
+            target: [
+              faceMatchSuggestions.userId,
+              faceMatchSuggestions.detectionId,
+            ],
+            set: {
+              faceScanId: scan.id,
+              similarity: item.similarity,
+              updatedAt: new Date(),
+            },
+          });
+      } catch (error) {
+        logger.warn("Face discovery could not save a suggestion", error);
+      }
+    }
+  }
   const byEvent = new Map<string, number>();
   for (const photo of photos)
     byEvent.set(photo.eventId, (byEvent.get(photo.eventId) ?? 0) + 1);
