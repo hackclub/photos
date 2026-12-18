@@ -49,6 +49,8 @@ export type PhotoLibraryProps = {
   controls?: boolean;
   /** Face search is scoped to a single album. */
   faceEventId?: string;
+  /** Face search across every album (the global gallery). */
+  faceAll?: boolean;
   initialPhotoId?: string | null;
   grouped?: boolean;
   empty?: { title: string; description?: string; action?: ReactNode };
@@ -70,6 +72,7 @@ export function PhotoLibrary({
   viewer,
   controls = true,
   faceEventId,
+  faceAll,
   initialPhotoId,
   grouped = true,
   empty,
@@ -411,7 +414,7 @@ export function PhotoLibrary({
                 ) : null)}
               {controls ? (
                 <div className="ml-auto flex items-center gap-2">
-                  {faceEventId && viewer ? (
+                  {(faceEventId || faceAll) && viewer ? (
                     <Button
                       size="sm"
                       variant={faceIds ? "primary" : "secondary"}
@@ -482,13 +485,29 @@ export function PhotoLibrary({
         />
       ) : null}
 
-      {faceEventId && viewer ? (
+      {(faceEventId || faceAll) && viewer ? (
         <IncludesMeDrawer
           eventId={faceEventId}
           open={faceOpen}
           onClose={() => setFaceOpen(false)}
           onApply={async (matches) => {
             setFaceOpen(false);
+            if (!faceEventId) {
+              // Global: load just the matched photos.
+              const found = (
+                await Promise.all(
+                  matches.map((match) => getLibraryItem(match.mediaId)),
+                )
+              ).filter((item): item is MediaItem => Boolean(item));
+              if (found.length === 0) {
+                setNotice("We couldn't find any photos of you.");
+                return;
+              }
+              setItems(found);
+              setCursor(null);
+              setFaceIds(new Set(found.map((item) => item.id)));
+              return;
+            }
             // make sure the whole album is loaded so matches aren't missed
             let next = cursor;
             let all = items;

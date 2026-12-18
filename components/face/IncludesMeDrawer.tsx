@@ -49,6 +49,26 @@ function canUseScan(scan: Scan, mode: "filter" | "blur") {
   );
 }
 
+type ApiBody = {
+  error?: string;
+  reason?: string;
+  scan?: Scan;
+  scans?: Scan[];
+  autoSuggestionsEnabled?: boolean;
+  scanId: string;
+  ids?: string[];
+  matches: FaceMatch[];
+  progress: { indexed: number; total: number; status: string };
+  token: string;
+  url: string;
+  status: PhoneCapture["status"];
+};
+
+/** Reads a JSON body without throwing when the server sent something else. */
+async function readJson(response: Response) {
+  return (await response.json().catch(() => ({}))) as ApiBody;
+}
+
 export default function IncludesMeDrawer({
   eventId,
   open,
@@ -57,7 +77,8 @@ export default function IncludesMeDrawer({
   onApply,
   onManual,
 }: {
-  eventId: string;
+  /** Omit to search every album the person can see. */
+  eventId?: string;
   open: boolean;
   mode?: "filter" | "blur";
   onClose: () => void;
@@ -132,7 +153,7 @@ export default function IncludesMeDrawer({
   }
   async function loadScans() {
     const response = await fetch("/api/face/scans", { cache: "no-store" });
-    const body = await response.json();
+    const body = await readJson(response);
     if (!response.ok)
       throw new Error(body.error || "Could not load saved scans");
     return {
@@ -283,7 +304,7 @@ export default function IncludesMeDrawer({
       setProcessingText("Checking your face");
       stopCamera();
       const form = new FormData();
-      form.set("eventId", eventId);
+      if (eventId) form.set("eventId", eventId);
       form.set("highQuality", String(mode === "blur"));
       form.set("autoSuggestions", String(autoSuggestions));
       frames.forEach((frame, index) => {
@@ -293,9 +314,10 @@ export default function IncludesMeDrawer({
         method: "POST",
         body: form,
       });
-      const body = await response.json();
+      const body = await readJson(response);
       if (generation !== generationRef.current) return;
-      if (!response.ok) throw new Error(captureError(body.reason, body.error));
+      if (!response.ok || !body.scan)
+        throw new Error(captureError(body.reason, body.error));
       const loaded = await loadScans();
       if (generation !== generationRef.current) return;
       setScans(loaded.scans);
@@ -319,6 +341,45 @@ export default function IncludesMeDrawer({
     setProcessingText("Looking through photos");
     setError(null);
     setProgress(null);
+    if (!eventId) {
+      // Global search: one request across every album, no progress to poll.
+      try {
+        const response = await fetch("/api/face/discover", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ scanId, full: true }),
+          signal: controller.signal,
+        });
+        const body = await readJson(response);
+        if (controller.signal.aborted) return;
+        if (!response.ok)
+          throw new Error(body.error || "Could not search photos");
+        const ids: string[] = body.ids ?? [];
+        if (ids.length === 0)
+          throw new Error(
+            "We couldn't find any photos of you yet. Try again after more photos are added.",
+          );
+        onClose();
+        onApply(
+          ids.map((mediaId) => ({
+            detectionId: mediaId,
+            mediaId,
+            similarity: 1,
+            region: { x: 0, y: 0, width: 0, height: 0 },
+          })),
+          scanId,
+        );
+      } catch (failure) {
+        if (controller.signal.aborted) return;
+        setError(
+          failure instanceof Error
+            ? failure.message
+            : "Could not search photos",
+        );
+        setStep("scans");
+      }
+      return;
+    }
     let finished = false;
     let running = false;
     let hasStarted = false;
@@ -332,9 +393,9 @@ export default function IncludesMeDrawer({
           body: JSON.stringify({ eventId, scanId, mode, poll: hasStarted }),
           signal: controller.signal,
         });
-        const body = await response.json();
+        const body = await readJson(response);
         if (controller.signal.aborted) return;
-        if (!response.ok)
+        if (!response.ok || !body.progress)
           throw new Error(body.error || "Could not search photos");
         hasStarted = true;
         setProgress(body.progress);
@@ -391,7 +452,7 @@ export default function IncludesMeDrawer({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ eventId, mode, autoSuggestions }),
       });
-      const body = await response.json();
+      const body = await readJson(response);
       if (!response.ok) throw new Error(body.error || "Could not make QR code");
       if (generation !== phoneGenerationRef.current) {
         void fetch(`/api/face/capture-sessions/${body.token}`, {
@@ -408,7 +469,7 @@ export default function IncludesMeDrawer({
             `/api/face/capture-sessions/${body.token}`,
             { cache: "no-store" },
           );
-          const status = await result.json();
+          const status = await readJson(result);
           if (generation !== phoneGenerationRef.current) return;
           if (!result.ok)
             throw new Error(status.error || "QR code expired. Make a new one.");

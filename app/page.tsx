@@ -53,6 +53,7 @@ export default async function PhotosPage({
       initialItems={page.items}
       initialCursor={page.nextCursor}
       scope={{ kind: "all" }}
+      faceAll
       viewer={
         session ? { id: session.id, isAdmin: session.isGlobalAdmin } : null
       }

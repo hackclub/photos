@@ -41,6 +41,7 @@ export async function POST(request: Request) {
   }
   const body = (await request.json().catch(() => null)) as {
     scanId?: string;
+    full?: boolean;
   } | null;
   const [scan, preferences] = await Promise.all([
     db.query.faceScans.findFirst({
@@ -151,6 +152,7 @@ export async function POST(request: Request) {
         count,
       })),
     eventCount: byEvent.size,
+    ...(body?.full ? { ids: photos.slice(0, 500).map((p) => p.mediaId) } : {}),
     photos: photos.slice(0, SAMPLE).map((photo) => ({
       id: photo.mediaId,
       slug: eventById.get(photo.eventId)?.slug ?? "",
