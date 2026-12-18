@@ -418,9 +418,12 @@ export function PhotoLibrary({
                     <Button
                       size="sm"
                       variant={faceIds ? "primary" : "secondary"}
-                      onClick={() =>
-                        faceIds ? setFaceIds(null) : setFaceOpen(true)
-                      }
+                      onClick={() => {
+                        if (!faceIds) setFaceOpen(true);
+                        // Global search swapped the items out, so reload them.
+                        else if (faceEventId) setFaceIds(null);
+                        else void reload(view);
+                      }}
                     >
                       <IconFaceId size={16} stroke={1.75} />
                       {faceIds ? "Showing you" : "Includes me"}
