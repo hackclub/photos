@@ -135,7 +135,7 @@ export async function getLibraryPage(
   }
   const sort: SortKey = query.sort ?? "taken";
   const limit = Math.max(1, Math.min(300, query.limit ?? 160));
-  const order = sort === "likes" ? "desc" : (query.order ?? "desc");
+  const order = sort !== "likes" && query.order === "asc" ? "asc" : "desc";
   const cursor = parseCursor(query.cursor);
   const offset = sort === "likes" ? parseOffset(query.cursor) : 0;
   const sortExpr = sort === "uploaded" ? sql`${media.uploadedAt}` : sortKey;
@@ -377,7 +377,9 @@ export async function getLibraryPage(
     orderBy:
       sort === "likes"
         ? sql`(select count(*) from media_likes ml where ml.media_id = ${media.id}) desc, ${sortKey} desc, ${media.id} desc`
-        : sql`${sortExpr} ${sql.raw(order)}, ${media.id} ${sql.raw(order)}`,
+        : order === "asc"
+          ? sql`${sortExpr} asc, ${media.id} asc`
+          : sql`${sortExpr} desc, ${media.id} desc`,
     limit: limit + 1,
     offset: offset || undefined,
   });
