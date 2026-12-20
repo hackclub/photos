@@ -105,28 +105,15 @@ const mediaColumns = {
   thumbnailS3Key: media.thumbnailS3Key,
 };
 
-/**
- * Recent photos for site-wide and profile cards. Members-only (unlisted) albums
- * stay out of these: their photos only appear on that album's own card.
- */
 async function recentPublic(
   scope: ReturnType<typeof and> | undefined,
   limit: number,
-  options: { includeMembersOnly?: boolean } = {},
 ): Promise<MediaRow[]> {
   return await db
     .select(mediaColumns)
     .from(media)
     .innerJoin(events, eq(events.id, media.eventId))
-    .where(
-      and(
-        options.includeMembersOnly
-          ? undefined
-          : ne(events.visibility, "unlisted"),
-        SAFE_MEDIA,
-        scope,
-      ),
-    )
+    .where(and(eq(events.visibility, "public"), SAFE_MEDIA, scope))
     .orderBy(desc(SORT_DATE))
     .limit(limit);
 }
@@ -156,11 +143,8 @@ async function sceneEvent(slug: string): Promise<OgScene> {
   const event = await db.query.events.findFirst({
     where: eq(events.slug, slug),
   });
-  if (!event) return GATED;
-  // An album's own preview may show its photos whoever can see the link.
-  const rows = await recentPublic(eq(media.eventId, event.id), 3, {
-    includeMembersOnly: true,
-  });
+  if (event?.visibility !== "public") return GATED;
+  const rows = await recentPublic(eq(media.eventId, event.id), 3);
   const images = await loadImages(rows, "t", "d");
   const place =
     event.location ||
@@ -175,16 +159,16 @@ async function sceneSeries(slug: string): Promise<OgScene> {
   const folder = await db.query.series.findFirst({
     where: eq(series.slug, slug),
   });
-  if (!folder) return GATED;
+  if (folder?.visibility !== "public") return GATED;
   const albums = await db
     .select({ id: events.id })
     .from(events)
-    .where(eq(events.seriesId, folder.id));
+    .where(
+      and(eq(events.seriesId, folder.id), eq(events.visibility, "public")),
+    );
   const ids = albums.map((a) => a.id);
   const rows = ids.length
-    ? await recentPublic(inArray(media.eventId, ids), 3, {
-        includeMembersOnly: true,
-      })
+    ? await recentPublic(inArray(media.eventId, ids), 3)
     : [];
   const images = await loadImages(rows, "t", "d");
   const n = albums.length;
@@ -216,13 +200,11 @@ async function scenePhoto(id: string): Promise<OgScene> {
     )
     .limit(1);
   if (!row) return GATED;
-  // The one exception to "previews ignore permissions": a link to a specific
-  // photo in a members-only album must not reveal it.
-  if (row.eventVisibility === "unlisted") {
+  if (row.eventVisibility !== "public") {
     return {
       kind: "locked",
-      title: "Private album",
-      subtitle: `Members only · ${row.eventName}`,
+      title: "Private photo",
+      subtitle: "Sign in to view",
     };
   }
   const image = await loadMediaPreview(row);

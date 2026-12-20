@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { media, series } from "@/lib/db/schema";
 import { pickAutoBanner } from "@/lib/media/auto-banner";
 import { getAssetProxyUrl } from "@/lib/media/s3";
-import { createOgMetadata } from "@/lib/metadata";
+import { createOgMetadata, createPageOgMetadata } from "@/lib/metadata";
 import { photoOgMetadata } from "@/lib/og-metadata";
 import { can, getUserContext } from "@/lib/policy";
 
@@ -27,6 +27,8 @@ export async function generateMetadata({
     with: { events: { columns: { id: true } } },
   });
   if (!seriesData) return { title: "Series Not Found" };
+  if (seriesData.visibility !== "public")
+    return createPageOgMetadata("private");
   const description =
     seriesData.description || `Photo series: ${seriesData.name}`;
   const eventIds = new Set(seriesData.events.map((event) => event.id));

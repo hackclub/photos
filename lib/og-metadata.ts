@@ -8,9 +8,8 @@ import { getUserDisplayName } from "@/lib/user-display";
 
 /**
  * Link previews are for crawlers and other people's chat apps, not for the
- * signed-in viewer, so none of this depends on a session. What an image shows
- * is decided by the /api/og route: any album's own preview may show photos, but
- * a link to one specific photo in a members-only (unlisted) album shows a lock.
+ * signed-in viewer, so none of this depends on a session and only public albums
+ * are described.
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -39,16 +38,15 @@ export async function photoOgMetadata(options: {
     with: { event: { columns: { name: true, visibility: true } } },
   });
   if (!item || item.blurStatus === "pending") return null;
+  if (item.event.visibility !== "public") return null;
   if (accept && !accept(item)) return null;
-  // A members-only album's photo must not leak its caption or filename either.
-  const membersOnly = item.event.visibility === "unlisted";
-  const name = membersOnly ? item.event.name : item.caption || item.filename;
+  const name = item.caption || item.filename;
   return createOgMetadata({
     title: `${name} | ${context}`,
-    description: membersOnly ? "Private album" : description,
+    description,
     path,
     imagePath: abs(`/api/og/photo/${item.id}.png`),
-    imageAlt: membersOnly ? "Private album" : name,
+    imageAlt: name,
   });
 }
 

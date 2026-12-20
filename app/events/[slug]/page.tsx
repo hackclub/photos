@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { eventParticipants, events, media } from "@/lib/db/schema";
 import { pickAutoBanner } from "@/lib/media/auto-banner";
 import { getAssetProxyUrl } from "@/lib/media/s3";
-import { createOgMetadata } from "@/lib/metadata";
+import { createOgMetadata, createPageOgMetadata } from "@/lib/metadata";
 import { photoOgMetadata } from "@/lib/og-metadata";
 import { can, getUserContext } from "@/lib/policy";
 import { toPublicUser } from "@/lib/user-display";
@@ -28,6 +28,7 @@ export async function generateMetadata({
     where: eq(events.slug, slug),
   });
   if (!event) return { title: "Event Not Found" };
+  if (event.visibility !== "public") return createPageOgMetadata("private");
   const description = event.description || `Photos from ${event.name}`;
   const photoMetadata = await photoOgMetadata({
     photoId: photo,
