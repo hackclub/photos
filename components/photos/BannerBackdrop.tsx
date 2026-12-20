@@ -23,7 +23,6 @@ export function BannerBackdrop({
       className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
     >
       {url ? (
-        // biome-ignore lint/performance/noImgElement: signed media route
         <img
           src={url}
           alt=""

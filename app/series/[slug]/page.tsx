@@ -5,7 +5,7 @@ import { getAlbumsAndFolders } from "@/lib/albums";
 import { getSession } from "@/lib/auth";
 import { APP_URL } from "@/lib/constants";
 import { db } from "@/lib/db";
-import { media, series } from "@/lib/db/schema";
+import { series } from "@/lib/db/schema";
 import { pickAutoBanner } from "@/lib/media/auto-banner";
 import { getAssetProxyUrl } from "@/lib/media/s3";
 import { createOgMetadata, createPageOgMetadata } from "@/lib/metadata";

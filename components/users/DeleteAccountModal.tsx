@@ -39,7 +39,7 @@ export default function DeleteAccountModal({
 }: Props) {
   const [step, setStep] = useState(0);
   const [timer, setTimer] = useState(5);
-  const [deletingIndex, setDeletingIndex] = useState(-1);
+  const [, setDeletingIndex] = useState(-1);
   const [holdProgress, setHoldProgress] = useState(0);
   const [isHolding, setIsHolding] = useState(false);
   const holdIntervalRef = useRef<NodeJS.Timeout | null>(null);

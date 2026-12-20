@@ -39,7 +39,6 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   const captureBusy = useRef(false);
   const stopCameraEvent = useEffectEvent(stopCamera);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Effect Events stay out of dependency arrays.
   useEffect(() => {
     let cancelled = false;
     async function open() {

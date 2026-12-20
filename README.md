@@ -20,12 +20,12 @@ Shared photo library for Hack Club events. Instead of chasing down random Google
 
 ## What's in here
 
-* Photo gallery with date grouping and search filters like `from:`, `in:`, and `has:location`
-* Albums for events, grouped into folders
-* Drag-and-drop uploads with retries, duplicate checks, and in-browser HEIC conversion
-* Map view for geotagged photos
-* "Includes me" face matching (private until you confirm it) and blur requests
-* Shareable links, user profiles, and an API ([`docs/API.md`](docs/API.md))
+- Photo gallery with date grouping and search filters like `from:`, `in:`, and `has:location`
+- Albums for events, grouped into folders
+- Drag-and-drop uploads with retries, duplicate checks, and in-browser HEIC conversion
+- Map view for geotagged photos
+- "Includes me" face matching (private until you confirm it) and blur requests
+- Shareable links, user profiles, and an API ([`docs/API.md`](docs/API.md))
 
 ## Stack
 

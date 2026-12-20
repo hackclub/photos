@@ -63,7 +63,7 @@ export function isUnsupportedImageBuffer(data: Uint8Array) {
   if (UNSUPPORTED_MAJOR_BRANDS.has(readBrand(data, 8))) return true;
   const boxSize =
     data[0] * 0x1000000 + data[1] * 0x10000 + data[2] * 0x100 + data[3];
-  const boxEnd = Math.min(data.length, boxSize >= 16 ? boxSize : 16, 4096);
+  const boxEnd = Math.min(data.length, Math.max(boxSize, 16), 4096);
   for (let offset = 16; offset + 4 <= boxEnd; offset += 4) {
     if (UNSUPPORTED_COMPATIBLE_BRANDS.has(readBrand(data, offset))) return true;
   }

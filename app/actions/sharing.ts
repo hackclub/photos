@@ -140,7 +140,7 @@ export async function getSharedMedia(
         },
       },
     });
-    if (!link || !link.media) {
+    if (!link?.media) {
       return { success: false, error: "Link not found or expired" };
     }
     if (link.media.event && link.media.event.allowPublicSharing === false) {

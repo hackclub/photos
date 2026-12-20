@@ -407,7 +407,6 @@ function ReviewDrafts({
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {drafts.map((draft) => (
           <li key={draft.media.id}>
-            {/* biome-ignore lint/performance/noImgElement: data URL preview */}
             <img
               src={draft.previewDataUrl}
               alt={draft.media.filename}

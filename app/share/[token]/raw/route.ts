@@ -20,7 +20,7 @@ export async function GET(
 ) {
   const { token } = await params;
   const result = await getSharedMedia(token, { countView: false });
-  if (!result.success || !result.link || !result.link.media) {
+  if (!result.success || !result.link?.media) {
     return new NextResponse("Not Found", { status: 404 });
   }
   const { media } = result.link;

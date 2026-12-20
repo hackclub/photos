@@ -1,9 +1,8 @@
 import { eq } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
-import { APP_URL } from "@/lib/constants";
 import { db } from "@/lib/db";
-import { facePrivacyPreferences, media, users } from "@/lib/db/schema";
+import { facePrivacyPreferences, users } from "@/lib/db/schema";
 import { userOgMetadata } from "@/lib/og-metadata";
 import { getUserContext } from "@/lib/policy";
 import { getUserDisplayName } from "@/lib/user-display";

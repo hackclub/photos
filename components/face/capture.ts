@@ -130,7 +130,7 @@ function drawMesh(
   if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cw, ch);
-  if (!reading || reading.faces !== 1 || !video.videoWidth) return;
+  if (reading?.faces !== 1 || !video.videoWidth) return;
   const scale = Math.max(cw / video.videoWidth, ch / video.videoHeight);
   const ox = (cw - video.videoWidth * scale) / 2;
   const oy = (ch - video.videoHeight * scale) / 2;

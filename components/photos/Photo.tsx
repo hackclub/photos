@@ -52,7 +52,6 @@ export function Photo({
   const imgRef = useRef<HTMLImageElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on source change
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
     setAttempt(0);
@@ -112,7 +111,6 @@ export function Photo({
         />
       ) : null}
       {src && !failed ? (
-        // biome-ignore lint/performance/noImgElement: a plain <img> is what we want here
         <img
           key={attempt}
           ref={attach}

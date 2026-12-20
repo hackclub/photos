@@ -363,7 +363,7 @@ export async function toggleCommentLike(commentId: string) {
         },
       },
     });
-    if (!comment || !comment.media) {
+    if (!comment?.media) {
       return { success: false, error: "Comment not found" };
     }
     if (!(await can(user, "interact", "comment", comment))) {

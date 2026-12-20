@@ -10,7 +10,7 @@ import { auditLogs } from "@/lib/db/schema";
 import { AuditClient } from "./AuditClient";
 export default async function AuditLogsPage() {
   const { user } = await getUserContext();
-  if (!user || !user.isGlobalAdmin) {
+  if (!user?.isGlobalAdmin) {
     redirect("/");
   }
   const [totalResult] = await db.select({ count: count() }).from(auditLogs);

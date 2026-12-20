@@ -20,7 +20,6 @@ export default function LoadingSpinner({
 }: LoadingSpinnerProps) {
   const px = sizeClasses[size];
   const spinner = (
-    // biome-ignore lint/a11y/useSemanticElements: inline status must remain valid inside buttons and labels.
     <span
       role="status"
       aria-live="polite"

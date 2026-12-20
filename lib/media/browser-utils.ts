@@ -713,7 +713,7 @@ export async function convertHeicToJpeg(
     if (signal?.aborted) throw new Error("Upload cancelled");
     const file = new File(
       [blob],
-      original.name.replace(/\.(heic|heif)$/i, "") + ".jpg",
+      `${original.name.replace(/\.(heic|heif)$/i, "")}.jpg`,
       { type: "image/jpeg", lastModified: original.lastModified },
     );
     let width: number | null = null;

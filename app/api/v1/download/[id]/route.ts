@@ -65,7 +65,7 @@ export async function GET(
       const event = await db.query.events.findFirst({
         where: eq(events.id, id),
       });
-      if (!event || event.visibility !== "public" || !event.bannerS3Key) {
+      if (event?.visibility !== "public" || !event.bannerS3Key) {
         return new Response("Not Found", { status: 404 });
       }
       s3Key = event.bannerS3Key;
@@ -73,11 +73,7 @@ export async function GET(
       const seriesItem = await db.query.series.findFirst({
         where: eq(series.id, id),
       });
-      if (
-        !seriesItem ||
-        seriesItem.visibility !== "public" ||
-        !seriesItem.bannerS3Key
-      ) {
+      if (seriesItem?.visibility !== "public" || !seriesItem.bannerS3Key) {
         return new Response("Not Found", { status: 404 });
       }
       s3Key = seriesItem.bannerS3Key;

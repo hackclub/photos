@@ -4,7 +4,7 @@ import { getSession } from "@/lib/auth";
 export default async function MyPhotosPage() {
   const session = await getSession();
 
-  if (!session || !session.handle) {
+  if (!session?.handle) {
     redirect("/");
   }
 

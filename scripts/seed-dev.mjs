@@ -55,7 +55,7 @@ const users = [];
 for (const [hcid, name, handle, email, admin] of userDefs) {
   const [u] = await sql`
     insert into users (hackclub_id, email, name, preferred_name, handle, slack_id, verification_status, is_global_admin, bio)
-    values (${hcid}, ${email}, ${name}, ${name}, ${handle}, ${"U" + handle.toUpperCase().slice(0, 8)}, 'verified', ${admin}, ${"Hi, I'm " + name + " - I take photos at Hack Club events."})
+    values (${hcid}, ${email}, ${name}, ${name}, ${handle}, ${`U${handle.toUpperCase().slice(0, 8)}`}, 'verified', ${admin}, ${`Hi, I'm ${name} - I take photos at Hack Club events.`})
     returning id, name, handle, email, hackclub_id, is_global_admin, slack_id`;
   users.push(u);
 }
@@ -287,7 +287,7 @@ const captions = [
 const mediaRows = [];
 let total = 0;
 for (const ev of events) {
-  const baseDate = new Date(ev.date + "T10:00:00Z");
+  const baseDate = new Date(`${ev.date}T10:00:00Z`);
   const jobs = Array.from({ length: ev.count }, (_, i) => i);
   // 4 at a time
   for (let i = 0; i < jobs.length; i += 4) {

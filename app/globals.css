@@ -171,6 +171,10 @@ textarea {
   border-left-color: #1a1a1a;
 }
 
+.maplibregl-map .maplibregl-ctrl-attrib a {
+  color: #d4d4d8;
+}
+
 .maplibregl-map .maplibregl-popup a {
   color: #dc2626;
 }
@@ -196,10 +200,6 @@ textarea {
 
 .maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact {
   background-color: rgb(9 9 11 / 80%);
-}
-
-.maplibregl-map .maplibregl-ctrl-attrib a {
-  color: #d4d4d8;
 }
 
 .maplibregl-map .maplibregl-ctrl-group {

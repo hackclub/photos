@@ -2,7 +2,6 @@
 import {
   IconArrowDown,
   IconArrowLeft,
-  IconCheck,
   IconClipboard,
   IconCopy,
   IconDownload,

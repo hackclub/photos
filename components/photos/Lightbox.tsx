@@ -938,7 +938,6 @@ function Slide({
             data-no-gesture
           />
         ) : (
-          // biome-ignore lint/performance/noImgElement: plain image
           <img
             src={item.thumbnailUrl ?? undefined}
             alt=""
@@ -969,7 +968,6 @@ function Slide({
             </div>
           ) : null}
           {item.thumbnailUrl ? (
-            // biome-ignore lint/performance/noImgElement: plain image
             <img
               src={
                 (!constrained && item.thumbnailLargeUrl) ||
@@ -982,7 +980,6 @@ function Slide({
             />
           ) : null}
           {display && displayReady ? (
-            // biome-ignore lint/performance/noImgElement: plain image
             <img
               src={failed ? `${display}&r=${failed}` : display}
               alt={item.caption || item.filename}

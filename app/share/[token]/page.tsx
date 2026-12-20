@@ -48,7 +48,7 @@ export default async function SharedMediaPage({
 }) {
   const { token } = await params;
   const result = await getSharedMedia(token);
-  if (!result.success || !result.link || !result.link.media) {
+  if (!result.success || !result.link?.media) {
     notFound();
   }
   const { media } = result.link;
@@ -96,7 +96,6 @@ export default async function SharedMediaPage({
             <track kind="captions" />
           </video>
         ) : (
-          // biome-ignore lint/performance/noImgElement: streamed original from the raw route
           <img
             src={rawUrl}
             alt={media.caption || media.filename}

@@ -6,7 +6,6 @@ import { useState } from "react";
 import { buttonClass } from "@/components/ui/button-class";
 import { EmptyState, PageHeader, Segmented } from "@/components/ui/kit";
 import type { AlbumCard, FolderCard } from "@/lib/albums";
-import { cn } from "@/lib/cn";
 import { Cover } from "./Cover";
 
 const monthYear = new Intl.DateTimeFormat("en-US", {

@@ -318,7 +318,7 @@ export async function rejectFaceSuggestion(suggestionId: string) {
     where: eq(faceMatchSuggestions.id, suggestionId),
     with: { media: true },
   });
-  if (!suggestion || suggestion.status !== "pending") {
+  if (suggestion?.status !== "pending") {
     return { success: false, error: "Suggestion not found" };
   }
   const allowed =

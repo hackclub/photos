@@ -29,7 +29,7 @@ const RATE_LIMIT_WINDOW_SECONDS = 60 * 60; // 1 hour
 export async function validateApiKey(requireUpload: boolean = false) {
   const headersList = await headers();
   const authHeader = headersList.get("authorization");
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+  if (!authHeader?.startsWith("Bearer ")) {
     return null;
   }
   const key = authHeader.split(" ")[1];

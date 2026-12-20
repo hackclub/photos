@@ -13,7 +13,7 @@ export default async function AdminApiKeysPage() {
     redirect("/auth/signin?callbackUrl=/admin/api-keys");
   }
   const ctx = await getUserContext(userResult.user.id);
-  if (!ctx || !ctx.isGlobalAdmin) {
+  if (!ctx?.isGlobalAdmin) {
     redirect("/unauthorized");
   }
   const keysResult = await listAllApiKeys();

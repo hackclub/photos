@@ -12,7 +12,7 @@ export async function listAllApiKeys() {
   try {
     const session = await getSession();
     const user = await getUserContext(session?.id);
-    if (!user || !user.isGlobalAdmin) {
+    if (!user?.isGlobalAdmin) {
       return { success: false, error: "Unauthorized" };
     }
     const keys = await db.query.apiKeys.findMany({
@@ -52,7 +52,7 @@ export async function revokeApiKeyAdmin(id: string) {
   try {
     const session = await getSession();
     const user = await getUserContext(session?.id);
-    if (!user || !user.isGlobalAdmin) {
+    if (!user?.isGlobalAdmin) {
       return { success: false, error: "Unauthorized" };
     }
     const apiKey = await db.query.apiKeys.findFirst({

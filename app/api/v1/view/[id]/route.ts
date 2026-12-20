@@ -68,7 +68,7 @@ export async function GET(
       const event = await db.query.events.findFirst({
         where: eq(events.id, id),
       });
-      if (!event || !event.bannerS3Key) {
+      if (!event?.bannerS3Key) {
         return new Response("Not Found", { status: 404 });
       }
       if (!(await can(user, "view", "event", event))) {
@@ -79,7 +79,7 @@ export async function GET(
       const seriesItem = await db.query.series.findFirst({
         where: eq(series.id, id),
       });
-      if (!seriesItem || !seriesItem.bannerS3Key) {
+      if (!seriesItem?.bannerS3Key) {
         return new Response("Not Found", { status: 404 });
       }
       if (!(await can(user, "view", "series", seriesItem))) {

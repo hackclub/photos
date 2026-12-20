@@ -47,7 +47,7 @@ export async function GET(
             bannerS3Key: true,
           },
         });
-        if (!event || !event.bannerS3Key) {
+        if (!event?.bannerS3Key) {
           return new NextResponse("Not Found", { status: 404 });
         }
         isPublic = event.visibility === "public";
@@ -69,7 +69,7 @@ export async function GET(
             bannerS3Key: true,
           },
         });
-        if (!seriesItem || !seriesItem.bannerS3Key) {
+        if (!seriesItem?.bannerS3Key) {
           return new NextResponse("Not Found", { status: 404 });
         }
         isPublic = seriesItem.visibility === "public";

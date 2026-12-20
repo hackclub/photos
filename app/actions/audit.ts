@@ -7,7 +7,7 @@ import { logger } from "@/lib/logger";
 export async function searchAuditLogs(query: string, offset = 0, limit = 50) {
   try {
     const { user } = await getUserContext();
-    if (!user || !user.isGlobalAdmin) {
+    if (!user?.isGlobalAdmin) {
       return { success: false, error: "Unauthorized" };
     }
     const safeLimit = Number.isFinite(limit)

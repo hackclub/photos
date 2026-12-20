@@ -87,7 +87,6 @@ function Tile({
 }) {
   return (
     <div style={{ display: "flex", background: C.surface, ...style }}>
-      {/* biome-ignore lint/performance/noImgElement: rendered by satori */}
       <img
         src={src}
         alt=""
@@ -229,7 +228,6 @@ function Strip({ images }: { images: OgImage[] }) {
     <div style={{ display: "flex", width: 600, height: OG_HEIGHT }}>
       {cols.map((col, ci) => (
         <div
-          // biome-ignore lint/suspicious/noArrayIndexKey: static layout
           key={ci}
           style={{
             display: "flex",
@@ -242,7 +240,6 @@ function Strip({ images }: { images: OgImage[] }) {
         >
           {col.map((src, i) => (
             <Tile
-              // biome-ignore lint/suspicious/noArrayIndexKey: static layout
               key={i}
               src={src}
               style={{ width: w, height: h, marginTop: i ? gap : 0 }}
@@ -427,7 +424,6 @@ function renderScene(scene: OgScene, logo: string): ReactElement {
           position: "relative",
         }}
       >
-        {/* biome-ignore lint/performance/noImgElement: rendered by satori */}
         <img
           src={scene.image}
           alt=""

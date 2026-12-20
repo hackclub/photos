@@ -41,7 +41,6 @@ export default function FaceAdminClient() {
   }
   const refreshOnInterval = useEffectEvent(refresh);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Effect Events stay out of dependency arrays.
   useEffect(() => {
     void refreshOnInterval(true);
     const interval = window.setInterval(() => {
