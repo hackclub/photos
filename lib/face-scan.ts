@@ -115,9 +115,9 @@ export async function createFaceScanForUser(input: {
       })
       .onConflictDoUpdate({
         target: facePrivacyPreferences.userId,
+        // the saved choice from privacy settings wins over whatever the scan flow sends
         set: {
           matchingEnabled: true,
-          autoSuggestionsEnabled: input.autoSuggestions,
           consentedAt: new Date(),
           revokedAt: null,
           updatedAt: new Date(),

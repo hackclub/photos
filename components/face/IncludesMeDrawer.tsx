@@ -260,7 +260,6 @@ export default function IncludesMeDrawer({
   }
   function beginSetup() {
     setConsent(true);
-    setAutoSuggestions(true);
     setError(null);
     setStep("intro");
   }
