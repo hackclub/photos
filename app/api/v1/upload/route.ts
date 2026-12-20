@@ -124,6 +124,7 @@ async function handlePost(req: NextRequest) {
     const file = formData.get("file") as File;
     const uploadAsUserId = formData.get("uploadedById") as string | null;
     const metadata = parseJsonObject(formData.get("metadata"));
+    if (metadata) delete metadata.derivativeErrorAt;
     const tagNames = parseTagNames(formData.get("tags"));
     const globalAdminOnlyDelete =
       formData.get("globalAdminOnlyDelete") === "true" ||

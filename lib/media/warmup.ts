@@ -33,7 +33,9 @@ export async function warmDerivatives(options: {
         and ((${media.metadata}->>'blurDataURL') is null
           or (${media.metadata}->>'placeholderTag') is distinct from coalesce(${media.blurStatus}::text, 'none'))
         and ((${media.metadata}->>'derivativeErrorAt') is null
-          or (${media.metadata}->>'derivativeErrorAt')::timestamptz < now() - interval '1 day')`,
+          or case when (${media.metadata}->>'derivativeErrorAt') ~ '^[0-9]{9,11}([.][0-9]{1,6})?$'
+            then (${media.metadata}->>'derivativeErrorAt')::numeric < extract(epoch from now()) - 86400
+            else true end)`,
     )
     .orderBy(sql`${media.uploadedAt} desc`)
     .limit(options.limit);
@@ -75,7 +77,7 @@ export async function warmDerivatives(options: {
         await db
           .update(media)
           .set({
-            metadata: sql`coalesce(${media.metadata}, '{}'::jsonb) || jsonb_build_object('derivativeErrorAt', now()::text)`,
+            metadata: sql`coalesce(${media.metadata}, '{}'::jsonb) || jsonb_build_object('derivativeErrorAt', extract(epoch from now())::text)`,
           })
           .where(sql`${media.id} = ${row.id}`)
           .catch(() => undefined);

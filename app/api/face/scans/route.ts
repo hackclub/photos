@@ -79,7 +79,7 @@ export async function POST(request: Request) {
 
     const userId = handoff?.userId ?? browserSession?.id;
     const user = await getUserContext(userId);
-    if (!user) {
+    if (!user || user.isBanned) {
       throw new FaceScanError("Unauthorized", 401);
     }
     const limited = await rateLimit(`face_scan:${user.id}`, {

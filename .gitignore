@@ -45,3 +45,5 @@ mobile/*
 # command-code session state
 .commandcode/
 .import-work/
+.vercel
+.env*

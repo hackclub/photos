@@ -138,8 +138,8 @@ async function extractImageMetadataFromKeys(keys: string[], mimeType: string) {
       ? mergeExifData(
           {
             ...exifResult,
-            width: exifResult.width ?? imageMetadata?.width,
-            height: exifResult.height ?? imageMetadata?.height,
+            width: imageMetadata?.width ?? exifResult.width,
+            height: imageMetadata?.height ?? exifResult.height,
           },
           bestExif,
         )

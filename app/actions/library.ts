@@ -19,6 +19,7 @@ import { leanMediaColumns } from "@/lib/db/lean-columns";
 import {
   eventParticipants,
   events,
+  facePrivacyPreferences,
   media,
   mediaComments,
   mediaLikes,
@@ -79,6 +80,28 @@ function parseCursor(cursor?: string | null) {
   return { date: new Date(ms), id };
 }
 
+async function canViewUserScope(
+  ctx: Awaited<ReturnType<typeof getUserContext>>,
+  userId: string,
+  kind: "uploads" | "likes" | "mentions",
+) {
+  const [target, privacy] = await Promise.all([
+    db.query.users.findFirst({
+      where: eq(users.id, userId),
+      columns: { id: true, isBanned: true },
+    }),
+    db.query.facePrivacyPreferences.findFirst({
+      where: eq(facePrivacyPreferences.userId, userId),
+      columns: { hideProfile: true, hideMentions: true },
+    }),
+  ]);
+  if (!target || target.isBanned) return false;
+  if (ctx?.id === userId || ctx?.isGlobalAdmin) return true;
+  if (privacy?.hideProfile) return false;
+  if (kind === "mentions" && privacy?.hideMentions) return false;
+  return true;
+}
+
 export async function getLibraryPage(
   query: LibraryQuery,
 ): Promise<LibraryPage> {
@@ -87,6 +110,14 @@ export async function getLibraryPage(
   if (ctx?.isBanned) return EMPTY;
 
   const { scope } = query;
+  if (
+    (scope.kind === "uploads" ||
+      scope.kind === "likes" ||
+      scope.kind === "mentions") &&
+    !(await canViewUserScope(ctx, scope.userId, scope.kind))
+  ) {
+    return EMPTY;
+  }
   // Opening one album should not scan every album's visibility every page.
   const allEvents =
     scope.kind === "event"
@@ -655,13 +686,21 @@ export async function suggestSearch(
       }));
   }
 
-  const folders = await db.query.series.findMany({
+  const candidates = await db.query.series.findMany({
     columns: { id: true, name: true, slug: true, visibility: true },
     where: q
       ? or(ilike(series.name, loose), ilike(series.slug, loose))
       : undefined,
-    limit: 8,
+    limit: 40,
   });
+  const visible = await Promise.all(
+    candidates.map(async (folder) =>
+      (await can(ctx, "view", "series", folder)) ? folder : null,
+    ),
+  );
+  const folders = visible
+    .filter((folder): folder is NonNullable<typeof folder> => folder !== null)
+    .slice(0, 8);
   return folders.map((folder) => ({
     value: folder.slug,
     label: folder.name,

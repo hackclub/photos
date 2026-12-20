@@ -8,6 +8,7 @@ import {
   eventParticipants,
   facePrivacyPreferences,
   faceScans,
+  users,
 } from "@/lib/db/schema";
 import { decryptFaceTemplate, encryptFaceTemplate } from "@/lib/face-crypto";
 import {
@@ -40,6 +41,9 @@ export async function createFaceScanForUser(input: {
   highQuality: boolean;
   autoSuggestions: boolean;
 }) {
+  if (input.user.isBanned) {
+    throw new FaceScanError("Unauthorized", 401);
+  }
   if (
     input.eventId &&
     !(await can(input.user, "view", "event", input.eventId))
@@ -132,6 +136,11 @@ export async function createFaceScanForUser(input: {
         highQuality: input.highQuality,
         autoSuggestions: input.autoSuggestions,
       });
+      const current = await db.query.users.findFirst({
+        where: eq(users.id, input.user.id),
+        columns: { isBanned: true },
+      });
+      if (!current || current.isBanned) return;
       if (input.eventId) {
         const eventIndex = await ensureEventFaceIndex(input.eventId);
         if (eventIndex.enabled) {

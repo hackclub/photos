@@ -19,7 +19,7 @@ const inputSchema = z
 export async function POST(request: Request) {
   const session = await getSession();
   const user = await getUserContext(session?.id);
-  if (!user)
+  if (!user || user.isBanned)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
