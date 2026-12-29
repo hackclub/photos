@@ -54,7 +54,7 @@ async function getPeople() {
         and(
           inArray(auditLogs.userId, ids),
           eq(auditLogs.action, "view"),
-          inArray(auditLogs.resourceType, ["face_search", "face_find"]),
+          eq(auditLogs.resourceType, "face_search"),
         ),
       )
       .groupBy(auditLogs.userId),

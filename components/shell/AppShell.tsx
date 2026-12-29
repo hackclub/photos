@@ -35,7 +35,6 @@ import { cn } from "@/lib/cn";
 import { pickAndUpload } from "@/lib/media/pick-files";
 import { CommandSearch } from "./CommandSearch";
 import { IntentLink } from "./IntentLink";
-import { PrivateFaceFind } from "./PrivateFaceFind";
 import { useReadingMode } from "./useReadingMode";
 
 type NavItem = {
@@ -198,7 +197,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             <div id={VIEW_TOOLS_ID} className="flex items-center" />
-            <PrivateFaceFind />
             {user ? (
               <button
                 type="button"
