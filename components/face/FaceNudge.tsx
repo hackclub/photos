@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { still } from "@/components/motion/flights";
+import { plain, still } from "@/components/motion/jiggle";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useUpload } from "@/components/providers/UploadProvider";
 import { Button } from "@/components/ui/kit";
@@ -23,7 +23,7 @@ type Stage = "waiting" | "asking" | "yes" | "drawer" | "over";
 const KEY = "face-nudge";
 /** Let people look at photos first. */
 const SETTLE = 15_000;
-/** The no button says the first one, and another one each time you hover. */
+/** The no button says the first one, and runs through the rest on hover. */
 const NO = "Back off";
 const RUDER = [
   "Skedaddle",
@@ -34,6 +34,85 @@ const RUDER = [
   "Go bother Tom",
   "Get lost",
 ];
+/** Phones can't hover, so they get one of these from the start. */
+const PHONE_NO = ["Skedaddle", "Shoo", "Buzz off"];
+const SHOUT_EVERY = 1050;
+
+/** One word: its letters tumble in one after another, or fall out. */
+function Shout({ word, out = false }: { word: string; out?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "col-start-1 row-start-1 whitespace-pre",
+        out ? "shout-out" : "shout-in",
+        word !== NO && "lettering text-[17px]",
+      )}
+    >
+      {[...word].map((letter, i) => (
+        <span
+          key={i}
+          className="inline-block"
+          style={{ ["--i" as string]: i, ["--way" as string]: i % 2 ? 1 : -1 }}
+        >
+          {letter}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function NoButton({
+  onClick,
+  onShout,
+}: {
+  onClick: (word: string) => void;
+  onShout: () => void;
+}) {
+  // The card is never there on the server, so this can look at the device.
+  const [calm] = useState(() =>
+    window.matchMedia("(hover: none)").matches
+      ? PHONE_NO[Math.floor(Math.random() * PHONE_NO.length)]
+      : NO,
+  );
+  const [said, setSaid] = useState({ word: calm, before: "", count: 0 });
+  const [hovered, setHovered] = useState(false);
+  const next = useRef(0);
+  const say = useEffectEvent((word: string) => {
+    setSaid((now) =>
+      now.word === word
+        ? now
+        : { word, before: now.word, count: now.count + 1 },
+    );
+    if (word !== calm) onShout();
+  });
+  useEffect(() => {
+    if (!hovered) return say(calm);
+    const another = () => say(RUDER[next.current++ % RUDER.length]);
+    another();
+    // Text that keeps changing is motion too.
+    if (still()) return;
+    const timer = setInterval(another, SHOUT_EVERY);
+    return () => clearInterval(timer);
+  }, [hovered, calm]);
+  return (
+    <Button
+      variant="ghost"
+      // The words change, the name and the size don't.
+      aria-label={calm}
+      className="sm:min-w-44"
+      onClick={() => onClick(said.word)}
+      onPointerEnter={(event) => setHovered(event.pointerType === "mouse")}
+      onPointerLeave={() => setHovered(false)}
+    >
+      <span aria-hidden="true" className="grid place-items-center">
+        {said.before ? (
+          <Shout key={said.count - 1} word={said.before} out />
+        ) : null}
+        <Shout key={said.count} word={said.word} />
+      </span>
+    </Button>
+  );
+}
 
 /** Looking around, and not in the middle of something. */
 const free = () =>
@@ -55,8 +134,6 @@ export function FaceNudge() {
   const [stage, setStage] = useState<Stage>("waiting");
   const [mood, setMood] = useState<Mood>("sad");
   const [Drawer, setDrawer] = useState<Drawer | null>(null);
-  const [no, setNo] = useState(NO);
-  const hovers = useRef(0);
   const card = useRef<HTMLElement>(null);
   const face = useRef<HTMLDivElement>(null);
   const flyer = useRef<HTMLDivElement>(null);
@@ -103,8 +180,21 @@ export function FaceNudge() {
     };
   }, [id]);
 
-  const refuse = () => {
-    track("face_nudge_no", { word: no });
+  // Every word hurts a little.
+  const flinch = () => {
+    if (plain()) return;
+    face.current?.animate(
+      [
+        { transform: "none" },
+        { transform: "translateX(-5px) rotate(-9deg) scale(0.95)" },
+        { transform: "translateX(2px) rotate(4deg)" },
+        { transform: "none" },
+      ],
+      { duration: 420, easing: "ease-out" },
+    );
+  };
+  const refuse = (word: string) => {
+    track("face_nudge_no", { word });
     const node = card.current;
     if (!node || still()) return setStage("over");
     node.animate(
@@ -223,20 +313,7 @@ export function FaceNudge() {
             >
               Okay, find me
             </Button>
-            <Button
-              variant="ghost"
-              // The words change, the name and the size don't.
-              aria-label={NO}
-              className="sm:min-w-40"
-              onClick={refuse}
-              onPointerEnter={(event) => {
-                if (event.pointerType === "mouse")
-                  setNo(RUDER[hovers.current++ % RUDER.length]);
-              }}
-              onPointerLeave={() => setNo(NO)}
-            >
-              {no}
-            </Button>
+            <NoButton onClick={refuse} onShout={flinch} />
           </div>
         </div>
       </aside>

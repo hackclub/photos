@@ -955,6 +955,26 @@ body:has([data-selection-dock]) .tab-bar {
     transform: translateY(calc(100% + 6rem)) rotate(4deg);
   }
 }
+/* "Back off" and worse: letters drop in one by one, the old ones fall out. */
+.shout-in > span {
+  animation: shout-in 460ms calc(60ms + var(--i) * 22ms) var(--ease-spring)
+    backwards;
+}
+.shout-out > span {
+  animation: shout-out 260ms calc(var(--i) * 10ms) ease-in forwards;
+}
+@keyframes shout-in {
+  from {
+    opacity: 0;
+    transform: translateY(-22px) rotate(calc(var(--way) * 35deg)) scale(0.6);
+  }
+}
+@keyframes shout-out {
+  to {
+    opacity: 0;
+    transform: translateY(24px) rotate(calc(var(--way) * -40deg)) scale(0.8);
+  }
+}
 /* Drawn by hand, twice: the line is never quite still. */
 @keyframes doodle-line {
   0% {
@@ -1544,6 +1564,12 @@ body:has([data-selection-dock]) .tab-bar {
 
 /* A little: no springs, nothing hops, grows, leans or idles. */
 :root:is([data-calm], [data-jiggle="none"], [data-jiggle="little"]) {
+  .shout-in > span {
+    animation: calm-in 160ms ease-out backwards;
+  }
+  .shout-out {
+    display: none;
+  }
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-snap: cubic-bezier(0.22, 1, 0.36, 1);
 
