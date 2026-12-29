@@ -155,14 +155,14 @@ function SearchDialog({ initial = "", onClose }: Props) {
       <button
         type="button"
         aria-label="Close search"
-        className="scrim absolute inset-0 bg-black/75"
+        className="absolute inset-0 bg-black/75"
         onClick={onClose}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Search photos, albums, and people"
-        className="search-sheet relative max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto rounded-[28px] bg-raised shadow-2xl"
+        className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto rounded-[28px] bg-raised shadow-2xl"
       >
         <SearchBox
           autoFocus
@@ -206,13 +206,12 @@ function SearchDialog({ initial = "", onClose }: Props) {
                       </kbd>
                     </button>
                   ) : null}
-                  {entries.map((entry, index) => (
+                  {entries.map((entry) => (
                     <button
                       key={`${entry.kind}-${entry.id}`}
                       type="button"
                       onClick={() => go(entry.href)}
-                      className="animate-roll flex w-full items-center gap-3 rounded-ctl px-3 py-2 text-left hover:bg-hover"
-                      style={{ animationDelay: `${index * 28}ms` }}
+                      className="flex w-full items-center gap-3 rounded-ctl px-3 py-2 text-left hover:bg-hover"
                     >
                       <EntryIcon entry={entry} />
                       <span className="min-w-0 flex-1">

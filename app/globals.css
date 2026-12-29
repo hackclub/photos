@@ -294,24 +294,32 @@ textarea {
   animation: scrim-in 200ms 260ms ease-out backwards;
 }
 
-/* Menu rows drop in one after another. */
+/* Opened with Enter: the buttons are there as soon as the photo is. */
+[data-instant] .viewer-bar {
+  animation: none;
+}
+
+/* Menus are opened all day, so the whole thing is done in under 300ms. */
+.menu.animate-pop {
+  animation-duration: 180ms;
+}
 .menu > * {
-  animation: row-in 340ms var(--ease-snap) backwards;
+  animation: row-in 160ms var(--ease-snap) backwards;
 }
 .menu > :nth-child(2) {
-  animation-delay: 25ms;
+  animation-delay: 10ms;
 }
 .menu > :nth-child(3) {
-  animation-delay: 50ms;
+  animation-delay: 20ms;
 }
 .menu > :nth-child(4) {
-  animation-delay: 75ms;
+  animation-delay: 30ms;
 }
 .menu > :nth-child(5) {
-  animation-delay: 100ms;
+  animation-delay: 40ms;
 }
 .menu > :nth-child(n + 6) {
-  animation-delay: 125ms;
+  animation-delay: 50ms;
 }
 @keyframes row-in {
   from {
@@ -323,16 +331,6 @@ textarea {
 /* Dialog panels and the dimmer behind them. */
 .sheet {
   animation: sheet-in 460ms var(--ease-snap) backwards;
-}
-/* Search hangs from the top bar, so it drops from there instead of rising. */
-.search-sheet {
-  animation: search-in 200ms ease-out backwards;
-}
-@keyframes search-in {
-  from {
-    opacity: 0;
-    transform: translateY(-14px);
-  }
 }
 .scrim {
   animation: scrim-in 160ms ease-out backwards;
@@ -1488,7 +1486,6 @@ body:has([data-selection-dock]) .tab-bar {
 }
 @media (prefers-reduced-motion: reduce) {
   .sheet,
-  .search-sheet,
   .scrim,
   .menu,
   .notice,

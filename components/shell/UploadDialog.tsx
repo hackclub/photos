@@ -64,10 +64,10 @@ export function UploadDialog({
   }, [onClose]);
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && close();
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close]);
+  }, [onClose]);
 
   const give = (target: UploadTarget, button: HTMLElement) => {
     if (given.current) return;

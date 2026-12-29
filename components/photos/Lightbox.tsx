@@ -111,6 +111,8 @@ type Props = {
   viewer: { id: string; isAdmin: boolean } | null;
   onDeleted: (id: string) => void;
   onPatched: (id: string, patch: Partial<MediaItem>) => void;
+  /** Opened from the keyboard, so nothing animates in. */
+  openedByKey?: boolean;
 };
 
 export function Lightbox({
@@ -125,6 +127,7 @@ export function Lightbox({
   viewer,
   onDeleted,
   onPatched,
+  openedByKey = false,
 }: Props) {
   const constrained = useConstrainedImages();
   const index = Math.max(
@@ -137,6 +140,9 @@ export function Lightbox({
   const [phase, setPhase] = useState<"open" | "closing">("open");
   const [backdrop, setBackdrop] = useState(1);
   const reducedMotion = useStill();
+  /** What you do from the keyboard happens at once; only pointers get motion. */
+  const [keyed, setKeyed] = useState(openedByKey);
+  const still = reducedMotion || keyed;
   const [viewport, setViewport] = useState({
     w: typeof window === "undefined" ? 1280 : window.innerWidth,
     h: typeof window === "undefined" ? 800 : window.innerHeight,
@@ -195,7 +201,7 @@ export function Lightbox({
   const slideMs = reducedMotion ? 0 : SLIDE_MS;
   /** Closing the photo sends the details away with it. */
   const panelShown = panelOpen && phase === "open";
-  const panelMs = reducedMotion ? 0 : phase === "open" ? SLIDE_MS : CLOSE_MS;
+  const panelMs = still ? 0 : phase === "open" ? SLIDE_MS : CLOSE_MS;
   const resetGestures = useCallback(() => {
     pointers.current.clear();
     gesture.current.mode = "none";
@@ -264,7 +270,7 @@ export function Lightbox({
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, on open
   useLayoutEffect(() => {
-    if (entered.current || !origin || !stage.current) return;
+    if (openedByKey || entered.current || !origin || !stage.current) return;
     entered.current = true;
     if (reducedMotion) return;
     stage.current.animate(
@@ -286,7 +292,7 @@ export function Lightbox({
   useLayoutEffect(() => {
     const before = lastFit.current;
     lastFit.current = { open: panelOpen, fit: fitted };
-    if (before.open === panelOpen || !before.fit || reducedMotion) return;
+    if (before.open === panelOpen || !before.fit || still) return;
     const { x, y, w, h } = before.fit;
     stage.current?.animate(
       [
@@ -296,7 +302,8 @@ export function Lightbox({
       { duration: SLIDE_MS, easing: EASE },
     );
   });
-  const togglePanel = useCallback((open?: boolean) => {
+  const togglePanel = useCallback((open?: boolean, byKey = false) => {
+    setKeyed(byKey);
     setZoom({ s: 1, x: 0, y: 0 });
     setPanelOpen((now) => open ?? !now);
   }, []);
@@ -358,6 +365,7 @@ export function Lightbox({
   // The rest of the wall gets out of its way, until this closes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, on open
   useLayoutEffect(() => {
+    if (openedByKey) return;
     part(
       origin
         ? {
@@ -391,71 +399,78 @@ export function Lightbox({
     [transition],
   );
 
-  const requestClose = useCallback(() => {
-    const token = transition.begin("closing");
-    if (token === null) return;
-    // Let go, and it carries on from your hand to its place on the wall.
-    const hand =
-      dragY || held.x
-        ? `translate(${held.x}px, ${dragY}px) rotate(${held.turn}deg) scale(${inHand(held.x, dragY)})`
-        : "none";
-    resetGestures();
-    resetZoom();
-    setAnimating(false);
-    setPhase("closing");
-    setBackdrop(0);
-    if (toastTimer.current !== null) clearTimeout(toastTimer.current);
-    onGhost(null);
-    const thumb = getThumb(currentId);
-    part(null, thumb);
-    const rect = thumb?.getBoundingClientRect();
-    const onScreen =
-      rect &&
-      rect.width > 0 &&
-      rect.bottom > 0 &&
-      rect.top < window.innerHeight;
-    let flight: Animation | undefined;
-    if (!reducedMotion) {
-      flight = stage.current?.animate(
-        onScreen
-          ? [{ transform: hand }, { transform: rectToStage(rect) }]
-          : [
-              { transform: hand, opacity: 1 },
-              {
-                transform: `${hand === "none" ? "translateY(24px)" : hand} scale(0.9)`,
-                opacity: 0,
-              },
-            ],
-        { duration: CLOSE_MS, easing: EASE, fill: "forwards" },
-      );
-    }
-    let done = false;
-    const land = () => {
-      if (done || transition.phase !== "closing") return;
-      done = true;
-      onClose();
-      // It lands, and the photos around it feel it.
-      if (rect && onScreen) {
-        shock({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }, 0.9);
+  const requestClose = useCallback(
+    (byKey = false) => {
+      const token = transition.begin("closing");
+      if (token === null) return;
+      // Let go, and it carries on from your hand to its place on the wall.
+      const hand =
+        dragY || held.x
+          ? `translate(${held.x}px, ${dragY}px) rotate(${held.turn}deg) scale(${inHand(held.x, dragY)})`
+          : "none";
+      resetGestures();
+      resetZoom();
+      setAnimating(false);
+      setPhase("closing");
+      setBackdrop(0);
+      setKeyed(byKey);
+      if (toastTimer.current !== null) clearTimeout(toastTimer.current);
+      onGhost(null);
+      const thumb = getThumb(currentId);
+      part(null, thumb, byKey);
+      const rect = thumb?.getBoundingClientRect();
+      const onScreen =
+        rect &&
+        rect.width > 0 &&
+        rect.bottom > 0 &&
+        rect.top < window.innerHeight;
+      let flight: Animation | undefined;
+      if (!reducedMotion && !byKey) {
+        flight = stage.current?.animate(
+          onScreen
+            ? [{ transform: hand }, { transform: rectToStage(rect) }]
+            : [
+                { transform: hand, opacity: 1 },
+                {
+                  transform: `${hand === "none" ? "translateY(24px)" : hand} scale(0.9)`,
+                  opacity: 0,
+                },
+              ],
+          { duration: CLOSE_MS, easing: EASE, fill: "forwards" },
+        );
       }
-    };
-    // When it has really landed. A clock would cut it short on a slow phone,
-    // so that's only there in case the browser never says so.
-    if (flight) flight.onfinish = land;
-    transition.schedule(token, flight ? CLOSE_MS + 700 : 0, land);
-  }, [
-    transition,
-    resetGestures,
-    resetZoom,
-    onClose,
-    onGhost,
-    reducedMotion,
-    getThumb,
-    currentId,
-    rectToStage,
-    dragY,
-    held,
-  ]);
+      let done = false;
+      const land = () => {
+        if (done || transition.phase !== "closing") return;
+        done = true;
+        onClose();
+        // It lands, and the photos around it feel it.
+        if (!byKey && rect && onScreen) {
+          shock(
+            { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 },
+            0.9,
+          );
+        }
+      };
+      // When it has really landed. A clock would cut it short on a slow phone,
+      // so that's only there in case the browser never says so.
+      if (flight) flight.onfinish = land;
+      transition.schedule(token, flight ? CLOSE_MS + 700 : 0, land);
+    },
+    [
+      transition,
+      resetGestures,
+      resetZoom,
+      onClose,
+      onGhost,
+      reducedMotion,
+      getThumb,
+      currentId,
+      rectToStage,
+      dragY,
+      held,
+    ],
+  );
 
   const settle = useCallback(() => {
     const token = transition.begin("settling");
@@ -470,7 +485,7 @@ export function Lightbox({
   }, [transition, resetGestures, slideMs]);
 
   const commit = useCallback(
-    (delta: number) => {
+    (delta: number, byKey = false) => {
       if (transition.phase === "closing" || transition.phase === "disposed")
         return;
       const target = navigation.move(items, delta);
@@ -483,6 +498,7 @@ export function Lightbox({
       transition.reset();
       resetGestures();
       resetZoom();
+      setKeyed(byKey);
       setBackdrop(1);
       setAnimating(false);
       onChange(target);
@@ -518,7 +534,7 @@ export function Lightbox({
     };
   }, []);
 
-  const likeRef = useRef<() => void>(() => {});
+  const likeRef = useRef<(byKey: boolean) => void>(() => {});
   // keyboard
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -526,17 +542,17 @@ export function Lightbox({
       if (target?.closest("input, textarea, [contenteditable=true]")) return;
       if (["Escape", "ArrowRight", "ArrowLeft"].includes(event.key))
         event.preventDefault();
-      if (event.key === "Escape") void requestClose();
-      else if (event.key === "ArrowRight") commit(1);
-      else if (event.key === "ArrowLeft") commit(-1);
+      if (event.key === "Escape") void requestClose(true);
+      else if (event.key === "ArrowRight") commit(1, true);
+      else if (event.key === "ArrowLeft") commit(-1, true);
       else if (
         event.key === "i" &&
         !event.repeat &&
         transition.phase === "open"
       )
-        togglePanel();
+        togglePanel(undefined, true);
       else if (event.key === "l" && !event.repeat && !event.metaKey)
-        likeRef.current();
+        likeRef.current(true);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -595,13 +611,14 @@ export function Lightbox({
     };
   }, [item?.id]);
 
-  const toggleLike = async () => {
+  const toggleLike = async (byKey = false) => {
     if (!item || !viewer) {
       flashToast("Sign in to like photos");
       return;
     }
     const before = currentLike ?? { liked: false, count: item.likeCount ?? 0 };
-    if (!before.liked && !reducedMotion) {
+    setKeyed(byKey);
+    if (!before.liked && !reducedMotion && !byKey) {
       stage.current?.animate(
         [
           { scale: 1 },
@@ -626,7 +643,7 @@ export function Lightbox({
   };
 
   useEffect(() => {
-    likeRef.current = () => void toggleLike();
+    likeRef.current = (byKey) => void toggleLike(byKey);
   });
 
   const download = async () => {
@@ -865,13 +882,14 @@ export function Lightbox({
       role="dialog"
       aria-modal="true"
       aria-label={item.caption || item.filename}
+      data-instant={openedByKey || undefined}
     >
       <div
-        className="scrim slow absolute inset-0"
+        className={cn("absolute inset-0", !openedByKey && "scrim slow")}
         style={{
           backgroundColor: "#000",
           opacity: backdrop,
-          transition: dragY || reducedMotion ? "none" : `opacity 260ms ${EASE}`,
+          transition: dragY || still ? "none" : `opacity 260ms ${EASE}`,
         }}
       />
 
@@ -904,7 +922,7 @@ export function Lightbox({
           index={index}
           currentId={currentId}
           alone={phase === "closing"}
-          reducedMotion={reducedMotion}
+          reducedMotion={still}
           constrained={constrained}
           offset={offset}
           held={held}
@@ -944,11 +962,11 @@ export function Lightbox({
         </div>
         <ChromeButton
           label={like.liked ? "Unlike" : "Like"}
-          onClick={toggleLike}
+          onClick={() => void toggleLike()}
           wide={like.count > 0}
         >
           {like.liked ? (
-            <span className="heart-pop">
+            <span className={keyed ? undefined : "heart-pop"}>
               <IconHeartFilled size={22} className="text-hc-red" />
             </span>
           ) : (

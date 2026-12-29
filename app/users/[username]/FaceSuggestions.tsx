@@ -41,13 +41,16 @@ export function FaceSuggestions({
   const top = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; at: number } | null>(null);
   const moved = useRef(false);
+  /** Answered with an arrow key: the next one is simply there. */
+  const [keyed, setKeyed] = useState(false);
   const left = items.filter((item) => !thrown.has(item.id));
   const current = left[0];
 
-  async function review(me: boolean) {
+  async function review(me: boolean, byKey = false) {
     if (!current) return;
     const { id } = current;
-    toss(top.current, me ? 1 : -1);
+    setKeyed(byKey);
+    if (!byKey) toss(top.current, me ? 1 : -1);
     setError(null);
     setThrown((all) => new Set(all).add(id));
     const failed = (message?: string) => {
@@ -71,8 +74,8 @@ export function FaceSuggestions({
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if ((event.target as HTMLElement).closest?.("input, textarea")) return;
-    if (event.key === "ArrowRight") void review(true);
-    if (event.key === "ArrowLeft") void review(false);
+    if (event.key === "ArrowRight") void review(true, true);
+    if (event.key === "ArrowLeft") void review(false, true);
   });
   useEffect(() => {
     window.addEventListener("keydown", onKey);
@@ -139,7 +142,7 @@ export function FaceSuggestions({
                 key={item.id}
                 ref={first ? top : undefined}
                 data-depth={depth}
-                className="deck-card absolute inset-0 flex touch-pan-y items-center justify-center"
+                className={`deck-card ${keyed ? "!transition-none" : ""} absolute inset-0 flex touch-pan-y items-center justify-center`}
                 onPointerDown={(event) => {
                   if (!first || event.button) return;
                   drag.current = {

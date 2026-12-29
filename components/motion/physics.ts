@@ -350,7 +350,11 @@ export function nudge(element: HTMLElement, delay = 0, power = 1) {
 }
 
 /** The viewer opens at a point (photos make way) or closes (they come back). */
-export function part(at: Point | null, returning?: HTMLElement | null) {
+export function part(
+  at: Point | null,
+  returning?: HTMLElement | null,
+  atOnce = false,
+) {
   if (still()) {
     parted = null;
     return;
@@ -361,6 +365,11 @@ export function part(at: Point | null, returning?: HTMLElement | null) {
     // The spot a photo flies back to has to be where it will really be.
     const body = bodyOf(returning);
     if (body) rest(body);
+  }
+  if (!at && atOnce) {
+    for (const table of tables) {
+      for (const body of table.bodies.values()) rest(body);
+    }
   }
   wake();
 }

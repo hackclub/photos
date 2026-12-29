@@ -231,8 +231,10 @@ export function PhotoLibrary({
     window.history.replaceState(window.history.state, "", url);
   }, []);
 
+  const [openedByKey, setOpenedByKey] = useState(false);
   const open = useCallback(
-    (item: MediaItem) => {
+    (item: MediaItem, byKey = false) => {
+      setOpenedByKey(byKey);
       const element = grid.current?.element(item.id);
       setOrigin(element ? element.getBoundingClientRect() : null);
       setOpenId(item.id);
@@ -545,6 +547,7 @@ export function PhotoLibrary({
           items={lightboxItems}
           currentId={openId}
           origin={origin}
+          openedByKey={openedByKey}
           getThumb={(id) => grid.current?.element(id) ?? null}
           onChange={change}
           onClose={close}

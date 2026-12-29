@@ -17,7 +17,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import OnDemandVideoThumb from "@/components/media/OnDemandVideoThumb";
-import { scrolling, takeOver } from "@/components/motion/flights";
+import { takeOver } from "@/components/motion/flights";
 import {
   useFlights,
   useReflow,
@@ -57,7 +57,7 @@ type Props = {
   gap?: number;
   selecting: boolean;
   selected: ReadonlySet<string>;
-  onOpen: (item: MediaItem) => void;
+  onOpen: (item: MediaItem, byKey?: boolean) => void;
   onToggle: (item: MediaItem, shiftKey: boolean) => void;
   onNearEnd?: () => void;
   activeId?: string | null;
@@ -100,7 +100,7 @@ const TileView = memo(function TileView({
   isSelected: boolean;
   hidden: boolean;
   eager: boolean;
-  onOpen: (item: MediaItem) => void;
+  onOpen: (item: MediaItem, byKey?: boolean) => void;
   onToggle: (item: MediaItem, shiftKey: boolean) => void;
 }) {
   const press = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -135,7 +135,7 @@ const TileView = memo(function TileView({
         else onOpen(item);
       }}
       onKeyDown={(event) => {
-        if (event.key === "Enter") onOpen(item);
+        if (event.key === "Enter") onOpen(item, true);
         if (event.key === " ") {
           event.preventDefault();
           onToggle(item, event.shiftKey);
@@ -450,7 +450,7 @@ export const JustifiedGrid = forwardRef<JustifiedGridHandle, Props>(
         `[data-photo-id="${next.item.id}"]`,
       );
       element?.focus({ preventScroll: true });
-      element?.scrollIntoView({ block: "nearest", behavior: scrolling() });
+      element?.scrollIntoView({ block: "nearest", behavior: "instant" });
     };
 
     // Only what's on screen has to be there at once. The photos above and below
