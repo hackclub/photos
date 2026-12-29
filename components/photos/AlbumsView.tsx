@@ -3,6 +3,7 @@
 import { IconCheck, IconFilter2, IconPlus, IconX } from "@tabler/icons-react";
 import Link from "next/link";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { scrolling } from "@/components/motion/flights";
 import { useReflow } from "@/components/motion/useFlights";
 import { buttonClass } from "@/components/ui/button-class";
 import { Button, EmptyState, Segmented } from "@/components/ui/kit";
@@ -259,7 +260,7 @@ export function AlbumsView({
                 type="button"
                 onClick={() =>
                   document.getElementById(jump.id)?.scrollIntoView({
-                    behavior: "smooth",
+                    behavior: scrolling(),
                   })
                 }
                 className="shrink-0 rounded-full px-3 py-1.5 text-[15px] font-semibold text-ink-2 transition-colors hover:bg-raised hover:text-ink"

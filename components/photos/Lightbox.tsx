@@ -22,10 +22,12 @@ import { getDownloadUrl } from "@/app/actions/media";
 import { createShareLink } from "@/app/actions/sharing";
 import { toggleMediaLike } from "@/app/actions/social";
 import { part, shock } from "@/components/motion/physics";
+import { useStill } from "@/components/motion/useStill";
 import { useConstrainedImages } from "@/components/providers/ImageBudgetProvider";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { cn } from "@/lib/cn";
 import type { MediaItem } from "@/types/media";
+import { Clip } from "./Clip";
 import { LightboxMenu } from "./LightboxMenu";
 import { aspectOf, mediaDate } from "./layout";
 import {
@@ -134,7 +136,7 @@ export function Lightbox({
   // No DOM clones or hidden grid ghosts: suspension cannot restart an entrance.
   const [phase, setPhase] = useState<"open" | "closing">("open");
   const [backdrop, setBackdrop] = useState(1);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const reducedMotion = useStill();
   const [viewport, setViewport] = useState({
     w: typeof window === "undefined" ? 1280 : window.innerWidth,
     h: typeof window === "undefined" ? 800 : window.innerHeight,
@@ -238,14 +240,6 @@ export function Lightbox({
     };
   }, [transition, resetGestures]);
 
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReducedMotion(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-
   // The photo grows out of the tile you pressed and shrinks back into it. It is
   // one animation on the stage itself: input works throughout, and nothing is
   // cloned or left behind.
@@ -272,7 +266,7 @@ export function Lightbox({
   useLayoutEffect(() => {
     if (entered.current || !origin || !stage.current) return;
     entered.current = true;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (reducedMotion) return;
     stage.current.animate(
       [
         { transform: `${rectToStage(origin)} rotate(0deg)` },
@@ -1161,7 +1155,7 @@ function ChromeButton({
       onPointerEnter={onIntent}
       onPointerDown={onIntent}
       className={cn(
-        "inline-flex h-10 items-center justify-center gap-1.5 rounded-full text-ink transition-[transform,background-color] duration-200 ease-snap hover:bg-white/15 active:scale-90",
+        "inline-flex h-10 items-center justify-center gap-1.5 rounded-full text-ink transition-[transform,background-color] duration-200 ease-snap hover:bg-white/15 motion-safe:active:scale-90",
         wide ? "px-3" : "w-10",
         active && "bg-white/15",
       )}
@@ -1299,16 +1293,11 @@ function Slide({
     >
       {isVideo ? (
         active ? (
-          // biome-ignore lint/a11y/useMediaCaption: user uploads have no captions
-          <video
+          <Clip
             key={item.id}
             src={`/media/${item.id}`}
             poster={item.thumbnailUrl ?? undefined}
             className="max-h-full max-w-full"
-            controls
-            autoPlay
-            playsInline
-            loop
             data-no-gesture
           />
         ) : (

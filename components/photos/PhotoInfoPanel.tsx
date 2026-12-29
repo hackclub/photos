@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { updateMediaCaption } from "@/app/actions/media";
 import TinyMap from "@/components/map/TinyMap";
+import { scrolling } from "@/components/motion/flights";
 import { GrowingText } from "@/components/ui/GrowingText";
 import { IconButton } from "@/components/ui/kit";
 import UserAvatar from "@/components/ui/UserAvatar";
@@ -192,7 +193,7 @@ export function PhotoInfoPanel({
               const mine = scroller.current?.querySelectorAll(".bubble");
               mine?.[mine.length - 1]?.scrollIntoView({
                 block: "nearest",
-                behavior: "smooth",
+                behavior: scrolling(),
               });
             })
           }

@@ -21,7 +21,7 @@ import MapLibreMap, {
 } from "react-map-gl/maplibre";
 import { getLibraryItems } from "@/app/actions/library";
 import type { MapAlbum, MapPoints } from "@/app/actions/map";
-import { leaveFrom, settle } from "@/components/motion/flights";
+import { leaveFrom, settle, still } from "@/components/motion/flights";
 import { Lightbox } from "@/components/photos/Lightbox";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { EmptyState, IconButton, Segmented } from "@/components/ui/kit";
@@ -704,21 +704,22 @@ export default function PhotoMap({
     };
     // Pins hang from the map: drag it and they swing behind.
     let from = map.getCenter();
-    let still: ReturnType<typeof setTimeout>;
+    let hang: ReturnType<typeof setTimeout>;
     const onMove = () => {
+      if (still()) return;
       const before = map.project(from);
       const middle = map.project(map.getCenter());
       const swing = Math.max(-26, Math.min(26, (middle.x - before.x) * 0.9));
       from = map.getCenter();
       const style = map.getContainer().style;
       style.setProperty("--swing", `${swing.toFixed(1)}deg`);
-      clearTimeout(still);
-      still = setTimeout(() => style.setProperty("--swing", "0deg"), 60);
+      clearTimeout(hang);
+      hang = setTimeout(() => style.setProperty("--swing", "0deg"), 60);
     };
     map.on("idle", onIdle);
     map.on("move", onMove);
     return () => {
-      clearTimeout(still);
+      clearTimeout(hang);
       map.off("idle", onIdle);
       map.off("move", onMove);
     };

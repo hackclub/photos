@@ -1477,3 +1477,76 @@ body:has([data-selection-dock]) .tab-bar {
     display: none;
   }
 }
+
+/* Less motion, please: nothing flies, swings, grows or hops. What opens fades in
+   instead, so you still see that something happened. The JavaScript half of
+   this is `still()` in flights.ts. Last in the file, so it wins. */
+@keyframes calm-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .search-sheet,
+  .scrim,
+  .menu,
+  .notice,
+  .bubble,
+  .face-step,
+  .shared-print,
+  .album-card,
+  .selection-dock,
+  .animate-pop,
+  .animate-rise,
+  .animate-roll,
+  .animate-fade-in {
+    animation: calm-in 160ms ease-out backwards !important;
+  }
+  .menu > *,
+  .doodle,
+  .doodle[data-mood],
+  .doodle-eyes,
+  .blink,
+  .riffle,
+  .box[data-state],
+  .map-pin,
+  .animate-pulse {
+    animation: none !important;
+  }
+  .print-tile:active .print:not([data-picked]),
+  .print-tile[data-leaning] .print:not([data-picked]) {
+    transform: none;
+  }
+  .group:hover > .target-print,
+  .loose-stuff:hover {
+    transform: rotate(var(--turn, 0deg));
+  }
+  .maplibregl-marker:hover .map-print {
+    transform: rotate(var(--r, 0deg));
+  }
+  .map-pin {
+    rotate: none;
+  }
+  .scan-print[data-pose] {
+    transform: rotate(-1.5deg);
+  }
+  a:is(:hover, :active) > .wordmark {
+    rotate: none;
+    scale: none;
+  }
+  :is(a, button):hover .tabler-icon {
+    animation: none !important;
+    scale: none !important;
+  }
+  :is(a, button):hover .tabler-icon > path {
+    animation: none !important;
+    transform: none !important;
+  }
+  .switch:active:not(:disabled)::before {
+    transform: none;
+  }
+  .switch:checked:active:not(:disabled)::before {
+    transform: translateX(1.25rem);
+  }
+}

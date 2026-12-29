@@ -1,5 +1,7 @@
 "use client";
 
+import { Heidi } from "./Heidi";
+
 interface LoadingSpinnerProps {
   size?: "sm" | "md" | "lg" | "xl";
   className?: string;
@@ -29,10 +31,7 @@ export default function LoadingSpinner({
           : "inline-flex shrink-0 items-center gap-2"
       }
     >
-      <img
-        src="/heidi-run-optimized.gif"
-        alt=""
-        aria-hidden="true"
+      <Heidi
         width={px}
         height={Math.round((px * 444) / 796)}
         className={`inline-block shrink-0 object-contain ${className}`}

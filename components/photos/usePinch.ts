@@ -1,6 +1,7 @@
 "use client";
 
 import { type RefObject, useEffect, useRef } from "react";
+import { still } from "@/components/motion/flights";
 
 type Point = { x: number; y: number };
 /** How far you pinch for one size, as a ratio. */
@@ -51,6 +52,7 @@ export function usePinch(
       if (!node.style.scale) {
         node.style.transformOrigin = `${at.x - box.left}px ${at.y - box.top}px`;
       }
+      if (still()) return;
       node.style.scale = String(1 + (ratio - 1) * 0.3);
     };
 

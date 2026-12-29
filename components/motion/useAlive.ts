@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
-import { lastPress, still, trackPresses } from "./flights";
+import { lastPress, trackPresses } from "./flights";
 import { startTable } from "./physics";
 import { useLean } from "./useLean";
+import { useStill } from "./useStill";
 
 const CONTROLS = "a, button, [role=button]";
 /** Every icon but the ones that look odd sliding around. */
@@ -19,9 +20,10 @@ const NOT = "[data-arrive], [data-photo-id], .maplibregl-map, .wordmark-link";
  */
 export function useAlive() {
   useLean();
+  const calm = useStill();
   useEffect(() => {
     const stops = [trackPresses(), startTable()];
-    if (still()) return () => stops.forEach((stop) => void stop());
+    if (calm) return () => stops.forEach((stop) => void stop());
 
     // Icons follow the cursor around inside their button.
     let near: HTMLElement | null = null;
@@ -133,5 +135,5 @@ export function useAlive() {
       window.removeEventListener("click", onClick, true);
       window.removeEventListener("animationstart", onStart);
     };
-  }, []);
+  }, [calm]);
 }

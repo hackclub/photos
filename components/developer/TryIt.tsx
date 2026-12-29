@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useRef, useState } from "react";
+import { scrolling } from "@/components/motion/flights";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { cn } from "@/lib/cn";
@@ -183,7 +184,7 @@ export function TryIt({
                       void ask(example);
                       box.current?.scrollIntoView({
                         block: "nearest",
-                        behavior: "smooth",
+                        behavior: scrolling(),
                       });
                     }}
                     className={cn(

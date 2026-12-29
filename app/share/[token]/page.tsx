@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSharedMedia } from "@/app/actions/sharing";
+import { Clip } from "@/components/photos/Clip";
 import { SharedPrint } from "@/components/share/SharedPrint";
 import { BrandWordmark } from "@/components/ui/BrandWordmark";
 import { buttonClass } from "@/components/ui/button-class";
@@ -80,16 +81,12 @@ export default async function SharedMediaPage({
 
       <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-4 pb-[max(1.25rem,var(--safe-bottom))] sm:gap-7">
         {media.mimeType.startsWith("video/") ? (
-          <video
+          <Clip
             src={rawUrl}
-            controls
-            autoPlay
-            loop
-            playsInline
             className="shared-print max-h-[calc(100dvh-17rem)] max-w-full rounded-xl shadow-2xl"
           >
             <track kind="captions" />
-          </video>
+          </Clip>
         ) : (
           <SharedPrint
             src={rawUrl}

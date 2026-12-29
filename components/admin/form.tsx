@@ -202,7 +202,7 @@ export function VisibilityPicker({
           <label
             key={option.value}
             className={cn(
-              "flex w-full cursor-pointer items-start gap-3 rounded-panel px-3.5 py-3 text-left transition-[background-color,scale] duration-200 ease-snap active:scale-[0.97]",
+              "flex w-full cursor-pointer items-start gap-3 rounded-panel px-3.5 py-3 text-left transition-[background-color,scale] duration-200 ease-snap motion-safe:active:scale-[0.97]",
               selected ? "bg-raised" : "hover:bg-surface",
             )}
           >

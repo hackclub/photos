@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useStill } from "@/components/motion/useStill";
 import { cn } from "@/lib/cn";
 
 export type Mood =
@@ -24,8 +25,9 @@ export function Doodle({
   className?: string;
 }) {
   const face = useRef<SVGSVGElement>(null);
+  const calm = useStill();
   useEffect(() => {
-    if (mood !== "hi") return;
+    if (mood !== "hi" || calm) return;
     if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches)
       return;
     const onMove = (event: PointerEvent) => {
@@ -47,7 +49,7 @@ export function Doodle({
     };
     window.addEventListener("pointermove", onMove, { passive: true });
     return () => window.removeEventListener("pointermove", onMove);
-  }, [mood]);
+  }, [mood, calm]);
   return (
     <svg
       ref={face}

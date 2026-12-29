@@ -20,6 +20,7 @@ import { quirk, still } from "@/components/motion/flights";
 import { useUpload } from "@/components/providers/UploadProvider";
 import { IntentLink } from "@/components/shell/IntentLink";
 import { buttonClass } from "@/components/ui/button-class";
+import { Heidi } from "@/components/ui/Heidi";
 import { cn } from "@/lib/cn";
 import type { UploadFile } from "@/lib/media/browser-utils";
 import { forgetThumbs, useThumb } from "./thumbs";
@@ -118,13 +119,7 @@ function Piles({
         style={{ left: PRINT + 6, right: PRINT + 6, height: 48 }}
       >
         <div ref={heidi} className="absolute bottom-0 left-0 w-full">
-          <img
-            src="/heidi-run-optimized.gif"
-            alt=""
-            width={66}
-            height={37}
-            className="max-w-none"
-          />
+          <Heidi width={66} height={37} className="max-w-none" />
         </div>
       </div>
     </div>

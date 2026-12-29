@@ -74,6 +74,8 @@ let claims: {
 
 export const still = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** For scrollTo and friends, which don't look at that setting themselves. */
+export const scrolling = () => (still() ? "instant" : "smooth");
 
 const clamp = (value: number, low: number, high: number) =>
   Math.min(high, Math.max(low, value));

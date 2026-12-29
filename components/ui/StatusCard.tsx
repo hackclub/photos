@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { BrandWordmark } from "@/components/ui/BrandWordmark";
+import { Heidi } from "@/components/ui/Heidi";
 import { cn } from "@/lib/cn";
 
 const ART = {
@@ -9,12 +10,7 @@ const ART = {
     height: 439,
     className: "w-44 sm:w-52",
   },
-  heidi: {
-    src: "/heidi-run-optimized.gif",
-    width: 796,
-    height: 444,
-    className: "w-52 sm:w-60",
-  },
+  heidi: null,
   none: null,
 };
 
@@ -36,7 +32,14 @@ export function StatusCard({
   return (
     <div className="flex min-h-[calc(100dvh-10rem)] items-center justify-center px-5 py-10 text-ink">
       <div className="flex w-full max-w-lg flex-col items-center text-center">
-        {picture ? (
+        {art === "heidi" ? (
+          <Heidi
+            loading="lazy"
+            width={796}
+            height={444}
+            className="mb-6 h-auto w-52 sm:w-60"
+          />
+        ) : picture ? (
           <img
             src={picture.src}
             alt=""

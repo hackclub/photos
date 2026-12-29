@@ -1,6 +1,7 @@
 "use client";
 
 import { type RefObject, useEffect, useRef } from "react";
+import { still } from "@/components/motion/flights";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { cn } from "@/lib/cn";
 import type { GuideState } from "./capture";
@@ -31,7 +32,7 @@ export function FaceCamera({
   const progress = guide?.progress ?? 0;
   // A little kick for every picture it takes.
   useEffect(() => {
-    if (progress <= 0) return;
+    if (progress <= 0 || still()) return;
     print.current?.animate(
       [
         { scale: 1 },

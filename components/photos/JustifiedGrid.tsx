@@ -17,7 +17,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import OnDemandVideoThumb from "@/components/media/OnDemandVideoThumb";
-import { takeOver } from "@/components/motion/flights";
+import { scrolling, takeOver } from "@/components/motion/flights";
 import {
   useFlights,
   useReflow,
@@ -450,7 +450,7 @@ export const JustifiedGrid = forwardRef<JustifiedGridHandle, Props>(
         `[data-photo-id="${next.item.id}"]`,
       );
       element?.focus({ preventScroll: true });
-      element?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      element?.scrollIntoView({ block: "nearest", behavior: scrolling() });
     };
 
     // Only what's on screen has to be there at once. The photos above and below

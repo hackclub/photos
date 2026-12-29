@@ -22,7 +22,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { moved } from "@/components/motion/flights";
+import { moved, scrolling } from "@/components/motion/flights";
 import { shock } from "@/components/motion/physics";
 import { useAlive } from "@/components/motion/useAlive";
 import { useStretch } from "@/components/motion/useStretch";
@@ -101,7 +101,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setHeading(href);
     if (href !== pathname) return;
     // Already here: back to the top, and give the table a knock.
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: scrolling() });
     shock({ x: event.clientX, y: event.clientY }, 2);
   };
 
