@@ -23,6 +23,17 @@ type Stage = "waiting" | "asking" | "yes" | "drawer" | "over";
 const KEY = "face-nudge";
 /** Let people look at photos first. */
 const SETTLE = 15_000;
+/** The no button says the first one, and another one each time you hover. */
+const NO = "Back off";
+const RUDER = [
+  "Skedaddle",
+  "Shoo",
+  "Leave me alone",
+  "Buzz off",
+  "Scram",
+  "Go bother Tom",
+  "Get lost",
+];
 
 /** Looking around, and not in the middle of something. */
 const free = () =>
@@ -44,6 +55,8 @@ export function FaceNudge() {
   const [stage, setStage] = useState<Stage>("waiting");
   const [mood, setMood] = useState<Mood>("sad");
   const [Drawer, setDrawer] = useState<Drawer | null>(null);
+  const [no, setNo] = useState(NO);
+  const hovers = useRef(0);
   const card = useRef<HTMLElement>(null);
   const face = useRef<HTMLDivElement>(null);
   const flyer = useRef<HTMLDivElement>(null);
@@ -90,8 +103,8 @@ export function FaceNudge() {
     };
   }, [id]);
 
-  const no = () => {
-    track("face_nudge_no");
+  const refuse = () => {
+    track("face_nudge_no", { word: no });
     const node = card.current;
     if (!node || still()) return setStage("over");
     node.animate(
@@ -197,9 +210,9 @@ export function FaceNudge() {
           )}
         >
           <p className="mt-3 text-pretty text-[15px] text-ink-2">
-            Tom spent ages teaching me to spot people in photos. Show me your
-            face for 10 seconds and I'll look for you in every album. You pick
-            which ones go on your profile for everyone to see.
+            Tom spent ages building this feature. Show me your face for 10
+            seconds and I'll look for you in every album. You pick which ones go
+            on your profile for everyone to see.
           </p>
           <div className="mt-4 flex gap-2">
             <Button
@@ -210,8 +223,19 @@ export function FaceNudge() {
             >
               Okay, find me
             </Button>
-            <Button variant="ghost" onClick={no}>
-              Not for me
+            <Button
+              variant="ghost"
+              // The words change, the name and the size don't.
+              aria-label={NO}
+              className="sm:min-w-40"
+              onClick={refuse}
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse")
+                  setNo(RUDER[hovers.current++ % RUDER.length]);
+              }}
+              onPointerLeave={() => setNo(NO)}
+            >
+              {no}
             </Button>
           </div>
         </div>
