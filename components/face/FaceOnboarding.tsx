@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/kit";
+import { cn } from "@/lib/cn";
 import {
   cameraErrorMessage,
   captureError,
@@ -21,18 +22,42 @@ import { FaceCamera } from "./FaceCamera";
 import { FACE_PRIVACY, QrPrint } from "./FaceSetupView";
 
 type Phase = "scan" | "camera";
+/** One more reason each time they try to skip. After the last one, they can. */
+const PLEAS = [
+  {
+    title: "Come on, it's 10 seconds!",
+    text: "People might already have photos of you in here. If you skip this, we can't tell which ones, and you'd have to dig through every album yourself.",
+    yes: "Okay, let's do it",
+    no: "I still want to skip",
+  },
+  {
+    title: "Pretty please?",
+    text: "Look left, look right, done. We don't keep the pictures, and you can delete your scan whenever you like. It's really cool when it finds you!",
+    yes: "Fine, scan my face",
+    no: "No thanks, skip it",
+  },
+];
+const QUIET =
+  "py-2 underline decoration-ink-3/40 underline-offset-4 hover:text-ink";
+
 export function FaceOnboarding({
   onScanned,
   onSkip,
   onCamera,
+  onDoubt,
 }: {
   /** Called once a scan is saved; the caller searches in the background. */
   onScanned: (scanId: string) => void;
   onSkip: () => void;
   /** The camera takes the stage, or gives it back. */
   onCamera: (on: boolean) => void;
+  /** They're about to skip, or changed their mind. */
+  onDoubt: (on: boolean) => void;
 }) {
   const [phase, setPhase] = useState<Phase>("scan");
+  // How many times they've said skip.
+  const [pleas, setPleas] = useState(0);
+  const [phoneStatus, setPhoneStatus] = useState("created");
   const [error, setError] = useState<string | null>(null);
   const [phone, setPhone] = useState<{ token: string; url: string } | null>(
     null,
@@ -73,7 +98,8 @@ export function FaceOnboarding({
         if (!alive) return;
         if (!response.ok)
           throw new Error(
-            body.error || "Couldn't make a code. Use this camera instead.",
+            body.error ||
+              "Couldn't make a code for your phone. This camera works too.",
           );
         setPhone({ token: body.token, url: body.url });
       } catch (failure) {
@@ -81,7 +107,7 @@ export function FaceOnboarding({
           setError(
             failure instanceof Error
               ? failure.message
-              : "Couldn't make a code. Use this camera instead.",
+              : "Couldn't make a code for your phone. This camera works too.",
           );
       }
     })();
@@ -103,9 +129,11 @@ export function FaceOnboarding({
         const body = await response.json();
         if (!alive) return;
         if (response.status === 404) {
+          setPhoneStatus("created");
           setPhone(null);
           return;
         }
+        if (body.status) setPhoneStatus(body.status);
         if (body.status === "completed" && body.scanId) {
           phoneDone.current = true;
           onScanned(body.scanId);
@@ -279,31 +307,102 @@ export function FaceOnboarding({
     );
   }
 
+  const plead = (times: number) => {
+    setPleas(times);
+    onDoubt(times > 0);
+  };
+
+  if (pleas > 0) {
+    const plea = PLEAS[pleas - 1];
+    return (
+      <div key={`plea-${pleas}`} className="face-step max-w-md">
+        <h1 className="lettering text-balance text-4xl leading-none md:text-5xl">
+          {plea.title}
+        </h1>
+        <p className="mt-3 text-pretty text-[15px] text-ink-2">{plea.text}</p>
+        <Button
+          variant="primary"
+          size="lg"
+          className="mt-6"
+          onClick={() => {
+            plead(0);
+            // Computers go back to the code, phones straight to the camera.
+            if (!window.matchMedia("(min-width: 768px)").matches)
+              void openCamera();
+          }}
+        >
+          {plea.yes}
+        </Button>
+        <p className="mt-6 text-[13px] text-ink-3">
+          <button
+            type="button"
+            className={QUIET}
+            onClick={() => (pleas < PLEAS.length ? plead(pleas + 1) : onSkip())}
+          >
+            {plea.no}
+          </button>
+        </p>
+      </div>
+    );
+  }
+
+  const noCode = Boolean(error && !phone);
+  const connected = phoneStatus === "opened" || phoneStatus === "processing";
   return (
     <div key="scan" className="face-step max-w-md">
       <h1 className="lettering text-balance text-4xl leading-none md:text-5xl">
-        Find photos of you?
+        Let's find photos of you
       </h1>
-      <p className="mt-3 text-[15px] text-ink-2">
-        Show us your face and we'll look through every album.
+      <p className="mt-3 text-pretty text-[15px] text-ink-2">
+        <span className="md:hidden">
+          Show us your face and we'll look for you in every album. It takes
+          about 10 seconds.
+        </span>
         <span className="max-md:hidden">
-          {" "}
-          Point your phone here, or use this camera.
+          Grab your phone and point its camera at this. It takes about 10
+          seconds, then we'll look for you in every album.
         </span>
       </p>
-      <div className="max-md:hidden [&>*]:my-5">
-        {error && !phone ? null : <QrPrint url={phone?.url} />}
-      </div>
-      {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-      <div className="mt-5 flex flex-wrap gap-2 max-md:justify-center">
-        <Button variant="primary" size="lg" onClick={() => void openCamera()}>
-          Scan my face
-        </Button>
-        <Button variant="ghost" size="lg" onClick={onSkip}>
-          Not now
-        </Button>
-      </div>
-      <p className="mt-5 text-pretty text-[13px] text-ink-3">{FACE_PRIVACY}</p>
+      {noCode ? null : (
+        <div className="max-md:hidden [&>*]:my-5">
+          <QrPrint url={phone?.url} connected={connected} />
+        </div>
+      )}
+      {error ? (
+        <p className="mt-3 text-sm text-danger">{error}</p>
+      ) : connected ? (
+        <p
+          aria-live="polite"
+          className="text-[15px] font-semibold max-md:hidden"
+        >
+          {phoneStatus === "processing"
+            ? "Got it, one moment"
+            : "Nice, now finish it on your phone"}
+        </p>
+      ) : null}
+      <Button
+        variant="primary"
+        size="lg"
+        className={cn("mt-5", !noCode && "md:hidden")}
+        onClick={() => void openCamera()}
+      >
+        Scan my face
+      </Button>
+      <p className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-ink-3 max-md:justify-center">
+        {noCode ? null : (
+          <button
+            type="button"
+            className={cn(QUIET, "max-md:hidden")}
+            onClick={() => void openCamera()}
+          >
+            No phone? Use this camera, it's just blurrier
+          </button>
+        )}
+        <button type="button" className={QUIET} onClick={() => plead(1)}>
+          Skip
+        </button>
+      </p>
+      <p className="mt-4 text-pretty text-[13px] text-ink-3">{FACE_PRIVACY}</p>
     </div>
   );
 }

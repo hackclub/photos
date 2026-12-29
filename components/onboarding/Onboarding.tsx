@@ -59,6 +59,7 @@ export function Onboarding({ photos }: { photos: TablePhoto[] }) {
   const [scanned, setScanned] = useState(false);
   const [promise, setPromise] = useState("");
   const [signed, setSigned] = useState(false);
+  const [doubt, setDoubt] = useState(false);
   const [leaving, setLeaving] = useState(false);
   // undefined: still looking. null: nobody that looks like you.
   const [found, setFound] = useState<Found | null | undefined>(undefined);
@@ -186,7 +187,7 @@ export function Onboarding({ photos }: { photos: TablePhoto[] }) {
 
   const spotted = Boolean(found && found.count > 0);
   const mood: Mood =
-    error && step === "name"
+    doubt || (error && step === "name")
       ? "oops"
       : (step === "name" && free) || promise.length === PROMISE.length
         ? "happy"
@@ -369,9 +370,15 @@ export function Onboarding({ photos }: { photos: TablePhoto[] }) {
               onScanned={onScanned}
               onSkip={() => {
                 kick(-90);
+                setDoubt(false);
+                track("onboarding_face_skipped");
                 setStep("promise");
               }}
               onCamera={setCamera}
+              onDoubt={(on) => {
+                kick(on ? -120 : 120);
+                setDoubt(on);
+              }}
             />
           ) : null}
 
