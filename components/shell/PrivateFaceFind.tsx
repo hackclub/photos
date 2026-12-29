@@ -12,10 +12,10 @@ export function PrivateFaceFind() {
   return (
     <Link
       href="/face-find"
-      className={buttonClass("ghost", "sm", "rounded-full")}
+      className={buttonClass("ghost", "md", "hidden px-3 sm:inline-flex")}
       aria-label="Find a person by photo"
     >
-      <IconFaceId size={16} stroke={1.75} aria-hidden="true" />
+      <IconFaceId size={19} stroke={2.5} aria-hidden="true" />
       Find
     </Link>
   );

@@ -19,7 +19,7 @@ export default async function AdminApiKeysPage() {
   const keysResult = await listAllApiKeys();
   if (!keysResult.success || !keysResult.keys) {
     return (
-      <div className="p-8 text-center text-red-400">
+      <div className="p-8 text-center text-danger">
         Failed to load API keys.
       </div>
     );

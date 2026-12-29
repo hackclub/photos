@@ -1,20 +1,21 @@
 "use client";
+import {
+  IconArrowLeft,
+  IconPlayerPauseFilled,
+  IconPlayerPlayFilled,
+  IconPlayerSkipForwardFilled,
+  IconPlayerStopFilled,
+} from "@tabler/icons-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  HiArrowLeft,
-  HiForward,
-  HiPause,
-  HiPlay,
-  HiStop,
-} from "react-icons/hi2";
-import {
   getRandomMedia,
   getRandomMediaIds,
   getSeriesAndEvents,
 } from "@/app/actions/signage";
+import { buttonClass } from "@/components/ui/button-class";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { logger } from "@/lib/client-logger";
@@ -174,15 +175,15 @@ export default function RandomSignagePage() {
               unoptimized
             />
 
-            <div className="absolute bottom-8 left-8 bg-black/50 backdrop-blur-md p-4 rounded-xl text-white max-w-2xl">
+            <div className="absolute bottom-8 left-8 animate-pop max-w-2xl -rotate-1 rounded-2xl bg-ink px-6 py-4 text-outline">
               {currentMedia.caption && (
-                <p className="text-xl font-medium mb-2">
+                <p className="lettering mb-2 text-3xl leading-tight">
                   {currentMedia.caption}
                 </p>
               )}
               <div className="flex items-center gap-3">
                 <UserAvatar user={currentMedia.uploadedBy} size="sm" />
-                <p className="text-sm text-zinc-300">
+                <p className="text-lg font-bold">
                   Photo by {currentMedia.uploadedBy.name}
                 </p>
               </div>
@@ -191,7 +192,7 @@ export default function RandomSignagePage() {
         ) : (
           <div className="flex flex-col items-center gap-4">
             <LoadingSpinner size="xl" />
-            <p className="text-zinc-400">Loading photos...</p>
+            <p className="text-ink-2">Loading photos...</p>
           </div>
         )}
 
@@ -200,55 +201,55 @@ export default function RandomSignagePage() {
         >
           <button
             onClick={() => setIsPaused(!isPaused)}
-            className="bg-black/50 backdrop-blur text-white p-3 rounded-full hover:bg-white/20 transition-colors"
+            className="rounded-full bg-ink p-3 text-outline transition-transform duration-300 ease-spring hover:scale-110 active:scale-90"
             title={isPaused ? "Resume" : "Pause"}
           >
             {isPaused ? (
-              <HiPlay className="w-6 h-6" />
+              <IconPlayerPlayFilled className="w-6 h-6" />
             ) : (
-              <HiPause className="w-6 h-6" />
+              <IconPlayerPauseFilled className="w-6 h-6" />
             )}
           </button>
           <button
             onClick={advanceSlide}
-            className="bg-black/50 backdrop-blur text-white p-3 rounded-full hover:bg-white/20 transition-colors"
+            className="rounded-full bg-ink p-3 text-outline transition-transform duration-300 ease-spring hover:scale-110 active:scale-90"
             title="Skip"
           >
-            <HiForward className="w-6 h-6" />
+            <IconPlayerSkipForwardFilled className="w-6 h-6" />
           </button>
           <button
             onClick={() => {
               setIsPlaying(false);
               setIsPaused(false);
             }}
-            className="bg-black/50 backdrop-blur text-white p-3 rounded-full hover:bg-white/20 transition-colors"
+            className="rounded-full bg-ink p-3 text-outline transition-transform duration-300 ease-spring hover:scale-110 active:scale-90"
             title="Stop"
           >
-            <HiStop className="w-6 h-6" />
+            <IconPlayerStopFilled className="w-6 h-6" />
           </button>
         </div>
       </div>
     );
   }
   return (
-    <div className="min-h-screen bg-black text-white p-8 flex flex-col items-center justify-center">
+    <div className="min-h-dvh bg-canvas text-ink p-8 flex flex-col items-center justify-center">
       <div className="max-w-md w-full space-y-8">
         <div className="flex items-center justify-between">
           <Link
             prefetch={false}
             href="/sign"
-            className="text-zinc-400 hover:text-white transition-colors"
+            className="text-ink-2 hover:text-white transition-colors"
           >
-            <HiArrowLeft className="w-6 h-6" />
+            <IconArrowLeft className="w-6 h-6" />
           </Link>
-          <h1 className="text-3xl font-bold">Random Photos</h1>
+          <h1 className="lettering text-4xl leading-tight">Slideshow</h1>
           <div className="w-6" />
         </div>
 
-        <div className="bg-zinc-900 p-6 rounded-2xl border border-zinc-800 space-y-6">
+        <div className="space-y-5">
           <div>
-            <label className="block text-sm font-medium text-zinc-400 mb-2">
-              Interval (seconds)
+            <label className="mb-1.5 block text-[15px] font-bold text-ink">
+              Seconds per photo
             </label>
             <input
               type="number"
@@ -260,22 +261,22 @@ export default function RandomSignagePage() {
                   interval: parseInt(e.target.value, 10) || 5,
                 })
               }
-              className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-red-600"
+              className="h-12 w-full rounded-ctl bg-raised px-4 text-[15px] font-semibold text-ink "
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-zinc-400 mb-2">
-              Filter by Series (Optional)
+            <label className="mb-1.5 block text-[15px] font-bold text-ink">
+              Folder
             </label>
             <select
               value={config.seriesId}
               onChange={(e) =>
                 setConfig({ ...config, seriesId: e.target.value, eventId: "" })
               }
-              className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-red-600"
+              className="h-12 w-full rounded-ctl bg-raised px-4 text-[15px] font-semibold text-ink "
             >
-              <option value="">All Series</option>
+              <option value="">All folders</option>
               {options.series.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -285,17 +286,17 @@ export default function RandomSignagePage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-zinc-400 mb-2">
-              Filter by Event (Optional)
+            <label className="mb-1.5 block text-[15px] font-bold text-ink">
+              Album
             </label>
             <select
               value={config.eventId}
               onChange={(e) =>
                 setConfig({ ...config, eventId: e.target.value })
               }
-              className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-red-600"
+              className="h-12 w-full rounded-ctl bg-raised px-4 text-[15px] font-semibold text-ink "
             >
-              <option value="">All Events</option>
+              <option value="">All albums</option>
               {options.events
                 .filter(
                   (e) => !config.seriesId || e.seriesId === config.seriesId,
@@ -316,13 +317,13 @@ export default function RandomSignagePage() {
               onChange={(e) =>
                 setConfig({ ...config, fitToScreen: e.target.checked })
               }
-              className="w-5 h-5 rounded-lg border-zinc-800 bg-zinc-950 text-red-600 focus:ring-red-600 focus:ring-offset-0"
+              className="w-5 h-5 rounded-lg border-line bg-surface text-danger "
             />
             <label
               htmlFor="fitToScreen"
-              className="text-sm font-medium text-zinc-400 select-none cursor-pointer"
+              className="text-[15px] font-bold text-ink select-none cursor-pointer"
             >
-              Fit to screen (Scale to fill)
+              Fill the screen (crops photos)
             </label>
           </div>
 
@@ -336,10 +337,10 @@ export default function RandomSignagePage() {
               params.set("start", "true");
               router.push(`/sign/random?${params.toString()}`);
             }}
-            className="w-full bg-red-600 text-white font-bold py-3 rounded-xl hover:bg-red-700 transition-colors flex items-center justify-center gap-2"
+            className={buttonClass("primary", "lg", "w-full")}
           >
-            <HiPlay className="w-5 h-5" />
-            Start Slideshow
+            <IconPlayerPlayFilled className="w-5 h-5" />
+            Start slideshow
           </button>
         </div>
       </div>

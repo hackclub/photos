@@ -1,5 +1,4 @@
 "use client";
-import { IconPhoto } from "@tabler/icons-react";
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import { useDropzone } from "react-dropzone";
@@ -13,6 +12,7 @@ import ConfirmModal from "@/components/ui/ConfirmModal";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { cn } from "@/lib/cn";
+import { plainError } from "@/lib/plain-error";
 
 interface BannerUploadProps {
   type: "event" | "series";
@@ -28,7 +28,6 @@ export default function BannerUpload({
   onUploadSuccess,
   onDeleteSuccess,
 }: BannerUploadProps) {
-  const noun = type === "series" ? "folder" : "album";
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -119,23 +118,23 @@ export default function BannerUpload({
     }
   };
   return (
-    <div>
+    <div className="mb-5">
       <div
         {...getRootProps()}
         className={cn(
-          "relative aspect-video w-full overflow-hidden rounded-ctl border bg-surface transition-colors",
-          previewUrl ? "border-line" : "border-dashed border-line-strong",
-          isDragActive && "border-ink bg-raised",
+          "relative w-full overflow-hidden rounded-panel bg-surface transition-[background-color,scale] duration-300 ease-spring",
+          previewUrl ? "aspect-[8/3]" : "h-28",
+          isDragActive && "scale-[1.02] bg-raised",
         )}
       >
         <input {...getInputProps()} />
         {previewUrl ? (
           <Image
             src={previewUrl}
-            alt="Banner preview"
+            alt="Banner"
             fill
             className="object-cover"
-            sizes="(max-width: 768px) 100vw, 672px"
+            sizes="(max-width: 768px) 100vw, 768px"
             unoptimized
           />
         ) : (
@@ -143,15 +142,9 @@ export default function BannerUpload({
             type="button"
             onClick={open}
             disabled={uploading}
-            className="flex size-full flex-col items-center justify-center gap-2 text-ink-3 transition-colors hover:text-ink-2"
+            className="size-full text-[15px] font-semibold text-ink-2 transition-colors hover:text-ink"
           >
-            <IconPhoto size={28} stroke={1.5} />
-            <span className="text-sm text-ink-2">
-              {isDragActive
-                ? "Drop to upload"
-                : "Drop an image, or click to browse"}
-            </span>
-            <span className="text-xs">JPG, PNG, WebP or GIF, up to 10 MB</span>
+            {isDragActive ? "Let go!" : "Add a banner"}
           </button>
         )}
         {uploading ? (
@@ -160,42 +153,45 @@ export default function BannerUpload({
           </div>
         ) : null}
       </div>
+      {previewUrl ? (
+        <div className="-mx-3 mt-1 flex">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={open}
+            disabled={uploading || deleting}
+          >
+            Change banner
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setShowDeleteModal(true)}
+            disabled={uploading || deleting}
+          >
+            {deleting ? (
+              <LoadingSpinner size="sm" label="Removing" />
+            ) : (
+              "Remove"
+            )}
+          </Button>
+        </div>
+      ) : null}
 
-      <div className="mt-2.5 flex items-center justify-between gap-3">
-        <p className="text-xs text-ink-3">
-          Shown at the top of this {noun}. Resized to 2000px wide.
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-danger">
+          {plainError(error)}
         </p>
-        {previewUrl ? (
-          <div className="flex shrink-0 gap-2">
-            <Button size="sm" onClick={open} disabled={uploading || deleting}>
-              Replace
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setShowDeleteModal(true)}
-              disabled={uploading || deleting}
-            >
-              {deleting ? (
-                <LoadingSpinner size="sm" label="Removing…" />
-              ) : (
-                "Remove"
-              )}
-            </Button>
-          </div>
-        ) : null}
-      </div>
-
-      {error ? <p className="mt-2 text-xs text-red-400">{error}</p> : null}
+      ) : null}
 
       <ConfirmModal
         isOpen={showDeleteModal}
         onClose={() => setShowDeleteModal(false)}
         onConfirm={handleDeleteConfirm}
-        title="Remove banner"
-        message="Remove this banner image? This cannot be undone."
-        confirmText="Remove banner"
-        cancelText="Cancel"
+        title="Remove the banner?"
+        message="You can always add another one."
+        confirmText="Remove it"
+        cancelText="Keep it"
         danger={true}
         timerSeconds={0}
         disabled={deleting}

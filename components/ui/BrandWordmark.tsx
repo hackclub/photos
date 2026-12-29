@@ -10,10 +10,10 @@ export function BrandWordmark({
 }) {
   return (
     <img
-      src="/brand/wordmark.png"
+      src="/brand/wordmark.webp"
       alt={decorative ? "" : "Hack Club Photos"}
-      width={1200}
-      height={594}
+      width={384}
+      height={190}
       className={cn("block h-auto max-w-full object-contain", className)}
     />
   );

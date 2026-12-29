@@ -7,10 +7,10 @@ export default function BannedPage() {
   const { signOut } = useAuth();
   return (
     <StatusCard
-      title="Your account is banned"
-      description="Contact an admin if you think this is a mistake."
+      title="You're banned"
+      description="Think that's a mistake? Talk to an admin."
       actions={
-        <Button onClick={signOut} className="w-full">
+        <Button size="lg" onClick={signOut}>
           Sign out
         </Button>
       }

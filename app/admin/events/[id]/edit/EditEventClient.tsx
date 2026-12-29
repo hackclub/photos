@@ -29,7 +29,6 @@ import {
 } from "@/components/admin/EventFormFields";
 import {
   DangerZone,
-  FormHeader,
   FormPage,
   FormSection,
   inputClass,
@@ -43,6 +42,7 @@ import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 import { cn } from "@/lib/cn";
 import type { eventAdmins, events, series } from "@/lib/db/schema";
+import { plainError } from "@/lib/plain-error";
 import type { PublicUser } from "@/lib/user-display";
 
 interface EditEventClientProps {
@@ -69,6 +69,7 @@ export default function EditEventClient({
 }: EditEventClientProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [problem, setProblem] = useState("");
   const [eventSlug] = useState(event.slug);
   const [inviteCode, setInviteCode] = useState(event.inviteCode || "");
   const [copied, setCopied] = useState<"invite" | "qr" | null>(null);
@@ -105,14 +106,14 @@ export default function EditEventClient({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const nextErrors: Record<string, string> = {};
-    if (!formData.name.trim()) nextErrors.name = "Album name is required";
-    if (!formData.slug.trim()) nextErrors.slug = "URL slug is required";
+    if (!formData.name.trim()) nextErrors.name = "It needs a name.";
+    if (!formData.slug.trim()) nextErrors.slug = "It needs a link.";
     else if (!/^[a-z0-9-]+$/.test(formData.slug))
-      nextErrors.slug =
-        "Slug can only contain lowercase letters, numbers, and hyphens";
+      nextErrors.slug = "Only letters, numbers and dashes.";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
     setLoading(true);
+    setProblem("");
     try {
       const result = await updateEvent(event.id, formData);
       if (result.success && result.event) {
@@ -124,7 +125,7 @@ export default function EditEventClient({
       logger.error("Error updating album:", error);
       const message =
         error instanceof Error ? error.message : "Failed to update album";
-      alert(message);
+      setProblem(plainError(message));
     } finally {
       setLoading(false);
     }
@@ -155,7 +156,11 @@ export default function EditEventClient({
       }
       await reloadAdmins();
     } catch (error: unknown) {
-      alert(error instanceof Error ? error.message : "An error occurred");
+      setProblem(
+        plainError(
+          error instanceof Error ? error.message : "An error occurred",
+        ),
+      );
     } finally {
       setAddingAdmin(false);
     }
@@ -169,7 +174,11 @@ export default function EditEventClient({
       await reloadAdmins();
       return true;
     } catch (error: unknown) {
-      alert(error instanceof Error ? error.message : "An error occurred");
+      setProblem(
+        plainError(
+          error instanceof Error ? error.message : "An error occurred",
+        ),
+      );
       return false;
     }
   };
@@ -183,7 +192,11 @@ export default function EditEventClient({
         current.filter((admin) => admin.slackId !== slackId),
       );
     } catch (error: unknown) {
-      alert(error instanceof Error ? error.message : "An error occurred");
+      setProblem(
+        plainError(
+          error instanceof Error ? error.message : "An error occurred",
+        ),
+      );
     }
   };
   const handleRemoveAdminConfirm = async () => {
@@ -195,7 +208,7 @@ export default function EditEventClient({
       setAdmins(admins.filter((a) => a.userId !== adminToRemove));
     } catch (error) {
       logger.error("Error removing admin:", error);
-      alert("Failed to remove admin");
+      setProblem(plainError("Failed to remove admin"));
     } finally {
       setAdminToRemove(null);
     }
@@ -211,7 +224,11 @@ export default function EditEventClient({
       router.refresh();
     } catch (error) {
       logger.error("Error deleting album:", error);
-      alert(error instanceof Error ? error.message : "Failed to delete album");
+      setProblem(
+        plainError(
+          error instanceof Error ? error.message : "Failed to delete album",
+        ),
+      );
       setDeleting(false);
       setShowDelete(false);
     }
@@ -231,7 +248,7 @@ export default function EditEventClient({
       setCopied(which);
       setTimeout(() => setCopied(null), 2000);
     } catch (_error) {
-      alert("Failed to copy link");
+      setProblem(plainError("Failed to copy link"));
     }
   };
   const handleRegenerateInviteCode = async () => {
@@ -244,7 +261,7 @@ export default function EditEventClient({
       setInviteCode(result.inviteCode);
     } catch (error) {
       logger.error("Error regenerating invite code:", error);
-      alert("Failed to regenerate invite code");
+      setProblem(plainError("Failed to regenerate invite code"));
     } finally {
       setRegeneratingInvite(false);
     }
@@ -296,7 +313,7 @@ export default function EditEventClient({
             ) : (
               <IconRefresh size={14} stroke={1.75} />
             )}
-            Regenerate
+            New link
           </button>
         </div>
         <div className="flex gap-2">
@@ -315,21 +332,31 @@ export default function EditEventClient({
             {copied === "invite" ? "Copied" : "Copy"}
           </Button>
         </div>
-        <p className="mt-1.5 text-xs text-ink-3">
-          Regenerating invalidates the old link.
+        <p className="mt-1.5 text-[13px] text-ink-2">
+          The old one stops working if you make a new one.
         </p>
       </div>
     ) : (
-      <p className="text-xs text-ink-3">
-        Save this album to generate an invite link.
-      </p>
+      <p className="text-[13px] text-ink-2">You get the link once you save.</p>
     )
   ) : null;
 
   return (
     <FormPage>
-      <FormHeader title="Edit album" description={event.name} />
       <form onSubmit={handleSubmit}>
+        <BannerUpload
+          type="event"
+          id={event.id}
+          currentBannerS3Key={bannerS3Key}
+          onUploadSuccess={(s3Key) => {
+            setBannerS3Key(s3Key);
+            refetchEventData();
+          }}
+          onDeleteSuccess={() => {
+            setBannerS3Key(null);
+            refetchEventData();
+          }}
+        />
         <EventFormFields
           data={formData}
           setData={(updater) => {
@@ -342,33 +369,7 @@ export default function EditEventClient({
           inviteExtras={inviteExtras}
         />
 
-        <FormSection
-          title="Banner"
-          description="A wide image shown at the top of the album."
-        >
-          <BannerUpload
-            type="event"
-            id={event.id}
-            currentBannerS3Key={bannerS3Key}
-            onUploadSuccess={(s3Key) => {
-              setBannerS3Key(s3Key);
-              refetchEventData();
-            }}
-            onDeleteSuccess={() => {
-              setBannerS3Key(null);
-              refetchEventData();
-            }}
-          />
-        </FormSection>
-
-        <FormSection
-          title="Share"
-          description={
-            formData.requiresInvite
-              ? "This QR code includes the invite code."
-              : "Scan to open this album and start adding photos."
-          }
-        >
+        <FormSection title="Share">
           <div className="flex flex-col gap-5 sm:flex-row">
             <div className="shrink-0 self-start rounded-ctl bg-white p-2.5">
               <QRCodeSVG
@@ -411,10 +412,7 @@ export default function EditEventClient({
         </FormSection>
 
         {isGlobalAdmin || isSeriesAdmin ? (
-          <FormSection
-            title="Admins"
-            description="People who can manage this album's settings and photos."
-          >
+          <FormSection title="Admins">
             <AdminsPanel
               admins={admins}
               pendingAdmins={pendingAdmins}
@@ -424,14 +422,13 @@ export default function EditEventClient({
               onAddPending={handleAddPendingAdmin}
               onRemoveUser={setAdminToRemove}
               onRemovePending={handleRemovePendingAdmin}
-              note="Album admins can manage settings and photos. Global admins always have full access."
             />
           </FormSection>
         ) : null}
 
         <DangerZone
           title="Delete album"
-          description="Permanently deletes this album and every photo in it."
+          description="And every photo in it, for everyone."
           action={
             <Button variant="danger" onClick={() => setShowDelete(true)}>
               Delete album
@@ -440,6 +437,11 @@ export default function EditEventClient({
         />
 
         <StickyFooter>
+          {problem ? (
+            <p role="alert" className="mr-auto text-sm text-danger">
+              {problem}
+            </p>
+          ) : null}
           <Link
             prefetch={false}
             href="/admin/events"
@@ -448,11 +450,7 @@ export default function EditEventClient({
             Cancel
           </Link>
           <Button type="submit" variant="primary" disabled={loading}>
-            {loading ? (
-              <LoadingSpinner size="sm" label="Saving…" />
-            ) : (
-              "Save changes"
-            )}
+            {loading ? <LoadingSpinner size="sm" label="Saving…" /> : "Save"}
           </Button>
         </StickyFooter>
       </form>
@@ -461,17 +459,17 @@ export default function EditEventClient({
         isOpen={adminToRemove !== null}
         onClose={() => setAdminToRemove(null)}
         onConfirm={handleRemoveAdminConfirm}
-        title="Remove admin"
-        message="This person will lose access to manage this album."
-        confirmText="Remove admin"
+        title="Remove this admin?"
+        message="They can't change this album anymore."
+        confirmText="Remove"
         timerSeconds={0}
       />
       <ConfirmModal
         isOpen={showDelete}
         onClose={() => setShowDelete(false)}
         onConfirm={handleDelete}
-        title="Delete album"
-        message={`Delete "${event.name}" and every photo in it? This cannot be undone.`}
+        title="Delete this album?"
+        message={`"${event.name}" and every photo in it are gone for good.`}
         confirmText={
           deleting ? (
             <LoadingSpinner size="sm" label="Deleting…" />

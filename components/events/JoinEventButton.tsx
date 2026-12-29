@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { joinEvent } from "@/app/actions/events";
 import { buttonClass } from "@/components/ui/button-class";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { plainError } from "@/lib/plain-error";
 
 interface Props {
   eventId: string;
@@ -16,9 +17,11 @@ export default function JoinEventButton({ eventId, requiresInvite }: Props) {
   const [showInviteInput, setShowInviteInput] = useState(false);
   const [inviteCode, setInviteCode] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const handleJoin = useCallback(
     async (codeOverride?: string) => {
       setLoading(true);
+      setError("");
       track("event_join_started", {
         event_id: eventId,
         requires_invite: requiresInvite,
@@ -44,7 +47,7 @@ export default function JoinEventButton({ eventId, requiresInvite }: Props) {
             requires_invite: requiresInvite,
             error: result.error || "unknown",
           });
-          alert(result.error || "Failed to join album");
+          setError(plainError(result.error));
         }
       } catch (_error) {
         track("event_join_failed", {
@@ -52,7 +55,7 @@ export default function JoinEventButton({ eventId, requiresInvite }: Props) {
           requires_invite: requiresInvite,
           error: "client_exception",
         });
-        alert("Failed to join album");
+        setError("Couldn't join. Try again?");
       } finally {
         setLoading(false);
       }
@@ -68,49 +71,63 @@ export default function JoinEventButton({ eventId, requiresInvite }: Props) {
       }
     }
   }, [searchParams, requiresInvite, handleJoin]);
+  const problem = error ? (
+    <p role="alert" className="mt-2 text-sm text-danger">
+      {error}
+    </p>
+  ) : null;
   if (requiresInvite && !showInviteInput) {
     return (
-      <button
-        type="button"
-        onClick={() => {
-          track("event_invite_prompt_opened", { event_id: eventId });
-          setShowInviteInput(true);
-        }}
-        className={buttonClass("primary")}
-      >
-        Join album (invite required)
-      </button>
+      <div>
+        <button
+          type="button"
+          onClick={() => {
+            track("event_invite_prompt_opened", { event_id: eventId });
+            setShowInviteInput(true);
+          }}
+          className={buttonClass("primary")}
+        >
+          Join with an invite
+        </button>
+        {problem}
+      </div>
     );
   }
   if (requiresInvite && showInviteInput) {
     return (
-      <div className="flex items-center gap-2">
-        <input
-          type="text"
-          value={inviteCode}
-          onChange={(e) => setInviteCode(e.target.value)}
-          placeholder="Enter invite code"
-          className="h-9 rounded-ctl border border-line bg-canvas px-3 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-line-strong"
-        />
-        <button
-          type="button"
-          onClick={() => handleJoin()}
-          disabled={loading || !inviteCode}
-          className={buttonClass("primary")}
-        >
-          {loading ? <LoadingSpinner size="sm" label="Joining…" /> : "Join"}
-        </button>
+      <div>
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={inviteCode}
+            onChange={(e) => setInviteCode(e.target.value)}
+            placeholder="Invite code"
+            className="h-10 w-44 rounded-full bg-outline px-4 text-sm font-semibold text-ink placeholder:text-ink-3"
+          />
+          <button
+            type="button"
+            onClick={() => handleJoin()}
+            disabled={loading || !inviteCode}
+            className={buttonClass("primary")}
+          >
+            {loading ? <LoadingSpinner size="sm" label="Joining…" /> : "Join"}
+          </button>
+        </div>
+        {problem}
       </div>
     );
   }
   return (
-    <button
-      type="button"
-      onClick={() => handleJoin()}
-      disabled={loading}
-      className={buttonClass("primary")}
-    >
-      {loading ? <LoadingSpinner size="sm" label="Joining…" /> : "Join album"}
-    </button>
+    <div>
+      <button
+        type="button"
+        onClick={() => handleJoin()}
+        disabled={loading}
+        className={buttonClass("primary")}
+      >
+        {loading ? <LoadingSpinner size="sm" label="Joining…" /> : "Join album"}
+      </button>
+      {problem}
+    </div>
   );
 }

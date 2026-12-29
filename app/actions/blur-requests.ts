@@ -18,6 +18,7 @@ import {
   searchFaceScanInEvent,
 } from "@/lib/face-indexing";
 import { logger } from "@/lib/logger";
+import { publishApprovedDerivatives } from "@/lib/media/derivatives";
 import {
   createSharp,
   MAX_BUFFERED_IMAGE_BYTES,
@@ -252,7 +253,7 @@ async function submitBlurRequestsForUser(
       }
     }
 
-    for (const submission of submissions) {
+    const make = async (submission: BlurSubmission) => {
       const item = mediaById.get(submission.mediaId)!;
       const rendered = submission.previewDataUrl
         ? decodeDataUrl(submission.previewDataUrl)
@@ -298,6 +299,10 @@ async function submitBlurRequestsForUser(
         mediaId: item.id,
       });
       revalidatePath(`/events/${item.event.slug}`);
+    };
+    // A few at a time: quicker than one by one, without running out of memory.
+    for (let i = 0; i < submissions.length; i += 3) {
+      await Promise.all(submissions.slice(i, i + 3).map(make));
     }
     revalidateTag("media", "default");
     revalidatePath("/admin/blur-requests");
@@ -540,9 +545,11 @@ export async function resolveBlurRequest(
   if (!request) return { success: false, error: "Request not found" };
   let blurredS3Key = request.blurredS3Key;
   let thumbnailS3Key = request.blurredThumbnailS3Key;
+  let approvedBytes: Buffer | undefined;
   const finalRegions = regions ?? (request.regions as BlurRegion[]);
   if (status === "approved" && replacementDataUrl) {
     const { mimeType, buffer } = decodeDataUrl(replacementDataUrl);
+    approvedBytes = buffer;
     const ext =
       mimeType === "image/png"
         ? "png"
@@ -568,6 +575,7 @@ export async function resolveBlurRequest(
       request.media.mimeType,
     );
     const buffer = rendered.buffer;
+    approvedBytes = buffer;
     const finalMimeType = rendered.mimeType;
     const ext =
       finalMimeType === "image/png"
@@ -638,6 +646,16 @@ export async function resolveBlurRequest(
   }
   await auditLog(user.id, "update", "blur_request", requestId, { status });
   if (status === "approved") {
+    await publishApprovedDerivatives(
+      request.mediaId,
+      blurredS3Key,
+      approvedBytes,
+    ).catch((error) =>
+      logger.error(
+        { mediaId: request.mediaId, error },
+        "Failed to replace unblurred derivatives",
+      ),
+    );
     await rebuildEventFaceIndex(request.media.eventId).catch((error) =>
       logger.error("Failed to rebuild face index after blur approval", error),
     );

@@ -29,14 +29,18 @@ import {
 
 const RECENT_KEY = "photos.recentSearches";
 
-export function useRecentSearches() {
-  const [recent, setRecent] = useState<string[]>([]);
-  useEffect(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
-      if (Array.isArray(stored)) setRecent(stored.slice(0, 8));
-    } catch {}
-  }, []);
+function storedSearches(): string[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(stored) ? stored.slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+
+function useRecentSearches() {
+  // The box only ever appears in the browser, so its first frame has these.
+  const [recent, setRecent] = useState(storedSearches);
   const remember = useCallback((query: string) => {
     const clean = query.trim();
     if (!clean) return;
@@ -121,7 +125,10 @@ export function SearchBox({
 }) {
   const input = useRef<HTMLInputElement | null>(null);
   const [caret, setCaret] = useState(value.length);
-  const [focused, setFocused] = useState(false);
+  // A dialog opens with its list already there. Waiting for the focus event
+  // would draw it empty first and then jump to full height.
+  const dialog = surface === "dialog";
+  const [focused, setFocused] = useState(dialog);
   const [active, setActive] = useState(-1);
   const [remote, setRemote] = useState<Suggestion[]>([]);
   const { recent, remember, clear } = useRecentSearches();
@@ -258,15 +265,15 @@ export function SearchBox({
           surface === "dialog"
             ? "h-16 bg-transparent px-5"
             : cn(
-                "rounded-full border border-line bg-surface focus-within:border-line-strong",
+                "rounded-full bg-raised ring-ink transition-shadow focus-within:bg-hover",
                 lg ? "h-14" : "h-12",
               ),
         )}
       >
         <IconSearch
-          size={lg ? 21 : 19}
-          stroke={1.75}
-          className="shrink-0 text-ink-3"
+          size={lg ? 23 : 19}
+          stroke={2.25}
+          className="shrink-0 text-ink"
         />
         <input
           data-search-input
@@ -286,7 +293,9 @@ export function SearchBox({
             )
           }
           onFocus={() => setFocused(true)}
-          onBlur={() => setTimeout(() => setFocused(false), 120)}
+          onBlur={() => {
+            if (!dialog) setTimeout(() => setFocused(false), 120);
+          }}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown" && showList) {
               event.preventDefault();
@@ -302,14 +311,14 @@ export function SearchBox({
               if (active >= 0 && options[active]) choose(options[active]);
               else submit();
             } else if (event.key === "Escape") {
-              if (showList) setFocused(false);
+              if (showList && !dialog) setFocused(false);
               else onEscape?.();
             }
           }}
           placeholder={placeholder}
           className={cn(
             "h-full min-w-0 flex-1 bg-transparent text-ink placeholder:text-ink-3",
-            lg ? "text-base" : "text-[15px]",
+            lg ? "text-lg font-medium" : "text-[15px] font-medium",
           )}
         />
         {value ? (
@@ -323,7 +332,7 @@ export function SearchBox({
             }}
             className="text-ink-3 hover:text-ink"
           >
-            <IconX size={18} />
+            <IconX size={19} stroke={2.5} />
           </button>
         ) : null}
         {trailing}
@@ -334,7 +343,7 @@ export function SearchBox({
           className={
             surface === "dialog"
               ? "overflow-hidden border-t border-line"
-              : "mt-2 overflow-hidden rounded-panel border border-line-strong bg-raised shadow-2xl"
+              : "mt-2 overflow-hidden rounded-panel bg-raised shadow-2xl"
           }
         >
           <ul className="max-h-[22rem] overflow-y-auto py-1">
@@ -343,18 +352,18 @@ export function SearchBox({
                 {index === (value.trim() ? 0 : recent.length) &&
                 option.kind === "operator" &&
                 !value.trim() ? (
-                  <p className="px-4 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wider text-ink-3">
-                    Search operators
+                  <p className="lettering px-4 pb-1 pt-3 text-base text-ink">
+                    Filters
                   </p>
                 ) : null}
                 {index === 0 && option.kind === "recent" ? (
-                  <div className="flex items-center justify-between px-4 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wider text-ink-3">
+                  <div className="lettering flex items-center justify-between px-4 pb-1 pt-2 text-base text-ink">
                     Recent
                     <button
                       type="button"
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={clear}
-                      className="normal-case tracking-normal hover:text-ink-2"
+                      className="font-sans text-[13px] font-bold text-ink-3 hover:text-ink"
                     >
                       Clear
                     </button>
@@ -375,7 +384,7 @@ export function SearchBox({
               </li>
             ))}
           </ul>
-          <p className="border-t border-line px-4 py-2 text-xs text-ink-3">
+          <p className="border-t border-line px-4 py-2 text-[13px] text-ink-2">
             <kbd className="font-mono">Tab</kbd> to complete ·{" "}
             <kbd className="font-mono">↑↓</kbd> to move ·{" "}
             <kbd className="font-mono">Enter</kbd> to search
@@ -406,7 +415,7 @@ function OptionRow({ option }: { option: Option }) {
         <span className="min-w-0 flex-1 truncate text-sm text-ink-2">
           {option.operator.description}
         </span>
-        <span className="hidden shrink-0 font-mono text-xs text-ink-3 sm:block">
+        <span className="hidden shrink-0 font-mono text-[13px] text-ink-2 sm:block">
           {option.operator.example}
         </span>
       </>
@@ -430,7 +439,7 @@ function OptionRow({ option }: { option: Option }) {
         {option.label}
       </span>
       {option.hint ? (
-        <span className="shrink-0 text-xs text-ink-3">{option.hint}</span>
+        <span className="shrink-0 text-[13px] text-ink-2">{option.hint}</span>
       ) : null}
     </>
   );

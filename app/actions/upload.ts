@@ -53,6 +53,7 @@ import {
 } from "@/lib/multipart-sessions";
 import { can, getUserContext } from "@/lib/policy";
 import { publicMedia } from "@/lib/public-data";
+import { enqueueDerivatives } from "@/lib/queues/topics";
 import { checkStorageLimit } from "@/lib/storage";
 
 const MEDIA_KEY_PATTERN = /^media\/([0-9a-f-]{36})\/[A-Za-z0-9._-]+$/i;
@@ -608,14 +609,17 @@ export async function finalizeUpload(
     after(async () => {
       // Heavy, non-blocking work happens after the upload is already visible.
       if (data.mimeType.startsWith("image/")) {
-        await ensureDerivative({
-          mediaId,
-          sourceKey: data.s3Key,
-          tag: "none",
-          kind: "d",
-        }).catch((error) => {
-          logger.error({ mediaId, error }, "display derivative failed");
-        });
+        const queued = await enqueueDerivatives({ mediaId });
+        if (!queued) {
+          await ensureDerivative({
+            mediaId,
+            sourceKey: data.s3Key,
+            tag: "none",
+            kind: "d",
+          }).catch((error) => {
+            logger.error({ mediaId, error }, "display derivative failed");
+          });
+        }
       } else if (data.mimeType.startsWith("video/")) {
         await enrichVideoMetadata(mediaId, data.s3Key);
       }

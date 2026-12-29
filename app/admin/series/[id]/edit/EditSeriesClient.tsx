@@ -13,7 +13,6 @@ import { deleteSeries, getSeries, updateSeries } from "@/app/actions/series";
 import { AdminsPanel } from "@/components/admin/AdminsPanel";
 import {
   DangerZone,
-  FormHeader,
   FormPage,
   FormSection,
   StickyFooter,
@@ -29,6 +28,7 @@ import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 import type { series, seriesAdmins } from "@/lib/db/schema";
+import { plainError } from "@/lib/plain-error";
 import type { PublicUser } from "@/lib/user-display";
 
 interface EditSeriesClientProps {
@@ -51,6 +51,7 @@ export default function EditSeriesClient({
 }: EditSeriesClientProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [problem, setProblem] = useState("");
   const [admins, setAdmins] =
     useState<
       (typeof seriesAdmins.$inferSelect & {
@@ -75,13 +76,12 @@ export default function EditSeriesClient({
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
     if (!formData.name.trim()) {
-      newErrors.name = "Folder name is required";
+      newErrors.name = "It needs a name.";
     }
     if (!formData.slug.trim()) {
-      newErrors.slug = "URL slug is required";
+      newErrors.slug = "It needs a link.";
     } else if (!/^[a-z0-9-]+$/.test(formData.slug)) {
-      newErrors.slug =
-        "Slug can only contain lowercase letters, numbers, and hyphens";
+      newErrors.slug = "Only letters, numbers and dashes.";
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -92,6 +92,7 @@ export default function EditSeriesClient({
       return;
     }
     setLoading(true);
+    setProblem("");
     try {
       const result = await updateSeries(series.id, formData);
       if (result.success && result.series) {
@@ -103,7 +104,7 @@ export default function EditSeriesClient({
       logger.error("Error updating folder:", error);
       const message =
         error instanceof Error ? error.message : "Failed to update folder";
-      alert(message);
+      setProblem(plainError(message));
     } finally {
       setLoading(false);
     }
@@ -134,7 +135,11 @@ export default function EditSeriesClient({
       }
       await reloadAdmins();
     } catch (error: unknown) {
-      alert(error instanceof Error ? error.message : "An error occurred");
+      setProblem(
+        plainError(
+          error instanceof Error ? error.message : "An error occurred",
+        ),
+      );
     } finally {
       setAddingAdmin(false);
     }
@@ -148,7 +153,11 @@ export default function EditSeriesClient({
       await reloadAdmins();
       return true;
     } catch (error: unknown) {
-      alert(error instanceof Error ? error.message : "An error occurred");
+      setProblem(
+        plainError(
+          error instanceof Error ? error.message : "An error occurred",
+        ),
+      );
       return false;
     }
   };
@@ -165,7 +174,11 @@ export default function EditSeriesClient({
         current.filter((admin) => admin.slackId !== slackId),
       );
     } catch (error: unknown) {
-      alert(error instanceof Error ? error.message : "An error occurred");
+      setProblem(
+        plainError(
+          error instanceof Error ? error.message : "An error occurred",
+        ),
+      );
     }
   };
   const handleRemoveAdminConfirm = async () => {
@@ -177,7 +190,7 @@ export default function EditSeriesClient({
       setAdmins(admins.filter((a) => a.userId !== adminToRemove));
     } catch (error) {
       logger.error("Error removing admin:", error);
-      alert("Failed to remove admin");
+      setProblem(plainError("Failed to remove admin"));
     } finally {
       setAdminToRemove(null);
     }
@@ -193,15 +206,31 @@ export default function EditSeriesClient({
       router.refresh();
     } catch (error) {
       logger.error("Error deleting folder:", error);
-      alert(error instanceof Error ? error.message : "Failed to delete folder");
+      setProblem(
+        plainError(
+          error instanceof Error ? error.message : "Failed to delete folder",
+        ),
+      );
       setDeleting(false);
       setShowDelete(false);
     }
   };
   return (
     <FormPage>
-      <FormHeader title="Edit folder" description={series.name} />
       <form onSubmit={handleSubmit}>
+        <BannerUpload
+          type="series"
+          id={series.id}
+          currentBannerS3Key={bannerS3Key}
+          onUploadSuccess={(s3Key) => {
+            setBannerS3Key(s3Key);
+            refetchSeriesData();
+          }}
+          onDeleteSuccess={() => {
+            setBannerS3Key(null);
+            refetchSeriesData();
+          }}
+        />
         <SeriesFormFields
           data={formData}
           setData={(updater) => {
@@ -212,44 +241,19 @@ export default function EditSeriesClient({
           currentSlug={series.slug}
         />
 
-        <FormSection
-          title="Banner"
-          description="A wide image shown at the top of the folder."
-        >
-          <BannerUpload
-            type="series"
-            id={series.id}
-            currentBannerS3Key={bannerS3Key}
-            onUploadSuccess={(s3Key) => {
-              setBannerS3Key(s3Key);
-              refetchSeriesData();
-            }}
-            onDeleteSuccess={() => {
-              setBannerS3Key(null);
-              refetchSeriesData();
-            }}
-          />
-        </FormSection>
-
-        <FormSection
-          title="Albums"
-          description="Create many albums in this folder at once from a list."
-        >
+        <FormSection title="Albums">
           <div>
             <Link
               prefetch={false}
               href={`/admin/series/${series.id}/bulk-create`}
               className={buttonClass("secondary")}
             >
-              Bulk create albums
+              Add a bunch at once
             </Link>
           </div>
         </FormSection>
 
-        <FormSection
-          title="Admins"
-          description="People who can manage this folder and all albums in it."
-        >
+        <FormSection title="Admins">
           <AdminsPanel
             admins={admins}
             pendingAdmins={pendingAdmins}
@@ -259,14 +263,13 @@ export default function EditSeriesClient({
             onAddPending={handleAddPendingAdmin}
             onRemoveUser={setAdminToRemove}
             onRemovePending={handleRemovePendingAdmin}
-            note="Folder admins can manage every album in this folder. Global admins always have full access."
           />
         </FormSection>
 
         {isGlobalAdmin ? (
           <DangerZone
             title="Delete folder"
-            description="Permanently deletes this folder. Albums inside are kept and become standalone."
+            description="The albums in it stay."
             action={
               <Button variant="danger" onClick={() => setShowDelete(true)}>
                 Delete folder
@@ -276,6 +279,11 @@ export default function EditSeriesClient({
         ) : null}
 
         <StickyFooter>
+          {problem ? (
+            <p role="alert" className="mr-auto text-sm text-danger">
+              {problem}
+            </p>
+          ) : null}
           <Link
             prefetch={false}
             href="/admin/series"
@@ -284,11 +292,7 @@ export default function EditSeriesClient({
             Cancel
           </Link>
           <Button type="submit" variant="primary" disabled={loading}>
-            {loading ? (
-              <LoadingSpinner size="sm" label="Saving…" />
-            ) : (
-              "Save changes"
-            )}
+            {loading ? <LoadingSpinner size="sm" label="Saving…" /> : "Save"}
           </Button>
         </StickyFooter>
       </form>
@@ -297,17 +301,17 @@ export default function EditSeriesClient({
         isOpen={adminToRemove !== null}
         onClose={() => setAdminToRemove(null)}
         onConfirm={handleRemoveAdminConfirm}
-        title="Remove admin"
-        message="This person will lose access to manage this folder."
-        confirmText="Remove admin"
+        title="Remove this admin?"
+        message="They can't change this folder anymore."
+        confirmText="Remove"
         timerSeconds={0}
       />
       <ConfirmModal
         isOpen={showDelete}
         onClose={() => setShowDelete(false)}
         onConfirm={handleDelete}
-        title="Delete folder"
-        message={`Delete the folder "${series.name}"? Its albums are kept. This cannot be undone.`}
+        title="Delete this folder?"
+        message={`"${series.name}" is gone for good. Its albums stay.`}
         confirmText={
           deleting ? (
             <LoadingSpinner size="sm" label="Deleting…" />

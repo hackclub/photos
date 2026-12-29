@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createSeries } from "@/app/actions/series";
-import { FormHeader, FormPage, StickyFooter } from "@/components/admin/form";
+import { FormPage, StickyFooter } from "@/components/admin/form";
 import {
   type SeriesFormData,
   SeriesFormFields,
@@ -12,10 +12,12 @@ import { buttonClass } from "@/components/ui/button-class";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
+import { plainError } from "@/lib/plain-error";
 
 export default function NewSeriesClient() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [problem, setProblem] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formData, setFormData] = useState<SeriesFormData>({
     name: "",
@@ -26,13 +28,12 @@ export default function NewSeriesClient() {
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
     if (!formData.name.trim()) {
-      newErrors.name = "Folder name is required";
+      newErrors.name = "It needs a name.";
     }
     if (!formData.slug.trim()) {
-      newErrors.slug = "URL slug is required";
+      newErrors.slug = "It needs a link.";
     } else if (!/^[a-z0-9-]+$/.test(formData.slug)) {
-      newErrors.slug =
-        "Slug can only contain lowercase letters, numbers, and hyphens";
+      newErrors.slug = "Only letters, numbers and dashes.";
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -43,6 +44,7 @@ export default function NewSeriesClient() {
       return;
     }
     setLoading(true);
+    setProblem("");
     try {
       const result = await createSeries(formData);
       if (result.success && result.series) {
@@ -54,17 +56,13 @@ export default function NewSeriesClient() {
       logger.error("Error creating folder:", error);
       const message =
         error instanceof Error ? error.message : "Failed to create folder";
-      alert(message);
+      setProblem(plainError(message));
     } finally {
       setLoading(false);
     }
   };
   return (
     <FormPage>
-      <FormHeader
-        title="New folder"
-        description="Organize related albums under one folder."
-      />
       <form onSubmit={handleSubmit}>
         <SeriesFormFields
           data={formData}
@@ -76,6 +74,11 @@ export default function NewSeriesClient() {
           autoSlug
         />
         <StickyFooter>
+          {problem ? (
+            <p role="alert" className="mr-auto text-sm text-danger">
+              {problem}
+            </p>
+          ) : null}
           <Link
             prefetch={false}
             href="/admin/series"
@@ -85,9 +88,9 @@ export default function NewSeriesClient() {
           </Link>
           <Button type="submit" variant="primary" disabled={loading}>
             {loading ? (
-              <LoadingSpinner size="sm" label="Creating…" />
+              <LoadingSpinner size="sm" label="Making it" />
             ) : (
-              "Create folder"
+              "Make the folder"
             )}
           </Button>
         </StickyFooter>

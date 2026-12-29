@@ -1,9 +1,10 @@
 "use client";
 import { IconDownload } from "@tabler/icons-react";
 import { useRef, useState } from "react";
-import { buttonClass } from "@/components/ui/button-class";
+import { buttonClass, COMPACT } from "@/components/ui/button-class";
 import ServerActionModal from "@/components/ui/ServerActionModal";
 import { logger } from "@/lib/client-logger";
+import { plainError } from "@/lib/plain-error";
 
 interface Props {
   eventId: string;
@@ -57,7 +58,7 @@ export default function DownloadAllButton({
       );
       if (!prepareResponse.ok) {
         const data = await prepareResponse.json();
-        setError(data.error || "Failed to prepare download");
+        setError(plainError(data.error));
         return;
       }
       const { downloadId, fileCount } = await prepareResponse.json();
@@ -79,7 +80,7 @@ export default function DownloadAllButton({
         return;
       }
       logger.error("Download error:", err);
-      setError("Failed to download files. Please try again.");
+      setError("That didn't work. Try again?");
       setPreparing(false);
       setDownloading(false);
     } finally {
@@ -95,34 +96,28 @@ export default function DownloadAllButton({
   };
   return (
     <>
-      <div className="flex flex-col items-end gap-1">
+      <div className="contents">
         <button
           type="button"
           onClick={handleDownload}
           disabled={downloading}
-          title="Up to 10,000 files / 50GB, 3 downloads per hour"
-          className={buttonClass("secondary")}
+          title="Up to 10,000 files or 50 GB. 3 times an hour."
+          className={buttonClass("secondary", "md", COMPACT)}
         >
-          <IconDownload size={16} stroke={1.75} />
-          <span>Download all</span>
+          <IconDownload size={18} stroke={2.5} />
+          <span className="max-sm:sr-only">Download all</span>
         </button>
-        {error && (
-          <p className="text-sm text-red-400 max-w-xs text-right">{error}</p>
-        )}
+        {error && <p className="w-full text-sm font-bold">{error}</p>}
       </div>
 
       <ServerActionModal
         isOpen={preparing || downloading || completed}
         isLoading={preparing || downloading}
         isSuccess={completed}
-        title={preparing ? "Preparing Download" : "Downloading Files"}
-        message={
-          preparing
-            ? "Creating ZIP file on server..."
-            : "Your download should start automatically..."
-        }
-        successTitle="Download Ready"
-        successMessage="Your download is ready!"
+        title={preparing ? "Zipping it all up" : "Here it comes"}
+        message={preparing ? "Big albums take a bit." : "It starts by itself."}
+        successTitle="It's downloading!"
+        successMessage="Check your downloads."
         type="download"
         progress={progress}
         onClose={handleCancel}

@@ -1,5 +1,5 @@
 "use client";
-import { HiEyeSlash } from "react-icons/hi2";
+import { IconEyeOff } from "@tabler/icons-react";
 import { buttonClass } from "@/components/ui/button-class";
 
 export default function BlurMeButton() {
@@ -9,7 +9,7 @@ export default function BlurMeButton() {
       onClick={() => window.dispatchEvent(new CustomEvent("blur-me-toggle"))}
       className={buttonClass("secondary")}
     >
-      <HiEyeSlash className="size-4" />
+      <IconEyeOff size={18} stroke={2.5} />
       Blur me
     </button>
   );

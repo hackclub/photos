@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
+import { getLibraryPage } from "@/app/actions/library";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { facePrivacyPreferences, users } from "@/lib/db/schema";
@@ -83,16 +84,16 @@ export default async function UserProfilePage({
   if (user.isBanned) {
     return (
       <div className="mx-auto max-w-sm px-6 py-12 text-center">
-        <p className="text-base font-medium text-ink">User banned</p>
+        <p className="text-base font-medium text-ink">Banned</p>
         {user.handle ? (
           <p className="mt-1 text-sm text-ink-3">@{user.handle}</p>
         ) : null}
         <p className="mt-3 text-sm text-ink-2">
-          This user has been banned from Hack Club Photos.
+          They can't use Hack Club Photos anymore.
         </p>
         {isAdmin && user.banReason ? (
           <p className="mt-5 rounded-ctl border border-line bg-surface p-3 text-left text-sm text-ink-2">
-            <span className="mb-1 block text-xs text-ink-3">Reason</span>
+            <span className="mb-1 block text-[13px] text-ink-2">Why</span>
             {user.banReason}
           </p>
         ) : null}
@@ -100,10 +101,13 @@ export default async function UserProfilePage({
     );
   }
   const isOwnProfile = session?.id === user.id;
-  const privacy = await db.query.facePrivacyPreferences.findFirst({
-    where: eq(facePrivacyPreferences.userId, user.id),
-    columns: { hideProfile: true },
-  });
+  const [privacy, uploads] = await Promise.all([
+    db.query.facePrivacyPreferences.findFirst({
+      where: eq(facePrivacyPreferences.userId, user.id),
+      columns: { hideProfile: true },
+    }),
+    getLibraryPage({ scope: { kind: "uploads", userId: user.id } }),
+  ]);
   if (privacy?.hideProfile && !isOwnProfile && !isAdmin) notFound();
   return (
     <UserProfileClient
@@ -112,6 +116,7 @@ export default async function UserProfilePage({
       isOwnProfile={isOwnProfile}
       initialTab={tab || "uploads"}
       isAdmin={isAdmin}
+      initialUploads={uploads}
     />
   );
 }

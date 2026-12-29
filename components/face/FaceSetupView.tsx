@@ -1,17 +1,19 @@
 "use client";
 
-import { IconDeviceDesktop, IconShieldLock, IconX } from "@tabler/icons-react";
+import { IconArrowLeft, IconX } from "@tabler/icons-react";
 import { QRCodeSVG } from "qrcode.react";
 import { type RefObject, useEffect, useRef } from "react";
 import { Button, IconButton } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import type { GuideState } from "./capture";
+import { Doodle } from "./Doodle";
 import { FaceCamera } from "./FaceCamera";
-import { FaceIdIcon } from "./FaceIdIcon";
 import type { PhoneCapture, Scan, Step } from "./IncludesMeDrawer";
+import { Riffle } from "./Riffle";
 
-const PRIVACY =
-  "We don't keep the image from your scan and never use it to train AI. Only a private face template is stored, so we can find you.";
+/** What happens to a scan. Every place that takes one says this. */
+export const FACE_PRIVACY =
+  "We don't keep the pictures and never train AI on them. We save a face template, which is numbers and not a photo, so we can recognise you. You can delete it whenever you like.";
 
 export function FaceSetupView(props: {
   open: boolean;
@@ -25,21 +27,15 @@ export function FaceSetupView(props: {
   cameraReady: boolean;
   cameraStarting: boolean;
   capturing: boolean;
-  captureProgress: number;
-  consent: boolean;
-  autoSuggestions: boolean;
   phoneCapture: PhoneCapture | null;
   creatingPhoneCapture: boolean;
   processingText: string;
   progress: { indexed: number; total: number; status: string } | null;
-  onConsent: (value: boolean) => void;
-  onAutoSuggestions: (value: boolean) => void;
   onClose: () => void;
   onContinue: () => void;
   onAdd: () => void;
   onBack: () => void;
   onCamera: () => void;
-  onCapture: () => void;
   onPhone: () => void;
   onSearch: (id: string) => void;
   onDelete: (id: string) => void;
@@ -88,22 +84,20 @@ export function FaceSetupView(props: {
 
   const blur = mode === "blur";
   const scan = scans[0];
-  const percent =
-    props.progress && props.progress.total > 0
-      ? Math.min(
-          100,
-          Math.round((props.progress.indexed / props.progress.total) * 100),
-        )
-      : null;
-  const showBack = step === "phone" || step === "camera";
-  const bigButton = "h-12 w-full rounded-xl text-[15px]";
+  const back = step === "phone" || step === "camera";
+  const manual =
+    blur && props.onManual ? (
+      <Button variant="ghost" onClick={props.onManual}>
+        Pick them myself
+      </Button>
+    ) : null;
 
   return (
-    <div className="fixed inset-0 z-[80] flex justify-end">
+    <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-6">
       <button
         type="button"
-        aria-label="Close face setup"
-        className="absolute inset-0 bg-black/70 backdrop-blur-[2px]"
+        aria-label="Close"
+        className="scrim absolute inset-0 bg-black/75"
         onClick={props.onClose}
         tabIndex={-1}
       />
@@ -112,292 +106,207 @@ export function FaceSetupView(props: {
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="face-setup-title"
-        className="relative flex h-full w-full max-w-[28rem] flex-col overflow-hidden border-l border-line bg-surface pb-[env(safe-area-inset-bottom)] text-ink shadow-2xl outline-none"
+        aria-label={blur ? "Blur me" : "Photos of you"}
+        className="sheet relative flex max-h-[94dvh] w-full max-w-[26rem] flex-col overflow-hidden rounded-t-[28px] bg-surface pb-(--safe-bottom) text-ink shadow-2xl outline-none sm:rounded-[28px]"
       >
-        {/* soft glow behind the hero */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(60%_70%_at_50%_0%,rgba(255,255,255,0.10),transparent_70%)]"
-        />
-        <header className="relative flex min-h-14 items-center justify-between px-4">
-          <div className="flex items-center gap-1">
-            {showBack ? (
-              <Button variant="ghost" size="sm" onClick={props.onBack}>
-                Back
-              </Button>
-            ) : null}
-            <h2
-              id="face-setup-title"
-              className="rounded-full border border-line bg-canvas/60 px-3 py-1 text-xs font-medium text-ink-2"
-            >
-              {blur ? "Blur me" : "Includes me"}
-            </h2>
-          </div>
-          <IconButton label="Close face setup" onClick={props.onClose}>
-            <IconX size={18} stroke={1.5} />
+        <div className="absolute inset-x-3 top-3 z-10 flex justify-between">
+          {back ? (
+            <IconButton label="Back" onClick={props.onBack}>
+              <IconArrowLeft size={20} stroke={2.5} />
+            </IconButton>
+          ) : (
+            <span />
+          )}
+          <IconButton label="Close" onClick={props.onClose}>
+            <IconX size={20} stroke={2.5} />
           </IconButton>
-        </header>
+        </div>
 
-        <div className="relative min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-2">
+        <div className="overflow-y-auto overscroll-contain px-6 pb-6 pt-14">
           {error ? (
-            <p
-              role="alert"
-              className="mb-5 rounded-xl border border-line bg-raised p-3 text-sm leading-6 text-red-400"
-            >
+            <p role="alert" className="mb-4 text-center text-sm text-danger">
               {error}
             </p>
           ) : null}
 
           {step === "loading" ? (
-            <div className="flex justify-center py-32">
-              <LoadingSpinner size="lg" label="Loading" />
+            <div className="flex min-h-64 items-center justify-center">
+              <LoadingSpinner size="lg" />
             </div>
           ) : null}
 
           {step === "intro" ? (
-            <section className="flex flex-col items-center pt-10 text-center">
-              <FaceIdIcon className="h-36 w-36" />
-              <h3 className="mt-10 text-[26px] font-semibold leading-tight tracking-tight">
-                {blur ? "Find yourself to blur" : "See only photos of you"}
-              </h3>
-              <p className="mt-3 max-w-[18rem] text-[15px] leading-6 text-ink-2">
+            <section
+              key="intro"
+              className="face-step flex flex-col items-center text-center"
+            >
+              <Doodle className="size-36" mood={error ? "oops" : "hi"} />
+              <h2 className="lettering mt-5 text-3xl leading-tight">
+                {blur ? "Which ones are you in?" : "Find photos of you"}
+              </h2>
+              <p className="mt-2 max-w-72 text-[15px] text-ink-2">
                 {blur
-                  ? "A quick face scan finds the photos you're in. You review each one before anything is sent."
-                  : "A quick face scan hides everything else, so you can scroll straight through your own photos."}
+                  ? "Show us your face and we'll look. You check them all before anything gets sent."
+                  : "Show us your face and we'll find the photos you're in, and new ones as they come."}
               </p>
-              <Button
-                variant="primary"
-                className={`mt-9 ${bigButton}`}
-                onClick={props.onContinue}
-              >
-                Scan my face
-              </Button>
-              {blur && props.onManual ? (
-                <Button
-                  variant="ghost"
-                  className="mt-2 w-full"
-                  onClick={props.onManual}
-                >
-                  Choose photos without a scan
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                <Button variant="primary" size="lg" onClick={props.onContinue}>
+                  Scan my face
                 </Button>
-              ) : null}
-              <p className="mt-8 flex items-start gap-2 text-left text-xs leading-5 text-ink-3">
-                <IconShieldLock
-                  size={14}
-                  className="mt-0.5 shrink-0"
-                  aria-hidden="true"
-                />
-                <span>{PRIVACY}</span>
+                {manual}
+              </div>
+              <p className="mt-6 text-pretty text-[13px] text-ink-3">
+                {FACE_PRIVACY}
               </p>
             </section>
           ) : null}
 
           {step === "phone" ? (
-            <section className="flex flex-col items-center pt-8 text-center">
-              <h3 className="text-[22px] font-semibold tracking-tight">
-                Scan with your phone
-              </h3>
-              <p className="mt-2 max-w-[18rem] text-sm leading-6 text-ink-2">
-                Point your phone&apos;s camera at this code. Keep this window
-                open.
-              </p>
-              <div className="relative mt-8 flex h-64 w-64 items-center justify-center">
-                {[
-                  "left-0 top-0 rounded-tl-3xl border-l-[5px] border-t-[5px]",
-                  "right-0 top-0 rounded-tr-3xl border-r-[5px] border-t-[5px]",
-                  "bottom-0 left-0 rounded-bl-3xl border-b-[5px] border-l-[5px]",
-                  "bottom-0 right-0 rounded-br-3xl border-b-[5px] border-r-[5px]",
-                ].map((corner) => (
-                  <span
-                    key={corner}
-                    aria-hidden="true"
-                    className={`absolute h-9 w-9 border-ink ${corner}`}
-                  />
-                ))}
-                <div className="flex h-52 w-52 items-center justify-center rounded-2xl bg-white p-3">
-                  {phoneCapture ? (
-                    <QRCodeSVG value={phoneCapture.url} size={176} level="M" />
-                  ) : (
-                    <LoadingSpinner size="lg" />
-                  )}
-                </div>
-              </div>
-              <p
-                className="mt-6 inline-flex min-h-8 items-center gap-2 rounded-full border border-line bg-canvas/60 px-4 text-xs text-ink-2"
-                aria-live="polite"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`size-1.5 rounded-full ${phoneCapture?.status === "opened" || phoneCapture?.status === "processing" ? "bg-emerald-400" : "animate-pulse bg-ink-3"}`}
-                />
+            <section
+              key="phone"
+              className="face-step flex flex-col items-center text-center"
+            >
+              <h2 className="lettering text-3xl leading-tight">
+                Grab your phone
+              </h2>
+              <p className="mt-1 text-[15px] text-ink-2" aria-live="polite">
                 {phoneCapture?.status === "opened"
-                  ? "Phone connected, follow the prompts there"
+                  ? "Got it. Carry on over there."
                   : phoneCapture?.status === "processing"
-                    ? "Checking your face…"
-                    : "Waiting for your phone"}
+                    ? "Nearly done"
+                    : "Point its camera at this"}
               </p>
-              <Button className={`mt-8 ${bigButton}`} onClick={props.onCamera}>
-                <IconDeviceDesktop size={17} aria-hidden="true" /> Use this
-                computer&apos;s camera
-              </Button>
+              {error && !phoneCapture ? (
+                <Doodle className="my-7 size-36" mood="oops" />
+              ) : (
+                <QrPrint
+                  url={phoneCapture?.url}
+                  connected={
+                    phoneCapture?.status === "opened" ||
+                    phoneCapture?.status === "processing"
+                  }
+                />
+              )}
               {!props.creatingPhoneCapture && (!phoneCapture || error) ? (
-                <Button
-                  variant="ghost"
-                  className="mt-2 w-full"
-                  onClick={props.onPhone}
-                >
-                  Make a new QR code
+                <Button className="mb-2" onClick={props.onPhone}>
+                  New code
                 </Button>
               ) : null}
+              <Button variant="ghost" onClick={props.onCamera}>
+                Use this computer's camera
+              </Button>
             </section>
           ) : null}
 
           {step === "camera" ? (
-            <section className="flex flex-col items-center pt-4 text-center">
-              <h3 className="min-h-16 max-w-[18rem] text-[22px] font-semibold leading-snug tracking-tight">
-                {props.capturing && guide
-                  ? guide.message
-                  : "Ready when you are"}
-              </h3>
-              <p className="min-h-5 text-sm text-ink-2" aria-live="polite">
-                {props.capturing && guide
-                  ? (guide.hint ??
-                    (guide.countdown
-                      ? `Starting in ${guide.countdown}…`
-                      : "Keep your face in the circle"))
-                  : "Press start, then follow the prompts."}
-              </p>
+            <section
+              key="camera"
+              className="face-step -mt-2 flex flex-col items-center"
+            >
               <FaceCamera
                 videoRef={props.videoRef}
                 canvasRef={props.canvasRef}
                 ready={props.cameraReady}
                 starting={props.cameraStarting}
-                progress={props.captureProgress}
-                className="my-7 w-72 max-w-full"
+                guide={guide}
+                className="w-[min(17rem,46dvh)]"
               />
-              <Button
-                variant="primary"
-                className={bigButton}
-                disabled={props.capturing || props.cameraStarting}
-                onClick={props.cameraReady ? props.onCapture : props.onCamera}
-              >
-                {props.capturing ? (
-                  <LoadingSpinner size="sm" label="Capturing…" />
-                ) : props.cameraStarting ? (
-                  <LoadingSpinner size="sm" label="Opening camera…" />
-                ) : props.cameraReady ? (
-                  "Start scan"
-                ) : (
-                  "Turn on camera"
+              <div className="flex items-end not-empty:mt-6">
+                {props.cameraReady ||
+                props.cameraStarting ||
+                props.capturing ? null : (
+                  <Button variant="primary" onClick={props.onCamera}>
+                    {error ? "Try again" : "Turn on the camera"}
+                  </Button>
                 )}
-              </Button>
+              </div>
             </section>
           ) : null}
 
           {step === "processing" ? (
-            <section className="flex min-h-[26rem] flex-col items-center justify-center text-center">
-              <div className="relative flex h-44 w-44 items-center justify-center">
-                <svg
-                  viewBox="0 0 100 100"
-                  className="absolute inset-0 -rotate-90"
-                  aria-hidden="true"
-                >
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r="47"
-                    fill="none"
-                    strokeWidth="2"
-                    className="stroke-line"
-                  />
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r="47"
-                    fill="none"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    className={`stroke-ink transition-[stroke-dashoffset] duration-500 ${percent === null ? "origin-center animate-spin" : ""}`}
-                    strokeDasharray={2 * Math.PI * 47}
-                    strokeDashoffset={
-                      2 *
-                      Math.PI *
-                      47 *
-                      (1 - (percent === null ? 0.25 : percent / 100))
-                    }
-                  />
-                </svg>
-                <FaceIdIcon className="h-24 w-24" />
-              </div>
-              <h3 className="mt-8 text-xl font-semibold tracking-tight">
-                {props.processingText}
-              </h3>
-              <p className="mt-2 min-h-5 text-sm tabular-nums text-ink-2">
-                {props.progress
-                  ? `${props.progress.indexed} of ${props.progress.total} photos checked`
-                  : "This only takes a moment"}
-              </p>
-              <Button variant="ghost" onClick={props.onClose} className="mt-6">
-                Cancel
-              </Button>
+            <section key="processing" className="face-step">
+              <Riffle
+                title={props.processingText}
+                note={
+                  props.progress && props.progress.total > 0
+                    ? `${props.progress.indexed} of ${props.progress.total}`
+                    : undefined
+                }
+              />
             </section>
           ) : null}
 
           {step === "scans" && scan ? (
-            <section className="flex flex-col items-center pt-8 text-center">
-              <FaceIdIcon className="h-32 w-32" />
-              <h3 className="mt-9 text-[26px] font-semibold leading-tight tracking-tight">
-                {blur ? "Find photos to blur" : "Show photos with me"}
-              </h3>
-              <div className="mt-6 flex w-full items-center gap-3 rounded-2xl border border-line bg-canvas/60 p-3 text-left">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-raised">
-                  <IconShieldLock size={18} stroke={1.6} aria-hidden="true" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium">
-                    Your face scan
-                  </span>
-                  <span className="block text-xs text-ink-3">
-                    {new Date(scan.createdAt).toLocaleDateString(undefined, {
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                    })}
-                    {scan.highQuality ? " · High quality" : ""}
-                  </span>
-                </span>
+            <section
+              key="scans"
+              className="face-step flex flex-col items-center text-center"
+            >
+              <Doodle className="size-36" mood={error ? "oops" : "hi"} />
+              <h2 className="lettering mt-5 text-3xl leading-tight">
+                {error ? "Hmm" : "Hey, it's you"}
+              </h2>
+              <p className="mt-2 text-[15px] text-ink-2">
+                You scanned your face on{" "}
+                {new Date(scan.createdAt).toLocaleDateString("en-US", {
+                  month: "long",
+                  day: "numeric",
+                })}
+                .
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  variant="primary"
+                  size="lg"
+                  onClick={() => props.onSearch(scan.id)}
+                >
+                  {error ? "Look again" : "Find me"}
+                </Button>
+                {manual}
+              </div>
+              <div className="mt-4 flex gap-1">
+                <Button variant="ghost" size="sm" onClick={props.onAdd}>
+                  Scan again
+                </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => props.onDelete(scan.id)}
                 >
-                  Remove
+                  Delete my scan
                 </Button>
               </div>
-              <Button
-                variant="primary"
-                className={`mt-6 ${bigButton}`}
-                onClick={() => props.onSearch(scan.id)}
-              >
-                {blur ? "Find my photos" : "Show my photos"}
-              </Button>
-              <Button className={`mt-2 ${bigButton}`} onClick={props.onAdd}>
-                Scan again
-              </Button>
-              {blur && props.onManual ? (
-                <Button
-                  variant="ghost"
-                  className="mt-2 w-full"
-                  onClick={props.onManual}
-                >
-                  Choose photos without a scan
-                </Button>
-              ) : null}
             </section>
           ) : null}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The code to point a phone at. It jumps when one connects. */
+export function QrPrint({
+  url,
+  connected = false,
+}: {
+  url?: string;
+  connected?: boolean;
+}) {
+  return (
+    <div
+      data-connected={connected || undefined}
+      className="qr-print my-7 flex size-56 items-center justify-center rounded-xl bg-ink"
+    >
+      {url ? (
+        <QRCodeSVG
+          value={url}
+          size={192}
+          level="M"
+          bgColor="#f8f4e3"
+          fgColor="#141414"
+        />
+      ) : (
+        <LoadingSpinner size="lg" />
+      )}
     </div>
   );
 }

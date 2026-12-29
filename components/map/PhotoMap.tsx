@@ -1,29 +1,38 @@
 "use client";
-import { IconMapPin, IconPlayerPlayFilled } from "@tabler/icons-react";
+import { IconX } from "@tabler/icons-react";
 import type { FeatureCollection, Point } from "geojson";
 import { type GeoJSONSource, Marker, type Map as MlMap } from "maplibre-gl";
-import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import MapLibreMap, {
   Layer,
   type LayerProps,
   type MapLayerMouseEvent,
   type MapRef,
   NavigationControl,
-  Popup,
   Source,
 } from "react-map-gl/maplibre";
+import { getLibraryItems } from "@/app/actions/library";
 import type { MapAlbum, MapPoints } from "@/app/actions/map";
-import { Segmented } from "@/components/ui/kit";
+import { leaveFrom, settle } from "@/components/motion/flights";
+import { Lightbox } from "@/components/photos/Lightbox";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { EmptyState, IconButton, Segmented } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 import { OPENFREEMAP_DARK_STYLE_URL } from "@/lib/constants";
+import type { MediaItem } from "@/types/media";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "@/lib/maplibre-worker";
 
 type ViewMode = "photos" | "events";
-type Selected = { type: "photo" | "event"; id: string } | null;
 export type MapParams = {
   album?: string;
   photo?: string;
@@ -33,6 +42,10 @@ export type MapParams = {
 };
 
 const MAX_HTML_MARKERS = 40;
+/** Photos closer than this stay one pile however far you zoom in. */
+const CLUSTER_UNTIL = 17;
+/** How many photos to get ready at a time once you open one. */
+const BATCH = 24;
 // Indices remain valid for this immutable dataset; no per-cluster leaf requests.
 const CLUSTER_PROPERTIES = {
   first: ["min", ["get", "i"]],
@@ -49,9 +62,9 @@ const CLUSTER_LAYER: LayerProps = {
   source: "map-points",
   filter: ["has", "point_count"],
   paint: {
-    "circle-color": "#27272a",
-    "circle-stroke-color": "#ffffff",
-    "circle-stroke-width": 2,
+    "circle-color": "#f8f4e3",
+    "circle-stroke-color": "#1a1718",
+    "circle-stroke-width": 3,
     "circle-radius": [
       "step",
       ["get", "point_count"],
@@ -76,7 +89,7 @@ const CLUSTER_COUNT_LAYER: LayerProps = {
     "text-size": 12,
     "text-allow-overlap": true,
   },
-  paint: { "text-color": "#ffffff" },
+  paint: { "text-color": "#1a1718" },
 };
 const POINT_LAYER: LayerProps = {
   id: "map-points",
@@ -84,40 +97,49 @@ const POINT_LAYER: LayerProps = {
   source: "map-points",
   filter: ["!", ["has", "point_count"]],
   paint: {
-    "circle-color": "#dc2626",
-    "circle-stroke-color": "#ffffff",
-    "circle-stroke-width": 1,
-    "circle-radius": 5,
+    "circle-color": "#f8f4e3",
+    "circle-radius": 4,
   },
 };
 
-function makeThumb(url: string, video: boolean, size: number) {
+function pinButton(label: string) {
   const wrap = document.createElement("button");
   wrap.type = "button";
   wrap.className =
-    "rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink";
-  wrap.setAttribute("aria-label", video ? "Open video" : "Open photo");
-  wrap.style.cursor = "pointer";
-  const inner = document.createElement("div");
-  inner.className = "photo-marker";
-  inner.style.cssText = `width:${size}px;height:${size}px;border-radius:8px;overflow:hidden;position:relative;background:var(--color-raised);border:2px solid var(--color-ink);box-shadow:0 2px 8px rgba(0,0,0,.5)`;
+    "block cursor-pointer rounded-[10px] text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink";
+  wrap.setAttribute("aria-label", label);
+  // MapLibre owns the button's transform, so the spring lives one level in.
+  const pin = document.createElement("span");
+  pin.className = "map-pin relative flex flex-col items-center";
+  wrap.appendChild(pin);
+  return { wrap, pin };
+}
+
+function pinPrint(url: string, size: number) {
   const img = document.createElement("img");
   img.src = url;
   img.alt = "";
   img.loading = "lazy";
   img.decoding = "async";
   img.draggable = false;
-  img.style.cssText = "width:100%;height:100%;object-fit:cover;display:block";
-  inner.appendChild(img);
+  img.className = "map-print block object-cover";
+  img.style.width = `${size}px`;
+  img.style.height = `${size}px`;
+  return img;
+}
+
+function makeThumb(url: string, video: boolean, size: number) {
+  const { wrap, pin } = pinButton(video ? "Open video" : "Open photo");
+  const img = pinPrint(url, size);
+  pin.appendChild(img);
   if (video) {
-    const badge = document.createElement("div");
-    badge.style.cssText =
-      "position:absolute;right:3px;bottom:3px;width:16px;height:16px;border-radius:50%;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center";
+    const badge = document.createElement("span");
+    badge.className =
+      "absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full bg-ink";
     badge.innerHTML =
-      '<svg width="8" height="8" fill="#fff" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
-    inner.appendChild(badge);
+      '<svg width="11" height="11" fill="#1a1718" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+    pin.appendChild(badge);
   }
-  wrap.appendChild(inner);
   return wrap;
 }
 
@@ -126,43 +148,44 @@ function makeAlbumThumb(album: MapAlbum) {
     album.photos.slice(0, 3).map((p) => thumbUrl(p[0], p[1])),
     album.photoCount,
     album.name,
+    true,
   );
 }
 
-function makeStack(urls: string[], count: number, label: string) {
-  const wrap = document.createElement("button");
-  wrap.type = "button";
-  wrap.className =
-    "relative flex min-h-11 cursor-pointer flex-col items-center rounded-md text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink";
-  wrap.setAttribute("aria-label", `${label}, ${count} photos`);
+/** A little hand of prints that fans out when you point at it. */
+function makeStack(
+  urls: string[],
+  count: number,
+  label: string,
+  named = false,
+) {
+  const { wrap, pin } = pinButton(`${label}, ${count} photos`);
   const tiles = document.createElement("span");
-  tiles.className = "relative block h-14 w-16";
-  for (const [i, url] of urls.slice(0, 3).reverse().entries()) {
-    const img = document.createElement("img");
-    img.src = url;
-    img.alt = "";
-    img.loading = "lazy";
-    img.decoding = "async";
-    img.draggable = false;
-    img.className =
-      "absolute h-12 w-12 rounded-md border-2 border-ink bg-raised object-cover shadow-md";
-    img.style.left = `${i * 5}px`;
-    img.style.top = `${i * 3}px`;
-    img.style.rotate = `${(i - 1) * 7}deg`;
+  tiles.className = "relative block h-14 w-18";
+  const shown = urls.slice(0, 3);
+  for (const [i, url] of shown.entries()) {
+    const side = i - (shown.length - 1) / 2;
+    const img = pinPrint(url, 48);
+    img.className += " absolute top-1";
+    img.style.left = `${12 + side * 12}px`;
+    img.style.setProperty("--r", `${side * 6}deg`);
+    img.style.setProperty("--hr", `${side * 10}deg`);
+    img.style.setProperty("--hx", `${side * 30}px`);
+    img.style.setProperty("--hy", `${Math.abs(side) * 5 - 10}px`);
     tiles.appendChild(img);
   }
   const badge = document.createElement("span");
   badge.className =
-    "absolute right-0 bottom-0 rounded border border-line bg-surface px-1.5 text-xs font-medium tabular-nums text-ink";
+    "absolute -bottom-1 right-0 rounded-full bg-canvas px-1.5 text-xs font-semibold leading-[1.6] text-ink";
   badge.textContent = String(count);
   tiles.appendChild(badge);
-  wrap.appendChild(tiles);
-  if (label !== "Cluster") {
+  pin.appendChild(tiles);
+  if (named) {
     const caption = document.createElement("span");
     caption.className =
-      "mt-1 max-w-36 truncate rounded border border-line bg-surface px-2 py-1 text-xs font-medium text-ink";
+      "relative mt-1.5 w-max max-w-52 truncate rounded-full bg-canvas px-2.5 text-[13px] font-semibold leading-[1.7] text-ink";
     caption.textContent = label;
-    wrap.appendChild(caption);
+    pin.appendChild(caption);
   }
   return wrap;
 }
@@ -199,7 +222,16 @@ export default function PhotoMap({
   const [viewMode, setViewMode] = useState<ViewMode>(
     params.album && !params.photo ? "events" : "photos",
   );
-  const [selected, setSelected] = useState<Selected>(null);
+  /** The album whose card is up. */
+  const [albumId, setAlbumId] = useState<string | null>(null);
+  const { user } = useAuth();
+  /** The photos you're flicking through, nearest first. */
+  const [queue, setQueue] = useState<string[]>([]);
+  const [items, setItems] = useState<MediaItem[]>([]);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [origin, setOrigin] = useState<DOMRect | null>(null);
+  const [failed, setFailed] = useState(false);
+  const fetching = useRef<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const mapRef = useRef<MapRef | null>(null);
   const positionedTarget = useRef<string | null>(null);
@@ -272,6 +304,36 @@ export default function PhotoMap({
     };
   }, [viewMode, data.photos, data.albums]);
 
+  // Photos that came along from the last page land on their pins; on the way
+  // out they leave from them.
+  const arrived = useRef(false);
+  const comeDown = useCallback(
+    (map: MlMap) => {
+      if (arrived.current) return;
+      arrived.current = true;
+      const box = map.getContainer().getBoundingClientRect();
+      settle((id) => {
+        const photo = data.photos[photoById.get(id) ?? -1];
+        if (!photo) return null;
+        const at = map.project([photo[1], photo[2]]);
+        return { x: box.left + at.x, y: box.top + at.y };
+      });
+    },
+    [data.photos, photoById],
+  );
+  const pinned = useRef(new Map<string, string | null>());
+  useLayoutEffect(() => {
+    const markers = markersRef.current;
+    const photos = pinned.current;
+    return () =>
+      leaveFrom(
+        [...markers].map(([key, marker]) => ({
+          photo: photos.get(key) ?? null,
+          element: marker.getElement(),
+        })),
+      );
+  }, []);
+
   const latest = useRef({ data, viewMode, albumById });
   latest.current = { data, viewMode, albumById };
 
@@ -284,13 +346,7 @@ export default function PhotoMap({
     if (!map) return;
     const photo = data.photos.find((p) => p[0] === params.photo);
     const album = data.albums.find((a) => a.slug === params.album);
-    setSelected(
-      photo
-        ? { type: "photo", id: photo[0] }
-        : album
-          ? { type: "event", id: album.id }
-          : null,
-    );
+    setAlbumId(photo ? null : (album?.id ?? null));
     if (photo) setViewMode("photos");
     else if (album) setViewMode("events");
     positionedTarget.current = targetKey;
@@ -305,7 +361,7 @@ export default function PhotoMap({
     if (photo) {
       map.flyTo({
         center: [photo[1], photo[2]],
-        zoom: urlZoom ?? 16,
+        zoom: urlZoom ?? CLUSTER_UNTIL + 0.5,
         duration: 0,
       });
       return;
@@ -351,6 +407,166 @@ export default function PhotoMap({
     for (const m of markersRef.current.values()) m.remove();
     markersRef.current.clear();
   }, []);
+
+  // ---- looking at photos -------------------------------------------------
+  /** Opens a photo right out of the pin you tapped. */
+  const look = useCallback(async (ids: string[], pin: Element | null) => {
+    const first = ids[0];
+    if (!first || fetching.current) return;
+    fetching.current = first;
+    setAlbumId(null);
+    setFailed(false);
+    pin?.setAttribute("data-busy", "");
+    try {
+      const got = await getLibraryItems(ids.slice(0, BATCH));
+      if (!got.length) {
+        setFailed(true);
+        return;
+      }
+      const print = pin?.isConnected
+        ? [...pin.querySelectorAll(".map-print")].pop()
+        : null;
+      setOrigin(print?.getBoundingClientRect() ?? null);
+      setQueue(ids);
+      setItems(got);
+      setOpenId(got[0].id);
+    } catch (error) {
+      logger.error("Couldn't open that photo:", error);
+      setFailed(true);
+    } finally {
+      pin?.removeAttribute("data-busy");
+      fetching.current = null;
+    }
+  }, []);
+  /** "Next" is the next closest photo, so you wander across the map. */
+  const lookFrom = useCallback(
+    (id: string, pin: Element | null) => {
+      const from = data.photos[photoById.get(id) ?? -1];
+      if (!from) return;
+      const squash = Math.cos((from[2] * Math.PI) / 180);
+      const far = (p: MapPoints["photos"][number]) =>
+        ((p[1] - from[1]) * squash) ** 2 + (p[2] - from[2]) ** 2;
+      const near = data.photos
+        .filter((p) => p[0] !== id)
+        .map((p) => ({ id: p[0], far: far(p) }))
+        .sort((a, b) => a.far - b.far)
+        .map((p) => p.id);
+      void look([id, ...near], pin);
+    },
+    [data.photos, photoById, look],
+  );
+  const more = useCallback(async () => {
+    const next = queue.slice(
+      items.length ? queue.indexOf(items[items.length - 1].id) + 1 : 0,
+    );
+    if (!next.length || fetching.current) return;
+    fetching.current = next[0];
+    try {
+      const got = await getLibraryItems(next.slice(0, BATCH));
+      setItems((now) => [...now, ...got]);
+    } catch (error) {
+      logger.error("Couldn't load more photos:", error);
+    } finally {
+      fetching.current = null;
+    }
+  }, [queue, items]);
+  // The map follows along underneath, so a photo always lands where it was
+  // taken.
+  useEffect(() => {
+    const photo = openId ? data.photos[photoById.get(openId) ?? -1] : null;
+    const map = mapRef.current?.getMap();
+    if (!photo || !map) return;
+    const timer = setTimeout(() => {
+      const at = map.project([photo[1], photo[2]]);
+      const { clientWidth: w, clientHeight: h } = map.getContainer();
+      const away = at.x < 60 || at.y < 90 || at.x > w - 60 || at.y > h - 60;
+      if (away) map.jumpTo({ center: [photo[1], photo[2]] });
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [openId, data.photos, photoById]);
+  /** Its own pin, or the pile it's in. */
+  const pinOf = useCallback(
+    (id: string) => {
+      const own = markersRef.current.get(`photos:${id}`);
+      const map = mapRef.current;
+      const photo = data.photos[photoById.get(id) ?? -1];
+      let best = own ?? null;
+      if (!best && map && photo) {
+        const at = map.project([photo[1], photo[2]]);
+        let least = 70;
+        for (const marker of markersRef.current.values()) {
+          const spot = map.project(marker.getLngLat());
+          const gap = Math.hypot(spot.x - at.x, spot.y - at.y);
+          if (gap < least) {
+            least = gap;
+            best = marker;
+          }
+        }
+      }
+      return (
+        [
+          ...(best?.getElement().querySelectorAll<HTMLElement>(".map-print") ??
+            []),
+        ].pop() ?? null
+      );
+    },
+    [data.photos, photoById],
+  );
+
+  /** Zoom into a pile, or open it when its photos are in the same spot. */
+  const openPile = useCallback(
+    async (
+      map: MlMap,
+      cluster: number,
+      count: number,
+      center: [number, number],
+      pin: Element | null,
+    ) => {
+      const source = map.getSource("map-points") as GeoJSONSource | undefined;
+      if (!source) return;
+      try {
+        const zoom = await source.getClusterExpansionZoom(cluster);
+        if (zoom <= CLUSTER_UNTIL || latest.current.viewMode !== "photos") {
+          map.easeTo({
+            center,
+            zoom: Math.min(zoom + 0.5, 20),
+            duration: 450,
+          });
+          return;
+        }
+        const leaves = await source.getClusterLeaves(
+          cluster,
+          Math.min(count, 500),
+          0,
+        );
+        const ids = leaves.map((leaf) => String(leaf.properties?.id));
+        // The print on top is the one you tapped.
+        const top = pin
+          ?.querySelector<HTMLImageElement>(".map-print:last-of-type")
+          ?.src.match(/media\/([^/]+)/)?.[1];
+        await look(
+          top && ids.includes(top)
+            ? [top, ...ids.filter((id) => id !== top)]
+            : ids,
+          pin,
+        );
+      } catch (error) {
+        logger.error("Couldn't open that pile:", error);
+      }
+    },
+    [look],
+  );
+  const showAlbum = useCallback((map: MlMap, album: MapAlbum) => {
+    setAlbumId(album.id);
+    // Clear of the card that comes up at the bottom.
+    map.easeTo({
+      center: [album.lng, album.lat],
+      offset: [0, -Math.min(150, map.getContainer().clientHeight / 5)],
+      duration: 450,
+    });
+  }, []);
+  const act = useRef({ lookFrom, openPile, showAlbum });
+  act.current = { lookFrom, openPile, showAlbum };
 
   const syncMarkers = useCallback((map: MlMap) => {
     if (!map.getLayer("map-points")) return;
@@ -404,10 +620,16 @@ export default function PhotoMap({
     for (const w of wanted) {
       const key = `${mode}:${w.id}`;
       if (markersRef.current.has(key)) continue;
+      pinned.current.set(
+        key,
+        (mode === "photos"
+          ? d.photos[w.i]?.[0]
+          : d.albums[w.i]?.photos[0]?.[0]) ?? null,
+      );
       let el: HTMLElement;
       let lngLat: [number, number];
       let anchor: "bottom" | "center";
-      let sel: Selected;
+      let press: () => void;
       if (w.cluster) {
         const indices = [...new Set([w.i, w.last])];
         const urls =
@@ -427,24 +649,16 @@ export default function PhotoMap({
           "aria-label",
           `Zoom into ${w.count} ${mode === "photos" ? "photos" : "albums"}`,
         );
-        el.addEventListener("click", async (ev) => {
+        const pile = el;
+        el.addEventListener("click", (ev) => {
           ev.stopPropagation();
-          const source = map.getSource("map-points") as
-            | GeoJSONSource
-            | undefined;
-          if (!source) return;
-          try {
-            const zoom = await source.getClusterExpansionZoom(
-              Number(w.id.slice(8)),
-            );
-            map.easeTo({
-              center: w.coords,
-              zoom: Math.min(zoom + 0.5, 20),
-              duration: 300,
-            });
-          } catch (error) {
-            logger.error("Cluster expansion failed:", error);
-          }
+          void act.current.openPile(
+            map,
+            Number(w.id.slice(8)),
+            w.count,
+            w.coords,
+            pile,
+          );
         });
         markersRef.current.set(
           key,
@@ -456,21 +670,22 @@ export default function PhotoMap({
       } else if (mode === "photos") {
         const p = d.photos[w.i];
         if (!p || p[0] !== w.id) continue;
-        el = makeThumb(thumbUrl(p[0], p[4]), p[5] === 1, 48);
+        el = makeThumb(thumbUrl(p[0], p[4]), p[5] === 1, 50);
         lngLat = [p[1], p[2]];
         anchor = "bottom";
-        sel = { type: "photo", id: p[0] };
+        const pin = el;
+        press = () => act.current.lookFrom(p[0], pin);
       } else {
         const a = albums.get(w.id);
         if (!a) continue;
         el = makeAlbumThumb(a);
         lngLat = [a.lng, a.lat];
         anchor = "center";
-        sel = { type: "event", id: a.id };
+        press = () => act.current.showAlbum(map, a);
       }
       el.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        setSelected(sel);
+        press();
       });
       markersRef.current.set(
         key,
@@ -483,12 +698,31 @@ export default function PhotoMap({
     if (!mapReady) return;
     const map = mapRef.current?.getMap();
     if (!map) return;
-    const onIdle = () => syncMarkers(map);
-    map.on("idle", onIdle);
-    return () => {
-      map.off("idle", onIdle);
+    const onIdle = () => {
+      syncMarkers(map);
+      comeDown(map);
     };
-  }, [mapReady, syncMarkers]);
+    // Pins hang from the map: drag it and they swing behind.
+    let from = map.getCenter();
+    let still: ReturnType<typeof setTimeout>;
+    const onMove = () => {
+      const before = map.project(from);
+      const middle = map.project(map.getCenter());
+      const swing = Math.max(-26, Math.min(26, (middle.x - before.x) * 0.9));
+      from = map.getCenter();
+      const style = map.getContainer().style;
+      style.setProperty("--swing", `${swing.toFixed(1)}deg`);
+      clearTimeout(still);
+      still = setTimeout(() => style.setProperty("--swing", "0deg"), 60);
+    };
+    map.on("idle", onIdle);
+    map.on("move", onMove);
+    return () => {
+      clearTimeout(still);
+      map.off("idle", onIdle);
+      map.off("move", onMove);
+    };
+  }, [mapReady, syncMarkers, comeDown]);
 
   // Dataset / mode switch and unmount: drop stale markers immediately.
   // viewMode and data are the trigger. clearMarkers only reads a ref, so the
@@ -501,42 +735,31 @@ export default function PhotoMap({
 
   const onMapClick = useCallback(async (e: MapLayerMouseEvent) => {
     const target = e.originalEvent.target;
-    if (
-      target instanceof Element &&
-      target.closest(".maplibregl-marker, .maplibregl-popup")
-    ) {
+    if (target instanceof Element && target.closest(".maplibregl-marker")) {
       return;
     }
     const feature = e.features?.[0];
     const map = e.target;
-    if (!feature) {
-      setSelected(null);
-      return;
-    }
-    const coords = (feature.geometry as Point).coordinates as [number, number];
+    setAlbumId(null);
+    if (!feature) return;
+    // Past the first few dozen pins there are only dots.
     if (feature.properties?.cluster) {
-      setSelected(null);
-      const source = map.getSource("map-points") as GeoJSONSource | undefined;
-      if (!source) return;
-      try {
-        const zoom = await source.getClusterExpansionZoom(
-          feature.properties.cluster_id as number,
-        );
-        map.easeTo({
-          center: coords,
-          zoom: Math.min(zoom + 0.5, 20),
-          duration: 300,
-        });
-      } catch (error) {
-        logger.error("Cluster expansion failed:", error);
-      }
+      void act.current.openPile(
+        map,
+        feature.properties.cluster_id as number,
+        Number(feature.properties.point_count ?? 1),
+        (feature.geometry as Point).coordinates as [number, number],
+        null,
+      );
       return;
     }
     const id = feature.properties?.id as string;
-    setSelected({
-      type: feature.properties?.k === "a" ? "event" : "photo",
-      id,
-    });
+    if (feature.properties?.k !== "a") {
+      act.current.lookFrom(id, null);
+      return;
+    }
+    const album = latest.current.albumById.get(id);
+    if (album) act.current.showAlbum(map, album);
   }, []);
 
   const setCursor = useCallback((e: MapLayerMouseEvent, value: string) => {
@@ -553,29 +776,15 @@ export default function PhotoMap({
   if (data.photos.length === 0 && data.albums.length === 0) {
     return (
       <div className="flex h-full items-center justify-center bg-canvas">
-        <div className="max-w-sm px-6 text-center">
-          <IconMapPin
-            size={28}
-            stroke={1.5}
-            className="mx-auto mb-3 text-ink-3"
-          />
-          <p className="text-base font-medium text-ink">
-            No photos with a location yet
-          </p>
-          <p className="mt-1.5 text-sm text-ink-2">
-            Photos with GPS data and albums with a location appear here.
-          </p>
-        </div>
+        <EmptyState
+          title="Nothing on the map yet"
+          description="Photos show up here when they know where they were taken."
+        />
       </div>
     );
   }
 
-  const selPhotoIdx =
-    selected?.type === "photo" ? photoById.get(selected.id) : undefined;
-  const selPhoto =
-    selPhotoIdx !== undefined ? data.photos[selPhotoIdx] : undefined;
-  const selAlbum =
-    selected?.type === "event" ? albumById.get(selected.id) : undefined;
+  const album = albumId ? albumById.get(albumId) : undefined;
 
   return (
     <div className="relative z-0 h-full w-full">
@@ -585,7 +794,9 @@ export default function PhotoMap({
         initialViewState={{
           longitude: urlLng ?? initialCenter[0],
           latitude: urlLat ?? initialCenter[1],
-          zoom: urlZoom ?? (initialPhoto ? 16 : initialAlbum ? 13 : 2),
+          zoom:
+            urlZoom ??
+            (initialPhoto ? CLUSTER_UNTIL + 0.5 : initialAlbum ? 13 : 2),
         }}
         mapStyle={OPENFREEMAP_DARK_STYLE_URL}
         maxZoom={20}
@@ -602,7 +813,7 @@ export default function PhotoMap({
         style={{
           height: "100%",
           width: "100%",
-          background: "#0c0c0d",
+          background: "#141414",
           zIndex: 0,
         }}
         onLoad={() => setMapReady(true)}
@@ -618,127 +829,20 @@ export default function PhotoMap({
           data={geojson}
           cluster
           clusterRadius={50}
-          clusterMaxZoom={14}
+          clusterMaxZoom={CLUSTER_UNTIL}
           clusterProperties={CLUSTER_PROPERTIES}
         >
           <Layer {...CLUSTER_LAYER} />
           <Layer {...CLUSTER_COUNT_LAYER} />
           <Layer {...POINT_LAYER} />
         </Source>
-
-        {selPhoto && selected?.type === "photo" && (
-          <Popup
-            key={`photo-${selPhoto[0]}`}
-            longitude={selPhoto[1]}
-            latitude={selPhoto[2]}
-            offset={30}
-            closeOnClick={false}
-            onClose={() => setSelected(null)}
-            maxWidth="250px"
-          >
-            <div className="min-w-45 sm:min-w-50">
-              <div className="relative mb-2 overflow-hidden rounded-lg">
-                <Image
-                  src={thumbUrl(selPhoto[0], selPhoto[4])}
-                  alt={selPhoto[6]}
-                  width={200}
-                  height={150}
-                  unoptimized
-                  className="h-auto w-full"
-                />
-                {selPhoto[5] === 1 && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-                    <IconPlayerPlayFilled size={28} className="text-white" />
-                  </div>
-                )}
-              </div>
-              <p className="mb-1 truncate text-xs font-medium sm:text-sm">
-                {selPhoto[6]}
-              </p>
-              <p className="mb-2 text-[10px] text-ink-2 sm:text-xs">
-                {selPhoto[5] === 1 ? "Video" : "Photo"}
-              </p>
-              <Link
-                prefetch={false}
-                href={`/events/${data.events[selPhoto[3]]?.slug}?photo=${selPhoto[0]}`}
-                className="inline-block text-[10px] font-medium sm:text-xs"
-              >
-                Open in {data.events[selPhoto[3]]?.name} →
-              </Link>
-            </div>
-          </Popup>
-        )}
-
-        {selAlbum && (
-          <Popup
-            key={`event-${selAlbum.id}`}
-            longitude={selAlbum.lng}
-            latitude={selAlbum.lat}
-            offset={30}
-            closeOnClick={false}
-            onClose={() => setSelected(null)}
-            maxWidth="280px"
-          >
-            <div className="min-w-60 sm:min-w-70">
-              <p className="mb-2 truncate text-sm font-semibold sm:text-base">
-                {selAlbum.name}
-              </p>
-              {selAlbum.city && selAlbum.country && (
-                <p className="mb-2 flex items-center gap-1 text-[10px] text-ink-2 sm:mb-3 sm:text-xs">
-                  <IconMapPin size={12} className="shrink-0" />
-                  <span className="truncate">
-                    {selAlbum.city}, {selAlbum.country}
-                  </span>
-                </p>
-              )}
-              <div className="mb-2 grid max-h-37.5 grid-cols-3 gap-1 overflow-hidden sm:mb-3 sm:max-h-45">
-                {selAlbum.photos.map((p) => (
-                  <div
-                    key={p[0]}
-                    className="relative aspect-square overflow-hidden rounded-lg bg-raised"
-                  >
-                    <Image
-                      src={thumbUrl(p[0], p[1])}
-                      alt={p[3]}
-                      fill
-                      unoptimized
-                      sizes="200px"
-                      className="object-cover"
-                    />
-                    {p[2] === 1 && (
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <div className="rounded-full bg-black/60 p-1">
-                          <IconPlayerPlayFilled
-                            size={10}
-                            className="text-white"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <div className="mb-1 text-[10px] text-ink-2 sm:mb-2 sm:text-xs">
-                {selAlbum.photoCount}{" "}
-                {selAlbum.photoCount === 1 ? "photo" : "photos"}
-              </div>
-              <Link
-                prefetch={false}
-                href={`/events/${selAlbum.slug}`}
-                className="inline-block text-[10px] font-medium sm:text-xs"
-              >
-                Open album →
-              </Link>
-            </div>
-          </Popup>
-        )}
       </MapLibreMap>
 
-      <div className="absolute bottom-4 left-4 z-10">
+      <div className="absolute left-3 top-3 z-10 sm:left-4">
         <Segmented
           value={viewMode}
           onChange={(mode) => {
-            setSelected(null);
+            setAlbumId(null);
             setViewMode(mode);
           }}
           options={[
@@ -747,6 +851,93 @@ export default function PhotoMap({
           ]}
         />
       </div>
+
+      {failed ? (
+        <p
+          role="alert"
+          className="animate-pop absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-raised px-4 py-2 text-sm font-semibold"
+        >
+          Couldn't open that one.
+        </p>
+      ) : null}
+
+      {album ? (
+        <div
+          key={album.id}
+          className="album-card absolute inset-x-3 bottom-3 z-10 mx-auto max-w-md rounded-[24px] bg-surface p-3 shadow-2xl sm:bottom-8"
+        >
+          <div className="flex items-start gap-2 pb-3 pl-2">
+            <div className="min-w-0 flex-1 pt-1">
+              <h2 className="lettering truncate text-2xl leading-tight">
+                {album.name}
+              </h2>
+              <p className="truncate text-sm text-ink-2">
+                {[
+                  `${album.photoCount} ${album.photoCount === 1 ? "photo" : "photos"}`,
+                  album.city,
+                  album.country,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </p>
+            </div>
+            <IconButton label="Close" onClick={() => setAlbumId(null)}>
+              <IconX size={20} stroke={2.75} />
+            </IconButton>
+          </div>
+          <Link
+            prefetch={false}
+            href={`/events/${album.slug}`}
+            className="group block"
+          >
+            <span className="grid grid-cols-4 gap-1 overflow-hidden rounded-xl">
+              {album.photos.slice(0, 4).map((p) => (
+                <img
+                  key={p[0]}
+                  src={thumbUrl(p[0], p[1])}
+                  alt=""
+                  className="aspect-square w-full bg-raised object-cover"
+                />
+              ))}
+            </span>
+            <span className="mt-2 flex h-11 items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-outline group-hover:bg-white">
+              Open album
+            </span>
+          </Link>
+        </div>
+      ) : null}
+
+      {openId && items.length ? (
+        <Lightbox
+          items={items}
+          currentId={openId}
+          origin={origin}
+          getThumb={pinOf}
+          onChange={setOpenId}
+          onClose={() => {
+            setOpenId(null);
+            setOrigin(null);
+          }}
+          onNearEnd={more}
+          onGhost={() => {}}
+          viewer={user ? { id: user.id, isAdmin: user.isGlobalAdmin } : null}
+          onDeleted={(id) => {
+            setItems((now) => now.filter((item) => item.id !== id));
+            setQueue((now) => now.filter((one) => one !== id));
+            setData((now) => ({
+              ...now,
+              photos: now.photos.filter((p) => p[0] !== id),
+            }));
+          }}
+          onPatched={(id, patch) =>
+            setItems((now) =>
+              now.map((item) =>
+                item.id === id ? { ...item, ...patch } : item,
+              ),
+            )
+          }
+        />
+      ) : null}
     </div>
   );
 }

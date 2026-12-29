@@ -7,12 +7,12 @@ export const OG_PAGES = {
   },
   folders: {
     title: "Folders",
-    description: "Explore collections of Hack Club photo albums.",
+    description: "Albums that belong together.",
     path: "/series",
   },
   map: {
-    title: "Photo Map",
-    description: "Explore Hack Club photos around the world.",
+    title: "Map",
+    description: "Where all the photos were taken.",
     path: "/map",
   },
   search: {
@@ -21,8 +21,8 @@ export const OG_PAGES = {
     path: "/search",
   },
   developer: {
-    title: "Developer API",
-    description: "Build with the Hack Club Photos API.",
+    title: "Make something",
+    description: "Use Hack Club photos in your own projects.",
     path: "/developer",
   },
   signin: {
@@ -31,24 +31,24 @@ export const OG_PAGES = {
     path: "/auth/signin",
   },
   admin: {
-    title: "Administration",
-    description: "Hack Club Photos administration.",
+    title: "Admin",
+    description: "For the people who run it.",
     path: "/admin",
     noIndex: true,
   },
   "data-export": {
-    title: "Data & privacy",
-    description: "Manage your Hack Club Photos data.",
+    title: "Your stuff",
+    description: "Take your photos home and pick who sees what.",
     path: "/settings/data-export",
     noIndex: true,
   },
   private: {
     title: "Hack Club Photos",
-    description: "Sign in to view this content.",
+    description: "Sign in to see it.",
     path: "/",
     noIndex: true,
   },
 } as const;
 
 export type OgPage = keyof typeof OG_PAGES;
-export const OG_VERSION = "4";
+export const OG_VERSION = "5";

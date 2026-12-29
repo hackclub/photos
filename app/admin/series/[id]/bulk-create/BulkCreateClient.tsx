@@ -21,10 +21,12 @@ import { getUsersBySlackIds } from "@/app/actions/users";
 import LocationSearch from "@/components/map/LocationSearch";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { notify } from "@/components/ui/notify";
 import UserAvatar from "@/components/ui/UserAvatar";
 import UserSearch from "@/components/ui/UserSearch";
 import { logger } from "@/lib/client-logger";
 import { parseSlackIds } from "@/lib/slack-id";
+import { slugify } from "@/lib/slug";
 
 interface CsvRow {
   "Album Name": string;
@@ -191,15 +193,6 @@ export default function BulkCreateClient({
         return updatedRow;
       }),
     );
-  };
-  const slugify = (text: string) => {
-    return text
-      .toString()
-      .toLowerCase()
-      .trim()
-      .replace(/\s+/g, "-")
-      .replace(/[^\w-]+/g, "")
-      .replace(/--+/g, "-");
   };
   const handleLocationSelect = (
     rowId: string,
@@ -494,7 +487,7 @@ export default function BulkCreateClient({
     setIsSubmitting(false);
     if (hasErrors) {
       setRows(validatedRows);
-      alert("Please fix errors before submitting");
+      notify("Some rows still need fixing");
       return;
     }
     setShowReview(true);
@@ -530,7 +523,7 @@ export default function BulkCreateClient({
       }));
       const result = await bulkCreateEvents(seriesId, eventsData);
       if (result.success && "created" in result) {
-        alert(`Successfully created ${result.created} albums!`);
+        notify(`Made ${result.created} albums`);
         router.push(`/series/${seriesSlug}`);
       } else {
         throw new Error(result.error || "Failed to create albums");
@@ -540,7 +533,7 @@ export default function BulkCreateClient({
       logger.error("Bulk create error:", error);
       const message =
         error instanceof Error ? error.message : "Failed to create albums";
-      alert(message);
+      notify(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -557,7 +550,7 @@ export default function BulkCreateClient({
             <IconArrowLeft size={16} stroke={1.75} />
             {seriesName}
           </Link>
-          <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
+          <h1 className="truncate lettering text-4xl leading-tight text-ink">
             Bulk create albums
           </h1>
           <p className="mt-1 text-sm text-ink-2">
@@ -605,7 +598,7 @@ export default function BulkCreateClient({
               <input
                 type="date"
                 onChange={(e) => handleBulkEdit("eventDate", e.target.value)}
-                className="bg-raised border border-line-strong rounded-ctl px-2 py-1.5 text-sm text-ink focus:outline-none focus:border-line-strong"
+                className="bg-raised border border-line-strong rounded-ctl px-2 py-1.5 text-sm text-ink "
               />
             </div>
 
@@ -661,7 +654,7 @@ export default function BulkCreateClient({
                 type="text"
                 placeholder="Set description for selected..."
                 onChange={(e) => handleBulkEdit("description", e.target.value)}
-                className="w-full bg-raised border border-line-strong rounded-ctl px-3 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:border-line-strong"
+                className="w-full bg-raised border border-line-strong rounded-ctl px-3 py-1.5 text-sm text-ink placeholder:text-ink-3 "
               />
             </div>
 
@@ -673,7 +666,7 @@ export default function BulkCreateClient({
               </span>
               <select
                 onChange={(e) => handleBulkEdit("visibility", e.target.value)}
-                className="bg-raised border border-line-strong rounded-ctl px-2 py-1.5 text-sm text-ink focus:outline-none focus:border-line-strong"
+                className="bg-raised border border-line-strong rounded-ctl px-2 py-1.5 text-sm text-ink "
               >
                 <option value="">Select...</option>
                 <option value="public">Public</option>
@@ -695,7 +688,7 @@ export default function BulkCreateClient({
                     e.target.value === "true",
                   )
                 }
-                className="bg-raised border border-line-strong rounded-ctl px-2 py-1.5 text-sm text-ink focus:outline-none focus:border-line-strong"
+                className="bg-raised border border-line-strong rounded-ctl px-2 py-1.5 text-sm text-ink "
               >
                 <option value="">Select...</option>
                 <option value="true">Allowed</option>
@@ -720,7 +713,7 @@ export default function BulkCreateClient({
                 setRows(newRows.length ? newRows : [createEmptyRow()]);
                 setSelectedRows(new Set());
               }}
-              className="ml-auto text-red-400 hover:text-red-300 text-sm font-medium flex items-center gap-2 whitespace-nowrap px-2"
+              className="ml-auto text-danger hover:text-danger text-sm font-medium flex items-center gap-2 whitespace-nowrap px-2"
             >
               <IconTrash stroke={1.75} className="w-5 h-5" />
               Delete Selected
@@ -770,7 +763,7 @@ export default function BulkCreateClient({
               {rows.map((row, index) => (
                 <tr
                   key={row.id}
-                  className={`group hover:bg-raised/50 transition-colors ${row.error ? "bg-red-600/5" : ""}`}
+                  className={`group hover:bg-raised/50 transition-colors ${row.error ? "bg-accent/20" : ""}`}
                 >
                   <td className="px-3 py-2.5 align-top pt-5">
                     <input
@@ -789,13 +782,13 @@ export default function BulkCreateClient({
                           updateRow(row.id, { name: e.target.value })
                         }
                         placeholder="Album name"
-                        className={`w-full bg-canvas border rounded-ctl px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-0 ${
+                        className={`w-full bg-canvas border rounded-ctl px-3 py-2 text-sm text-ink placeholder:text-ink-3 ${
                           row.error && !row.name
-                            ? "border-red-600"
+                            ? "border-accent"
                             : "border-line-strong"
                         }`}
                       />
-                      <div className="flex items-center gap-1 text-xs text-ink-3">
+                      <div className="flex items-center gap-1 text-[13px] text-ink-2">
                         <span className="select-none">/events/</span>
                         <input
                           type="text"
@@ -804,11 +797,11 @@ export default function BulkCreateClient({
                             updateRow(row.id, { slug: e.target.value })
                           }
                           placeholder="slug"
-                          className="bg-transparent border-b border-line focus:border-line-strong focus:outline-none text-ink-2 w-full"
+                          className="bg-transparent border-b border-line text-ink-2 w-full"
                         />
                       </div>
                       {row.error && !row.name && (
-                        <p className="text-xs text-red-400">Name is required</p>
+                        <p className="text-xs text-danger">Name is required</p>
                       )}
                     </div>
                   </td>
@@ -820,7 +813,7 @@ export default function BulkCreateClient({
                       }
                       placeholder="Description..."
                       rows={3}
-                      className="w-full bg-canvas border border-line-strong rounded-ctl px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-0 resize-none"
+                      className="w-full bg-canvas border border-line-strong rounded-ctl px-3 py-2 text-sm text-ink placeholder:text-ink-3 resize-none"
                     />
                   </td>
                   <td className="px-3 py-2.5 align-top">
@@ -831,7 +824,7 @@ export default function BulkCreateClient({
                         onChange={(e) =>
                           updateRow(row.id, { eventDate: e.target.value })
                         }
-                        className="w-full bg-canvas border border-line-strong rounded-ctl px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-0"
+                        className="w-full bg-canvas border border-line-strong rounded-ctl px-3 py-2 text-sm text-ink placeholder:text-ink-3 "
                       />
                     </div>
                   </td>
@@ -876,7 +869,7 @@ export default function BulkCreateClient({
                               onClick={() =>
                                 handleRemoveAdmin(row.id, admin.id)
                               }
-                              className="hover:text-red-400 ml-0.5"
+                              className="hover:text-danger ml-0.5"
                             >
                               <IconX stroke={1.75} className="w-4 h-4" />
                             </button>
@@ -894,7 +887,7 @@ export default function BulkCreateClient({
                               onClick={() =>
                                 handleRemovePendingAdmin(row.id, slackId)
                               }
-                              className="ml-0.5 hover:text-red-400"
+                              className="ml-0.5 hover:text-danger"
                             >
                               <IconX stroke={1.75} className="h-4 w-4" />
                             </button>
@@ -917,7 +910,7 @@ export default function BulkCreateClient({
                           name="pendingSlackIds"
                           type="text"
                           placeholder="Slack IDs"
-                          className="min-h-9 min-w-0 flex-1 rounded-ctl border border-line-strong bg-canvas px-2 py-1.5 font-mono text-xs text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-0"
+                          className="min-h-9 min-w-0 flex-1 rounded-ctl border border-line-strong bg-canvas px-2 py-1.5 font-mono text-xs text-ink placeholder:text-ink-3 "
                         />
                         <button
                           type="submit"
@@ -934,7 +927,7 @@ export default function BulkCreateClient({
                       onChange={(e) =>
                         updateRow(row.id, { visibility: e.target.value as any })
                       }
-                      className="w-full bg-canvas border border-line-strong rounded-ctl px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-0"
+                      className="w-full bg-canvas border border-line-strong rounded-ctl px-2 py-1.5 text-sm text-ink "
                     >
                       <option value="public">Public</option>
                       <option value="auth_required">Members only</option>
@@ -967,7 +960,7 @@ export default function BulkCreateClient({
                       </button>
                       <button
                         onClick={() => handleRemoveRow(row.id)}
-                        className="text-ink-3 hover:text-red-400 transition-colors"
+                        className="text-ink-3 hover:text-danger transition-colors"
                         title="Remove row"
                       >
                         <IconTrash stroke={1.75} className="w-5 h-5" />
@@ -1006,10 +999,10 @@ export default function BulkCreateClient({
       </div>
 
       {showPasteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center scrim bg-black/75 p-4">
           <div className="bg-surface border border-line-strong rounded-2xl max-w-2xl w-full flex flex-col ">
             <div className="px-5 py-4 border-b border-line flex items-center justify-between">
-              <h2 className="text-sm font-medium text-ink">
+              <h2 className="lettering text-xl leading-tight text-ink">
                 Paste from a spreadsheet
               </h2>
               <button
@@ -1049,7 +1042,7 @@ export default function BulkCreateClient({
                 value={pasteContent}
                 onChange={(e) => setPasteContent(e.target.value)}
                 placeholder="Paste your data here..."
-                className="w-full h-64 bg-canvas border border-line-strong rounded-ctl p-4 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-0 font-mono"
+                className="w-full h-64 bg-canvas border border-line-strong rounded-ctl p-4 text-sm text-ink placeholder:text-ink-3 font-mono"
               />
             </div>
 
@@ -1070,10 +1063,12 @@ export default function BulkCreateClient({
       )}
 
       {showReview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center scrim bg-black/75 p-4">
           <div className="bg-surface border border-line-strong rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col ">
             <div className="px-5 py-4 border-b border-line flex items-center justify-between">
-              <h2 className="text-sm font-medium text-ink">Review albums</h2>
+              <h2 className="lettering text-xl leading-tight text-ink">
+                Review albums
+              </h2>
               <button
                 onClick={() => setShowReview(false)}
                 className="text-ink-2 hover:text-ink"
@@ -1100,7 +1095,7 @@ export default function BulkCreateClient({
                       <h3 className="font-semibold text-ink">
                         {row.name || "Untitled album"}
                       </h3>
-                      <span className="text-xs text-ink-3 font-mono">
+                      <span className="text-[13px] text-ink-2 font-mono">
                         /events/{row.slug}
                       </span>
                     </div>

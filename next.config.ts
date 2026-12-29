@@ -16,9 +16,12 @@ const nextConfig: NextConfig = {
       .filter(Boolean) ?? []),
   ],
   outputFileTracingIncludes: {
-    "/*": ["./node_modules/mediainfo.js/dist/MediaInfoModule.wasm"],
-    "/api/og": ["./public/brand/wordmark.png"],
-    "/api/og/**": ["./public/brand/wordmark.png"],
+    "/api/v1/upload": ["./node_modules/mediainfo.js/dist/MediaInfoModule.wasm"],
+    "/api/cron/repair-exif": [
+      "./node_modules/mediainfo.js/dist/MediaInfoModule.wasm",
+    ],
+    "/api/og": ["./public/brand/wordmark.png", "./assets/og/*.ttf"],
+    "/api/og/**": ["./public/brand/wordmark.png", "./assets/og/*.ttf"],
   },
   reactCompiler: true,
   images: {
@@ -97,6 +100,8 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: "12mb",
     },
+    // Going back to a tab you just had open is instant.
+    staleTimes: { dynamic: 30 },
   },
   async redirects() {
     return [
@@ -116,6 +121,25 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/mediapipe/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
+          },
+        ],
+      },
+      {
+        // Numbered files: a new version gets a new name.
+        source: "/fonts/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+      {
+        source: "/brand/:path*",
         headers: [
           {
             key: "Cache-Control",

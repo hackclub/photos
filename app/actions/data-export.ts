@@ -65,7 +65,7 @@ export async function requestDataExport() {
     if (recentExport) {
       return {
         success: false,
-        error: "You can only export your data once per week.",
+        error: "You can do this once a week.",
       };
     }
     const existingExports = await db.query.dataExports.findMany({
@@ -75,7 +75,7 @@ export async function requestDataExport() {
       if (exp.status === "pending" || exp.status === "processing") {
         return {
           success: false,
-          error: "You already have an export in progress.",
+          error: "It's already packing.",
         };
       }
       if (exp.s3Key) {
@@ -114,7 +114,7 @@ export async function requestDataExport() {
     return { success: true };
   } catch (error) {
     logger.error("Error requesting data export:", error);
-    return { success: false, error: "Failed to request data export" };
+    return { success: false, error: "That didn't work. Try again?" };
   }
 }
 async function processDataExport(exportId: string, userId: string) {
@@ -377,7 +377,7 @@ export async function cancelDataExport(exportId: string) {
       exportRecord.status !== "pending" &&
       exportRecord.status !== "processing"
     ) {
-      return { success: false, error: "Export cannot be cancelled" };
+      return { success: false, error: "Too late to stop it." };
     }
     await db
       .update(dataExports)
@@ -390,7 +390,7 @@ export async function cancelDataExport(exportId: string) {
     return { success: true };
   } catch (error) {
     logger.error("Error cancelling export:", error);
-    return { success: false, error: "Failed to cancel export" };
+    return { success: false, error: "Couldn't stop it. Try again?" };
   }
 }
 export async function getLatestExport() {
@@ -457,6 +457,6 @@ export async function deleteExport(exportId: string) {
     return { success: true };
   } catch (error) {
     logger.error("Error deleting export:", error);
-    return { success: false, error: "Failed to delete export" };
+    return { success: false, error: "Couldn't throw it away. Try again?" };
   }
 }

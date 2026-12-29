@@ -7,11 +7,12 @@ import {
   type EventFormData,
   EventFormFields,
 } from "@/components/admin/EventFormFields";
-import { FormHeader, FormPage, StickyFooter } from "@/components/admin/form";
+import { FormPage, StickyFooter } from "@/components/admin/form";
 import { buttonClass } from "@/components/ui/button-class";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
+import { plainError } from "@/lib/plain-error";
 
 interface NewEventClientProps {
   allowedSeries: {
@@ -22,6 +23,7 @@ interface NewEventClientProps {
 export default function NewEventClient({ allowedSeries }: NewEventClientProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [problem, setProblem] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formData, setFormData] = useState<EventFormData>({
     name: "",
@@ -40,13 +42,12 @@ export default function NewEventClient({ allowedSeries }: NewEventClientProps) {
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
     if (!formData.name.trim()) {
-      newErrors.name = "Album name is required";
+      newErrors.name = "It needs a name.";
     }
     if (!formData.slug.trim()) {
-      newErrors.slug = "URL slug is required";
+      newErrors.slug = "It needs a link.";
     } else if (!/^[a-z0-9-]+$/.test(formData.slug)) {
-      newErrors.slug =
-        "Slug can only contain lowercase letters, numbers, and hyphens";
+      newErrors.slug = "Only letters, numbers and dashes.";
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -57,6 +58,7 @@ export default function NewEventClient({ allowedSeries }: NewEventClientProps) {
       return;
     }
     setLoading(true);
+    setProblem("");
     try {
       const result = await createEvent(formData);
       if (result.success && result.event) {
@@ -68,17 +70,13 @@ export default function NewEventClient({ allowedSeries }: NewEventClientProps) {
       logger.error("Error creating album:", error);
       const message =
         error instanceof Error ? error.message : "Failed to create album";
-      alert(message);
+      setProblem(plainError(message));
     } finally {
       setLoading(false);
     }
   };
   return (
     <FormPage>
-      <FormHeader
-        title="New album"
-        description="A shared collection of photos, usually from one event or moment."
-      />
       <form onSubmit={handleSubmit}>
         <EventFormFields
           data={formData}
@@ -91,6 +89,11 @@ export default function NewEventClient({ allowedSeries }: NewEventClientProps) {
           autoSlug
         />
         <StickyFooter>
+          {problem ? (
+            <p role="alert" className="mr-auto text-sm text-danger">
+              {problem}
+            </p>
+          ) : null}
           <Link
             prefetch={false}
             href="/admin/events"
@@ -100,9 +103,9 @@ export default function NewEventClient({ allowedSeries }: NewEventClientProps) {
           </Link>
           <Button type="submit" variant="primary" disabled={loading}>
             {loading ? (
-              <LoadingSpinner size="sm" label="Creating…" />
+              <LoadingSpinner size="sm" label="Making it" />
             ) : (
-              "Create album"
+              "Make the album"
             )}
           </Button>
         </StickyFooter>

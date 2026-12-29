@@ -4,6 +4,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { eq } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
+import sharp from "sharp";
 import { getUserContext } from "@/lib/auth-api";
 import { db } from "@/lib/db";
 import { events, series } from "@/lib/db/schema";
@@ -27,7 +28,10 @@ export async function GET(
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
     return new NextResponse("Not Found", { status: 404 });
   }
-  const requestRange = req.headers.get("range") ?? undefined;
+  const small = req.nextUrl.searchParams.get("size") === "sm";
+  const requestRange = small
+    ? undefined
+    : (req.headers.get("range") ?? undefined);
   if (requestRange && !/^bytes=\d*-\d*(,\d*-\d*)?$/.test(requestRange)) {
     return new NextResponse("Invalid range", { status: 416 });
   }
@@ -92,7 +96,9 @@ export async function GET(
       Bucket: S3_BUCKET_NAME,
       Key: s3Key,
       Range: requestRange,
-      IfNoneMatch: req.headers.get("if-none-match") ?? undefined,
+      IfNoneMatch:
+        req.headers.get("if-none-match")?.replace(/^(W\/)?"sm-/, '"') ??
+        undefined,
       IfModifiedSince: req.headers.get("if-modified-since")
         ? new Date(req.headers.get("if-modified-since") as string)
         : undefined,
@@ -108,6 +114,37 @@ export async function GET(
       }
       logger.error(`Failed to fetch asset from S3:`, error);
       return new NextResponse("Failed to fetch asset", { status: 502 });
+    }
+    const cacheControl = isPublic
+      ? "public, max-age=3600, stale-while-revalidate=86400"
+      : "private, no-store";
+    if (small && s3Response.Body) {
+      const original = await s3Response.Body.transformToByteArray();
+      const image = await sharp(original)
+        .rotate()
+        .resize({
+          width: 640,
+          height: 640,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .webp({ quality: 82 })
+        .toBuffer()
+        .catch(() => null);
+      return new NextResponse(new Uint8Array(image ?? original), {
+        headers: {
+          "Content-Type": image
+            ? "image/webp"
+            : (s3Response.ContentType ?? "application/octet-stream"),
+          ...(s3Response.ETag
+            ? { ETag: s3Response.ETag.replace(/^"/, '"sm-') }
+            : {}),
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": cacheControl,
+          "CDN-Cache-Control": cacheControl,
+          "Cloudflare-CDN-Cache-Control": cacheControl,
+        },
+      });
     }
     const headers = new Headers();
     headers.set("X-Content-Type-Options", "nosniff");
@@ -129,9 +166,6 @@ export async function GET(
     if (s3Response.ContentRange) {
       headers.set("Content-Range", s3Response.ContentRange);
     }
-    const cacheControl = isPublic
-      ? "public, max-age=3600, stale-while-revalidate=86400"
-      : "private, no-store";
     headers.set("Cache-Control", cacheControl);
     headers.set("CDN-Cache-Control", cacheControl);
     headers.set("Cloudflare-CDN-Cache-Control", cacheControl);

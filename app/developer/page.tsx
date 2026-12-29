@@ -1,8 +1,9 @@
+import { desc, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { listApiKeys } from "@/app/actions/api-keys";
-import ApiReference from "@/components/developer/ApiReference";
-import { PageHeader } from "@/components/ui/kit";
 import { getSession } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { events } from "@/lib/db/schema";
 import { createPageOgMetadata } from "@/lib/metadata";
 import { getUserContext } from "@/lib/policy";
 import DeveloperDashboard from "./DeveloperClient";
@@ -12,23 +13,26 @@ export default async function DeveloperPage() {
   if (!session) {
     redirect("/auth/signin?callbackUrl=/developer");
   }
-  const result = await listApiKeys();
-  const user = await getUserContext(session.id);
+  const [result, user, album] = await Promise.all([
+    listApiKeys(),
+    getUserContext(session.id),
+    db.query.events.findFirst({
+      where: eq(events.visibility, "public"),
+      orderBy: [desc(events.eventDate)],
+      columns: { slug: true },
+    }),
+  ]);
   return (
-    <div className="mx-auto max-w-3xl pb-16">
-      <PageHeader title="Developers" description="Build on Hack Club Photos." />
-      <div className="space-y-6 px-4 sm:px-6">
-        <DeveloperDashboard
-          initialKeys={result.keys || []}
-          isGlobalAdmin={!!user?.isGlobalAdmin}
-          loadError={
-            result.success
-              ? undefined
-              : "Could not load your keys. Refresh to try again."
-          }
-        />
-        <ApiReference />
-      </div>
+    <div className="mx-auto max-w-5xl px-4 pb-20 pt-4 sm:px-6">
+      <h1 className="lettering mb-6 text-4xl leading-tight text-ink">API</h1>
+      <DeveloperDashboard
+        initialKeys={result.keys || []}
+        isGlobalAdmin={!!user?.isGlobalAdmin}
+        album={album?.slug ?? null}
+        loadError={
+          result.success ? undefined : "Couldn't load your keys. Refresh?"
+        }
+      />
     </div>
   );
 }

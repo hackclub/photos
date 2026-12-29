@@ -84,7 +84,7 @@ export default function BlurRequestsClient() {
     <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
       <div className="space-y-2">
         {requests.length === 0 ? (
-          <div className="rounded-panel border border-line">
+          <div className="rounded-panel bg-surface">
             <EmptyState title="No blur requests" />
           </div>
         ) : (
@@ -132,7 +132,7 @@ export default function BlurRequestsClient() {
                 </div>
                 <StatusBadge status={request.status} />
               </div>
-              <p className="mt-2 text-xs text-ink-3">
+              <p className="mt-2 text-[13px] text-ink-2">
                 {request.regions?.length || 0} regions ·{" "}
                 {new Date(request.createdAt).toLocaleString()}
               </p>
@@ -159,7 +159,7 @@ export default function BlurRequestsClient() {
           }}
         />
       ) : (
-        <div className="rounded-2xl border border-line bg-surface p-8 text-ink-2">
+        <div className="rounded-panel bg-surface p-8 text-ink-2">
           Select request.
         </div>
       )}
@@ -301,7 +301,9 @@ function ReviewPanel({
       <div className="border-b border-line p-4">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div>
-            <h2 className="text-base font-semibold text-ink">Review blur</h2>
+            <h2 className="lettering text-2xl leading-tight text-ink">
+              Review blur
+            </h2>
             <p className="text-sm text-ink-2">
               Move boxes, add missing boxes, approve or reject. Keys: A approve,
               R reject, arrows next/prev, 1-9 select, Delete remove, +/- blur.
@@ -332,7 +334,7 @@ function ReviewPanel({
           </div>
         </div>
         {error ? (
-          <p className="mt-3 rounded-ctl border border-red-500/25 p-3 text-sm text-red-400">
+          <p className="mt-3 rounded-ctl border border-accent p-3 text-sm text-danger">
             {error}
           </p>
         ) : null}
@@ -356,7 +358,7 @@ function ReviewPanel({
             </div>
           )}
         </div>
-        <aside className="space-y-3 rounded-panel border border-line bg-surface p-3">
+        <aside className="space-y-3 rounded-panel bg-surface p-3">
           <div className="text-sm font-medium text-ink">Blur boxes</div>
           <label className="block space-y-2 rounded-ctl bg-canvas p-3 text-sm text-ink-2">
             <div className="flex items-center justify-between">
@@ -412,7 +414,7 @@ function ReviewPanel({
                     event.stopPropagation();
                     setRegions((prev) => prev.filter((_, i) => i !== index));
                   }}
-                  className="text-ink-3 hover:text-red-400"
+                  className="text-ink-3 hover:text-danger"
                 >
                   deny
                 </button>
@@ -464,7 +466,7 @@ function RegionEditor({
   const shown = draft ? [...regions, draft] : regions;
   return (
     <div
-      className="relative overflow-hidden rounded-panel border border-line bg-surface touch-none"
+      className="relative overflow-hidden rounded-panel bg-surface touch-none"
       onPointerDown={(event) => {
         dragRef.current = true;
         const p = point(event);
@@ -540,7 +542,7 @@ function RegionEditor({
               offsetY: p.y - region.y,
             });
           }}
-          className={`absolute border-2  ${selectedRegion === index ? "border-red-400 bg-red-500/25" : "border-white/80 bg-white/10"}`}
+          className={`absolute border-2  ${selectedRegion === index ? "border-accent bg-accent/20" : "border-white/80 bg-white/10"}`}
           style={{
             left: `${region.x * 100}%`,
             top: `${region.y * 100}%`,
@@ -555,7 +557,7 @@ function RegionEditor({
           </span>
         </button>
       ))}
-      <div className="absolute bottom-3 left-3 rounded-full bg-black/70 px-3 py-1 text-xs font-medium text-ink">
+      <div className="absolute bottom-3 left-3 rounded-full scrim bg-black/75 px-3 py-1 text-xs font-medium text-ink">
         <IconPlus size={12} stroke={2} className="mr-1 inline" />
         Drag to add region
       </div>

@@ -15,7 +15,7 @@ export default async function SignInPage({
   return (
     <StatusCard
       title="Sign in"
-      description="Sign in with your Hack Club account to see and share photos."
+      description="See the photos from your events and add your own."
       actions={
         <a
           href={`/api/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`}

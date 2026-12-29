@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { withJobLease } from "@/lib/jobs/lease";
-import { getRedisClient } from "@/lib/rate-limit";
 import { flushSlackNotificationBatches } from "@/lib/slack-notifications";
 
 export const maxDuration = 60;
@@ -16,11 +15,8 @@ export async function GET(req: Request) {
 
   try {
     // A duplicate delivery must not post the same batch twice.
-    const run = await withJobLease(
-      getRedisClient(),
-      "slack-notifications",
-      55,
-      () => flushSlackNotificationBatches(),
+    const run = await withJobLease("slack-notifications", 55, () =>
+      flushSlackNotificationBatches(),
     );
     if (!run.acquired) {
       return NextResponse.json({ success: true, skipped: "already-running" });

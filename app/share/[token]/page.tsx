@@ -1,7 +1,10 @@
 import { IconDownload } from "@tabler/icons-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSharedMedia } from "@/app/actions/sharing";
+import { SharedPrint } from "@/components/share/SharedPrint";
+import { BrandWordmark } from "@/components/ui/BrandWordmark";
 import { buttonClass } from "@/components/ui/button-class";
 import { resolveMediaDate } from "@/lib/media/exif";
 import { createOgMetadata } from "@/lib/metadata";
@@ -17,7 +20,7 @@ export async function generateMetadata({
   const result = await getSharedMedia(token);
   if (!result.success || !result.link?.media) {
     return {
-      title: "Shared Photo Not Found",
+      title: "This photo is gone",
     };
   }
 
@@ -64,26 +67,18 @@ export default async function SharedMediaPage({
     day: "numeric",
     year: "numeric",
   });
-  const meta = [media.uploadedBy.name, media.event?.name, date]
-    .filter(Boolean)
-    .join(" · ");
+  const album = media.event;
+  // Only public albums can be opened without knowing about them already.
+  const open = album?.visibility === "public";
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-black text-ink">
-      <header className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <div className="min-w-0">
-          <h1 className="truncate text-sm font-medium text-ink">{title}</h1>
-          <p className="truncate text-xs text-ink-2">{meta}</p>
-          <p className="mt-1 text-xs text-ink-2">
-            Shared with you by {sharerName}
-          </p>
-        </div>
-        <a href={rawUrl} download className={buttonClass("secondary", "md")}>
-          <IconDownload size={16} stroke={1.75} />
-          Download
-        </a>
+    <div className="fixed inset-0 z-[60] flex flex-col overflow-clip bg-canvas text-ink">
+      <header className="flex shrink-0 items-center px-3 py-2 sm:px-4">
+        <Link href="/" aria-label="Hack Club Photos, home">
+          <BrandWordmark decorative className="w-[84px] sm:w-[96px]" />
+        </Link>
       </header>
 
-      <main className="flex min-h-0 flex-1 items-center justify-center px-2 pb-4 sm:px-6">
+      <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-4 pb-[max(1.25rem,var(--safe-bottom))] sm:gap-7">
         {media.mimeType.startsWith("video/") ? (
           <video
             src={rawUrl}
@@ -91,17 +86,44 @@ export default async function SharedMediaPage({
             autoPlay
             loop
             playsInline
-            className="max-h-full max-w-full object-contain"
+            className="shared-print max-h-[calc(100dvh-17rem)] max-w-full rounded-xl shadow-2xl"
           >
             <track kind="captions" />
           </video>
         ) : (
-          <img
+          <SharedPrint
             src={rawUrl}
-            alt={media.caption || media.filename}
-            className="max-h-full max-w-full object-contain"
+            alt={title}
+            width={media.width}
+            height={media.height}
           />
         )}
+        <div className="animate-rise flex w-full max-w-xl flex-col items-center text-center [animation-delay:260ms]">
+          <h1 className="lettering line-clamp-2 text-balance text-3xl leading-tight sm:text-4xl">
+            {media.caption || `${sharerName} sent you this`}
+          </h1>
+          <p className="mt-1.5 text-pretty text-[15px] text-ink-2">
+            {media.caption ? `${sharerName} sent you this. ` : null}
+            {media.uploadedBy.id === sharer.id
+              ? null
+              : `Photo by ${media.uploadedBy.name}. `}
+            {[album?.name, date].filter(Boolean).join(", ")}
+          </p>
+          <div className="mt-4 flex gap-2">
+            <a href={rawUrl} download className={buttonClass("primary", "lg")}>
+              <IconDownload size={20} stroke={2.75} />
+              Download
+            </a>
+            {album && open ? (
+              <Link
+                href={`/events/${album.slug}`}
+                className={buttonClass("secondary", "lg")}
+              >
+                See the album
+              </Link>
+            ) : null}
+          </div>
+        </div>
       </main>
     </div>
   );

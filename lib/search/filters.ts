@@ -1,6 +1,6 @@
 /**
  * One filter model for every photo view: the Photos timeline, albums,
- * profiles, and search. Search queries (`from:@maya after:2025-06-01`) parse
+ * profiles, and search. Search queries (`from:@Tom after:2025-06-01`) parse
  * into the same shape the filter bar edits.
  */
 export type HasFlag = "location" | "comments" | "caption" | "likes";

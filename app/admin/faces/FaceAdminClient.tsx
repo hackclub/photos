@@ -67,7 +67,7 @@ export default function FaceAdminClient() {
       <div className="flex min-h-64 flex-col items-center justify-center gap-3 text-ink-2">
         {error ? (
           <>
-            <p className="text-sm text-red-400">{error}</p>
+            <p className="text-sm text-danger">{error}</p>
             <Button onClick={() => void refresh(true)}>Try again</Button>
           </>
         ) : (
@@ -97,12 +97,12 @@ export default function FaceAdminClient() {
         <LoadingSpinner size="sm" label="Updating face queue…" />
       ) : null}
       {error ? (
-        <p className="rounded-ctl border border-red-500/25 px-3 py-2.5 text-sm text-red-400">
+        <p className="rounded-ctl border border-accent px-3 py-2.5 text-sm text-danger">
           {error}
         </p>
       ) : null}
 
-      <dl className="flex flex-wrap gap-x-10 gap-y-4 rounded-panel border border-line px-5 py-4">
+      <dl className="flex flex-wrap gap-x-10 gap-y-4 rounded-panel bg-surface px-5 py-4">
         <Stat label="Indexed photos" value={`${ready}/${total}`} />
         {skipped > 0 ? (
           <Stat label="Skipped" value={skipped.toLocaleString()} />
@@ -118,8 +118,8 @@ export default function FaceAdminClient() {
       <section>
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-sm font-medium text-ink">Queue</h2>
-            <p className="mt-0.5 text-xs text-ink-3">
+            <h2 className="lettering text-xl leading-tight text-ink">Queue</h2>
+            <p className="mt-0.5 text-[13px] text-ink-2">
               Pause stops the next job. Stop cancels queued work and discards
               active results.
             </p>
@@ -153,7 +153,7 @@ export default function FaceAdminClient() {
             </Button>
           </div>
         </div>
-        <div className="divide-y divide-line rounded-panel border border-line">
+        <div className="divide-y divide-line rounded-panel bg-surface">
           {state.queue.jobs.length === 0 ? (
             <p className="px-4 py-6 text-center text-sm text-ink-3">
               No recent jobs.
@@ -168,7 +168,7 @@ export default function FaceAdminClient() {
                   <p className="truncate text-sm text-ink">
                     {job.type} <span className="text-ink-3">#{job.id}</span>
                   </p>
-                  <p className="truncate text-xs text-ink-3">
+                  <p className="truncate text-[13px] text-ink-2">
                     {job.state} · {new Date(job.createdAt).toLocaleString()}
                     {job.failedReason ? ` · ${job.failedReason}` : ""}
                   </p>
@@ -180,7 +180,7 @@ export default function FaceAdminClient() {
                     type="button"
                     disabled={isPending}
                     onClick={() => run(() => cancelFaceJob(job.id!))}
-                    className="inline-flex size-8 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-raised hover:text-red-400"
+                    className="inline-flex size-8 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-raised hover:text-danger"
                     aria-label="Cancel job"
                   >
                     <IconX size={16} stroke={1.75} />
@@ -194,13 +194,13 @@ export default function FaceAdminClient() {
 
       <section>
         <div className="mb-3">
-          <h2 className="text-sm font-medium text-ink">Albums</h2>
-          <p className="mt-0.5 text-xs text-ink-3">
+          <h2 className="lettering text-xl leading-tight text-ink">Albums</h2>
+          <p className="mt-0.5 text-[13px] text-ink-2">
             Enable an album or process only its missing photos.
           </p>
         </div>
-        <div className="rounded-panel border border-line text-sm">
-          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+        <div className="rounded-panel bg-surface text-sm">
+          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-[13px] text-ink-2">
             <span className="flex-1">Album</span>
             <span className="hidden w-40 sm:block">Progress</span>
             <span className="w-36" />
@@ -217,7 +217,7 @@ export default function FaceAdminClient() {
                 >
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-ink">{event.name}</p>
-                    <p className="truncate text-xs text-ink-3">
+                    <p className="truncate text-[13px] text-ink-2">
                       {indexed}/{event.imageCount} indexed · {event.status}
                       {skippedCount > 0 ? ` · ${skippedCount} skipped` : ""}
                     </p>
@@ -262,12 +262,12 @@ export default function FaceAdminClient() {
 
       <section>
         <div className="mb-3">
-          <h2 className="text-sm font-medium text-ink">Defaults</h2>
-          <p className="mt-0.5 text-xs text-ink-3">
+          <h2 className="lettering text-xl leading-tight text-ink">Defaults</h2>
+          <p className="mt-0.5 text-[13px] text-ink-2">
             Applied when a new album index is created.
           </p>
         </div>
-        <div className="space-y-4 rounded-panel border border-line p-4">
+        <div className="space-y-4 rounded-panel bg-surface p-4">
           <Switch
             label="Scan new uploads"
             description="Queue image uploads when face indexing is enabled."
@@ -341,13 +341,13 @@ export default function FaceAdminClient() {
         </div>
       </section>
 
-      <section className="rounded-panel border border-red-500/25 p-4">
+      <section className="rounded-panel border border-accent p-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-sm font-medium text-red-400">
+            <h2 className="text-sm font-medium text-danger">
               Delete all face data
             </h2>
-            <p className="mt-0.5 text-xs text-ink-3">
+            <p className="mt-0.5 text-[13px] text-ink-2">
               Removes every album index, detection, suggestion and gallery.
             </p>
           </div>
@@ -375,7 +375,7 @@ export default function FaceAdminClient() {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-xs text-ink-3">{label}</dt>
+      <dt className="text-[13px] text-ink-2">{label}</dt>
       <dd className="mt-0.5 text-sm font-medium tabular-nums text-ink">
         {value}
       </dd>

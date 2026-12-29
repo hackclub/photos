@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { notify } from "@/components/ui/notify";
 import { logger } from "@/lib/client-logger";
 import { formatBytes } from "@/lib/format";
 
@@ -49,8 +50,10 @@ export default function StorageClient() {
   const maintenance = (
     <section>
       <div className="mb-3">
-        <h2 className="text-sm font-medium text-ink">Maintenance</h2>
-        <p className="mt-0.5 text-xs text-ink-3">
+        <h2 className="lettering text-xl leading-tight text-ink">
+          Maintenance
+        </h2>
+        <p className="mt-0.5 text-[13px] text-ink-2">
           These scan storage and can take a few minutes.
         </p>
       </div>
@@ -65,7 +68,7 @@ export default function StorageClient() {
     return (
       <div className="space-y-6">
         {maintenance}
-        <p className="rounded-panel border border-line py-12 text-center text-sm text-ink-3">
+        <p className="rounded-panel bg-surface py-12 text-center text-sm text-ink-3">
           {statsError || <LoadingSpinner label="Loading storage stats…" />}
         </p>
       </div>
@@ -92,7 +95,7 @@ export default function StorageClient() {
     <div className="space-y-6">
       <section>
         <div className="mb-3 flex items-baseline justify-between gap-4">
-          <h2 className="text-sm font-medium text-ink">Usage</h2>
+          <h2 className="lettering text-xl leading-tight text-ink">Usage</h2>
           <p className="text-sm tabular-nums text-ink-2">
             <span className="font-medium text-ink">
               {formatBytes(stats.totalSize)}
@@ -110,8 +113,8 @@ export default function StorageClient() {
             />
           ))}
         </div>
-        <div className="rounded-panel border border-line text-sm">
-          <div className="flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+        <div className="rounded-panel bg-surface text-sm">
+          <div className="flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-[13px] text-ink-2">
             <span className="flex-1">Type</span>
             <span className="w-24 text-right">Files</span>
             <span className="w-24 text-right">Size</span>
@@ -146,13 +149,15 @@ export default function StorageClient() {
 
       <section>
         <div className="mb-3">
-          <h2 className="text-sm font-medium text-ink">Largest albums</h2>
-          <p className="mt-0.5 text-xs text-ink-3">
+          <h2 className="lettering text-xl leading-tight text-ink">
+            Largest albums
+          </h2>
+          <p className="mt-0.5 text-[13px] text-ink-2">
             {formatBytes(stats.breakdown.events.size)} across all albums.
           </p>
         </div>
-        <div className="rounded-panel border border-line text-sm">
-          <div className="flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+        <div className="rounded-panel bg-surface text-sm">
+          <div className="flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-[13px] text-ink-2">
             <span className="flex-1">Album</span>
             <span className="hidden w-32 sm:block" />
             <span className="w-20 text-right">Files</span>
@@ -193,10 +198,12 @@ export default function StorageClient() {
 
       <section>
         <div className="mb-3">
-          <h2 className="text-sm font-medium text-ink">Largest users</h2>
+          <h2 className="lettering text-xl leading-tight text-ink">
+            Largest users
+          </h2>
         </div>
-        <div className="rounded-panel border border-line text-sm">
-          <div className="flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+        <div className="rounded-panel bg-surface text-sm">
+          <div className="flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-[13px] text-ink-2">
             <span className="flex-1">User</span>
             <span className="w-40 text-right">Usage / limit</span>
             <span className="hidden w-20 text-right sm:block">Files</span>
@@ -230,7 +237,7 @@ export default function StorageClient() {
                     {isUnlimited ? null : (
                       <div className="ml-auto mt-1 h-1 w-full overflow-hidden rounded-full bg-raised">
                         <div
-                          className={`h-full ${used > 90 ? "bg-red-400" : "bg-ink-2"}`}
+                          className={`h-full ${used > 90 ? "bg-accent" : "bg-ink-2"}`}
                           style={{ width: `${used}%` }}
                         />
                       </div>
@@ -295,13 +302,13 @@ function CleanupButton() {
         }
       }
 
-      alert(
+      notify(
         `Cleanup complete!\nChecked: ${totalChecked} files\nDeleted: ${totalDeleted} ghost files`,
       );
       window.location.reload();
     } catch (error) {
       logger.error("Cleanup error:", error);
-      alert(
+      notify(
         `Cleanup failed: ${error instanceof Error ? error.message : "Unknown error"}`,
       );
     } finally {
@@ -372,13 +379,13 @@ function RepairExifButton() {
         completed = result.completed ?? true;
         cursor = result.nextCursor;
       }
-      alert(
+      notify(
         `Metadata repair complete!\nChecked: ${totalChecked}\nScanned: ${totalScanned}\nSkipped: ${totalSkipped}\nFixed: ${totalRepaired}\nFailed: ${totalFailed}`,
       );
       window.location.reload();
     } catch (error) {
       logger.error("EXIF repair error:", error);
-      alert(
+      notify(
         `EXIF repair failed: ${error instanceof Error ? error.message : "Unknown error"}`,
       );
     } finally {

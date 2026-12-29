@@ -5,6 +5,7 @@ import { useState } from "react";
 import { inputClass } from "@/components/admin/form";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import UserAvatar from "@/components/ui/UserAvatar";
 import UserSearch from "@/components/ui/UserSearch";
 import { cn } from "@/lib/cn";
 import type { PublicUser } from "@/lib/user-display";
@@ -28,7 +29,6 @@ export function AdminsPanel({
   onAddPending,
   onRemoveUser,
   onRemovePending,
-  note,
 }: {
   admins: AdminRow[];
   pendingAdmins: { id: string; slackId: string }[];
@@ -38,7 +38,6 @@ export function AdminsPanel({
   onAddPending: (slackId: string) => Promise<boolean>;
   onRemoveUser: (userId: string) => void;
   onRemovePending: (slackId: string) => void;
-  note: string;
 }) {
   const [slackId, setSlackId] = useState("");
   const [adding, setAdding] = useState(false);
@@ -55,25 +54,28 @@ export function AdminsPanel({
       <UserSearch
         onSelectUser={onAddUser}
         excludeUserIds={admins.map((a) => a.userId)}
-        placeholder="Search people to add as admin..."
+        placeholder="Add someone"
         isLoading={addingAdmin}
       />
 
       <div
         className={cn(
-          "divide-y divide-line rounded-ctl border border-line",
+          "-mx-2",
           admins.length === 0 && pendingAdmins.length === 0 && "hidden",
         )}
       >
         {admins.map((admin) => (
           <div
             key={admin.id}
-            className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+            className="flex items-center justify-between gap-3 rounded-ctl px-2 py-2"
           >
-            <div className="min-w-0">
-              <p className="truncate text-sm text-ink">{admin.user.name}</p>
+            <UserAvatar user={admin.user} size="md" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[15px] font-semibold text-ink">
+                {admin.user.name}
+              </p>
               {admin.user.handle ? (
-                <p className="truncate text-xs text-ink-3">
+                <p className="truncate text-[13px] text-ink-2">
                   @{admin.user.handle}
                 </p>
               ) : null}
@@ -83,7 +85,7 @@ export function AdminsPanel({
               onClick={() => onRemoveUser(admin.userId)}
               aria-label={`Remove ${admin.user.name}`}
               title="Remove admin"
-              className="inline-flex size-8 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-raised hover:text-red-400"
+              className="inline-flex size-10 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-raised hover:text-danger"
             >
               <IconTrash size={16} stroke={1.75} />
             </button>
@@ -92,20 +94,22 @@ export function AdminsPanel({
         {pendingAdmins.map((admin) => (
           <div
             key={admin.id}
-            className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+            className="flex items-center justify-between gap-3 rounded-ctl px-2 py-2"
           >
             <div className="min-w-0">
               <p className="truncate font-mono text-sm text-ink">
                 {admin.slackId}
               </p>
-              <p className="text-xs text-ink-3">Pending sign-up</p>
+              <p className="text-[13px] text-ink-2">
+                Gets added once they sign up
+              </p>
             </div>
             <button
               type="button"
               onClick={() => onRemovePending(admin.slackId)}
               aria-label={`Remove pending admin ${admin.slackId}`}
               title="Remove pending admin"
-              className="inline-flex size-8 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-raised hover:text-red-400"
+              className="inline-flex size-10 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-raised hover:text-danger"
             >
               <IconTrash size={16} stroke={1.75} />
             </button>
@@ -113,20 +117,25 @@ export function AdminsPanel({
         ))}
       </div>
       {admins.length === 0 && pendingAdmins.length === 0 ? (
-        <p className="text-xs text-ink-3">No admins assigned yet.</p>
+        <p className="text-[13px] text-ink-2">Nobody yet.</p>
       ) : null}
 
       {isGlobalAdmin ? (
         <div>
-          <p className="mb-1.5 text-[13px] font-medium text-ink-2">
-            Add by Slack ID
+          <p className="text-[15px] font-semibold">
+            Not on Hack Club Photos yet?
+          </p>
+          <p className="mb-2.5 mt-0.5 text-pretty text-sm text-ink-2">
+            Add their Slack ID. As soon as they sign up to Hack Club Photos,
+            they get added here on their own.
           </p>
           <div className="flex gap-2">
             <input
               type="text"
               value={slackId}
               onChange={(e) => setSlackId(e.target.value)}
-              placeholder="U062UG485EE"
+              aria-label="Slack ID"
+              placeholder="Slack ID, like U062UG485EE"
               className={cn(inputClass, "flex-1 font-mono")}
             />
             <Button
@@ -136,14 +145,8 @@ export function AdminsPanel({
               {adding ? <LoadingSpinner size="sm" label="Adding…" /> : "Add"}
             </Button>
           </div>
-          <p className="mt-1.5 text-xs text-ink-3">
-            Grants access before the person has signed up. It is claimed
-            automatically when their account appears.
-          </p>
         </div>
       ) : null}
-
-      <p className="text-xs text-ink-3">{note}</p>
     </div>
   );
 }

@@ -8,6 +8,13 @@ import { getAssetProxyUrl } from "@/lib/media/s3";
 import { getMediaThumbnailUrl } from "@/lib/media/urls";
 import { can, getAccessibleEventIds, getUserContext } from "@/lib/policy";
 
+export type AlbumPreview = {
+  /** Missing for banners, which aren't photos in the album. */
+  id?: string;
+  src: string;
+  blurDataURL?: string | null;
+};
+
 export type AlbumCard = {
   id: string;
   name: string;
@@ -16,6 +23,8 @@ export type AlbumCard = {
   location: string | null;
   cover: string | null;
   coverBlurDataURL?: string | null;
+  /** The cover, then a few more to flip through. */
+  previews: AlbumPreview[];
   photoCount: number;
   lastActivityAt: string | null;
   visibility: "public" | "auth_required" | "unlisted";
@@ -31,28 +40,32 @@ export type FolderCard = {
   description: string | null;
   cover: string | null;
   coverBlurDataURL?: string | null;
+  previews: AlbumPreview[];
   albumCount: number;
 };
 
-/** The newest viewable photo of each album, used as its cover. */
-async function latestPhotoByEvent(eventIds: string[]) {
-  if (eventIds.length === 0)
-    return new Map<
-      string,
-      { id: string; blurStatus: string | null; blurDataURL: string | null }
-    >();
+const PREVIEWS = 5;
+
+/** The newest viewable photos of each album, newest first. */
+export async function latestPhotosByEvent(eventIds: string[], most = PREVIEWS) {
+  const byEvent = new Map<string, AlbumPreview[]>();
+  if (eventIds.length === 0) return byEvent;
   const rows = (await db.execute(sql`
-    select distinct on (event_id) id, event_id, blur_status,
-      metadata->>'blurDataURL' as blur_data_url,
-      metadata->>'placeholderTag' as placeholder_tag
-    from ${media}
-    where event_id in (${sql.join(
+    select p.* from unnest(array[${sql.join(
       eventIds.map((id) => sql`${id}`),
       sql`, `,
-    )})
-      and mime_type like 'image/%'
-      and (blur_status is null or blur_status <> 'pending')
-    order by event_id, uploaded_at desc
+    )}]::uuid[]) as e(id)
+    cross join lateral (
+      select m.id, m.event_id, m.blur_status,
+        m.metadata->>'blurDataURL' as blur_data_url,
+        m.metadata->>'placeholderTag' as placeholder_tag
+      from ${media} m
+      where m.event_id = e.id
+        and m.mime_type like 'image/%'
+        and (m.blur_status is null or m.blur_status <> 'pending')
+      order by m.uploaded_at desc
+      limit ${most}
+    ) p
   `)) as unknown as {
     id: string;
     event_id: string;
@@ -60,22 +73,22 @@ async function latestPhotoByEvent(eventIds: string[]) {
     blur_data_url: string | null;
     placeholder_tag: string | null;
   }[];
-  return new Map(
-    rows.map((row) => [
-      row.event_id,
-      {
-        id: row.id,
-        blurStatus: row.blur_status,
-        blurDataURL: readBlurDataURL(
-          {
-            blurDataURL: row.blur_data_url,
-            placeholderTag: row.placeholder_tag,
-          },
-          row.blur_status,
-        ),
-      },
-    ]),
-  );
+  for (const row of rows) {
+    const list = byEvent.get(row.event_id) ?? [];
+    list.push({
+      id: row.id,
+      src: getMediaThumbnailUrl(row.id, "sm", null, row.blur_status ?? "none"),
+      blurDataURL: readBlurDataURL(
+        {
+          blurDataURL: row.blur_data_url,
+          placeholderTag: row.placeholder_tag,
+        },
+        row.blur_status,
+      ),
+    });
+    byEvent.set(row.event_id, list);
+  }
+  return byEvent;
 }
 
 export async function getAlbumsAndFolders(): Promise<{
@@ -112,7 +125,7 @@ export async function getAlbumsAndFolders(): Promise<{
           .from(eventParticipants)
           .where(eq(eventParticipants.userId, ctx.id))
       : Promise.resolve([]),
-    latestPhotoByEvent(eventIds),
+    latestPhotosByEvent(eventIds),
   ]);
   const countMap = new Map(counts.map((row) => [row.eventId, row.value]));
   const activityMap = new Map(
@@ -136,16 +149,19 @@ export async function getAlbumsAndFolders(): Promise<{
     }
   }
 
-  const coverFor = (event: (typeof events)[number]) => {
-    if (event.bannerS3Key) return getAssetProxyUrl("event-banner", event.id);
-    const photo = latest.get(event.id);
-    return photo
-      ? getMediaThumbnailUrl(photo.id, "sm", null, photo.blurStatus ?? "none")
-      : null;
+  const previewsFor = (event: (typeof events)[number]): AlbumPreview[] => {
+    const photos = latest.get(event.id) ?? [];
+    return event.bannerS3Key
+      ? [
+          { src: getAssetProxyUrl("event-banner", event.id, true) },
+          ...photos.slice(0, PREVIEWS - 1),
+        ]
+      : photos;
   };
 
   const albums: AlbumCard[] = events
-    .map((event) => ({
+    .map((event) => ({ event, previews: previewsFor(event) }))
+    .map(({ event, previews }) => ({
       id: event.id,
       name: event.name,
       slug: event.slug,
@@ -154,10 +170,9 @@ export async function getAlbumsAndFolders(): Promise<{
         [event.locationCity, event.locationCountry]
           .filter(Boolean)
           .join(", ") || event.location,
-      cover: coverFor(event),
-      coverBlurDataURL: event.bannerS3Key
-        ? null
-        : (latest.get(event.id)?.blurDataURL ?? null),
+      cover: previews[0]?.src ?? null,
+      coverBlurDataURL: previews[0]?.blurDataURL ?? null,
+      previews,
       photoCount: countMap.get(event.id) ?? 0,
       lastActivityAt: activityMap.get(event.id) ?? null,
       visibility: event.visibility,
@@ -180,18 +195,21 @@ export async function getAlbumsAndFolders(): Promise<{
 
   const folders: FolderCard[] = visibleSeries.map((item) => {
     const inside = albums.filter((album) => album.folder?.slug === item.slug);
+    // One print from each album, so a folder looks like what's inside it.
+    const previews: AlbumPreview[] = [
+      ...(item.bannerS3Key
+        ? [{ src: getAssetProxyUrl("series-banner", item.id) }]
+        : []),
+      ...inside.flatMap((album) => album.previews.slice(0, 1)),
+    ].slice(0, PREVIEWS);
     return {
       id: item.id,
       name: item.name,
       slug: item.slug,
       description: item.description,
-      cover:
-        (item.bannerS3Key
-          ? getAssetProxyUrl("series-banner", item.id)
-          : inside.find((album) => album.cover)?.cover) ?? null,
-      coverBlurDataURL: item.bannerS3Key
-        ? null
-        : (inside.find((album) => album.cover)?.coverBlurDataURL ?? null),
+      cover: previews[0]?.src ?? null,
+      coverBlurDataURL: previews[0]?.blurDataURL ?? null,
+      previews,
       albumCount: inside.length,
     };
   });

@@ -1,10 +1,13 @@
 "use client";
 
-import { IconDeviceDesktop, IconShieldLock } from "@tabler/icons-react";
-import { QRCodeSVG } from "qrcode.react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import {
   cameraErrorMessage,
   captureError,
@@ -15,35 +18,22 @@ import {
   startFaceTracking,
 } from "./capture";
 import { FaceCamera } from "./FaceCamera";
-import { FaceIdIcon } from "./FaceIdIcon";
+import { FACE_PRIVACY, QrPrint } from "./FaceSetupView";
 
 type Phase = "scan" | "camera";
-/** Seconds remaining while `active`; resets whenever `active` turns on. */
-function useCountdown(active: boolean, seconds: number) {
-  const [left, setLeft] = useState(seconds);
-  useEffect(() => {
-    if (!active) return;
-    setLeft(seconds);
-    const id = window.setInterval(
-      () => setLeft((n) => Math.max(0, n - 1)),
-      1000,
-    );
-    return () => window.clearInterval(id);
-  }, [active, seconds]);
-  return left;
-}
-
 export function FaceOnboarding({
   onScanned,
   onSkip,
+  onCamera,
 }: {
   /** Called once a scan is saved; the caller searches in the background. */
   onScanned: (scanId: string) => void;
   onSkip: () => void;
+  /** The camera takes the stage, or gives it back. */
+  onCamera: (on: boolean) => void;
 }) {
   const [phase, setPhase] = useState<Phase>("scan");
   const [error, setError] = useState<string | null>(null);
-  const [skipStage, setSkipStage] = useState<0 | 1>(0);
   const [phone, setPhone] = useState<{ token: string; url: string } | null>(
     null,
   );
@@ -58,9 +48,6 @@ export function FaceOnboarding({
   const cancelled = useRef(false);
   const phoneDone = useRef(false);
 
-  const firstLock = useCountdown(phase === "scan" && skipStage === 0, 5);
-  const secondLock = useCountdown(phase === "scan" && skipStage === 1, 2);
-
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => {
       track.stop();
@@ -72,6 +59,8 @@ export function FaceOnboarding({
   // Phone hand-off: the QR code is there from the first moment of this step.
   useEffect(() => {
     if (phase !== "scan" || phone) return;
+    // You're already on your phone.
+    if (!window.matchMedia("(min-width: 768px)").matches) return;
     let alive = true;
     (async () => {
       try {
@@ -82,12 +71,17 @@ export function FaceOnboarding({
         });
         const body = await response.json();
         if (!alive) return;
-        if (!response.ok) throw new Error(body.error || "No QR code right now");
+        if (!response.ok)
+          throw new Error(
+            body.error || "Couldn't make a code. Use this camera instead.",
+          );
         setPhone({ token: body.token, url: body.url });
       } catch (failure) {
         if (alive)
           setError(
-            failure instanceof Error ? failure.message : "No QR code right now",
+            failure instanceof Error
+              ? failure.message
+              : "Couldn't make a code. Use this camera instead.",
           );
       }
     })();
@@ -118,7 +112,7 @@ export function FaceOnboarding({
           return;
         }
         if (body.status === "failed")
-          setError(body.error || "That scan didn't work. Try again.");
+          setError(body.error || "That didn't work. Try again?");
       } catch {
         // keep polling
       }
@@ -146,17 +140,22 @@ export function FaceOnboarding({
     }
   }, [cameraReady]);
 
-  // Live face mesh on the preview; capture reads the same tracking.
+  // The drawing on the preview; the scan reads the same tracking and starts by
+  // itself.
+  const begin = useEffectEvent(() => void runCapture());
   useEffect(() => {
     const video = videoRef.current;
     if (!cameraReady || !video) return;
     let stopped = false;
+    let start: ReturnType<typeof setTimeout> | undefined;
     void startFaceTracking(video, canvasRef.current).then((tracking) => {
-      if (stopped) tracking.stop();
-      else trackingRef.current = tracking;
+      if (stopped) return tracking.stop();
+      trackingRef.current = tracking;
+      start = setTimeout(begin, 500);
     });
     return () => {
       stopped = true;
+      clearTimeout(start);
       trackingRef.current?.stop();
       trackingRef.current = null;
     };
@@ -177,6 +176,7 @@ export function FaceOnboarding({
   async function openCamera() {
     setError(null);
     setPhase("camera");
+    onCamera(true);
     setStarting(true);
     void loadFaceTracker();
     try {
@@ -203,7 +203,9 @@ export function FaceOnboarding({
     try {
       const frames = await captureGuided(
         videoRef.current,
-        setGuide,
+        (state) => {
+          setGuide(state);
+        },
         () => cancelled.current,
         trackingRef.current,
       );
@@ -226,7 +228,7 @@ export function FaceOnboarding({
       setError(
         failure instanceof Error
           ? failure.message
-          : "That scan didn't work. Try again.",
+          : "That didn't work. Try again?",
       );
     } finally {
       setCapturing(false);
@@ -234,140 +236,74 @@ export function FaceOnboarding({
     }
   }
 
-  const privacy = (
-    <p className="flex items-start justify-center gap-2 text-center text-xs leading-5 text-ink-3">
-      <IconShieldLock
-        size={14}
-        className="mt-0.5 shrink-0"
-        aria-hidden="true"
-      />
-      <span>
-        We don&apos;t keep the image from your scan and never use it to train
-        AI. Only a private face template is stored, so we can find you.
-      </span>
-    </p>
-  );
-
   if (phase === "camera") {
     return (
-      <div className="space-y-4 text-center">
-        <div>
-          <h2 className="text-base font-semibold text-ink">
-            {capturing && guide ? guide.message : "Ready when you are"}
-          </h2>
-          <p className="mt-1 min-h-5 text-sm text-ink-2" aria-live="polite">
-            {capturing && guide
-              ? (guide.hint ??
-                (guide.countdown
-                  ? `Starting in ${guide.countdown}…`
-                  : "Keep your face in the circle"))
-              : "Press start, then follow the prompts. It takes a few seconds."}
-          </p>
-        </div>
+      <div key="camera" className="face-step flex flex-col items-center">
         <FaceCamera
           videoRef={videoRef}
           canvasRef={canvasRef}
           ready={cameraReady}
           starting={starting}
-          progress={guide?.progress ?? 0}
-          className="w-60"
+          guide={guide}
+          className="w-[min(17rem,44dvh)]"
         />
-        {error ? <p className="text-sm text-red-400">{error}</p> : null}
-        <div className="flex gap-2">
-          <Button
-            className="flex-1"
-            disabled={capturing}
-            onClick={() => {
-              stopCamera();
-              setError(null);
-              setPhase("scan");
-            }}
-          >
-            Back
-          </Button>
-          <Button
-            variant="primary"
-            className="flex-1"
-            disabled={!cameraReady || capturing}
-            onClick={() => void runCapture()}
-          >
-            {capturing ? "Capturing…" : "Start scan"}
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  // phase === "scan": QR code straight away
-  if (skipStage === 1) {
-    return (
-      <div className="space-y-5 text-center">
-        <FaceIdIcon />
-        <div>
-          <h2 className="text-base font-semibold text-ink">Are you sure?</h2>
-          <p className="mt-1 text-sm text-ink-2">
-            We&apos;d really love to show you your photos. You&apos;ll be so
-            happy you did it, and it takes about ten seconds.
-          </p>
-        </div>
-        <div className="flex flex-col gap-2">
-          <Button variant="primary" onClick={() => setSkipStage(0)}>
-            Okay, scan my face
-          </Button>
-          <Button variant="ghost" disabled={secondLock > 0} onClick={onSkip}>
-            {secondLock > 0 ? `Skip anyway (${secondLock})` : "Skip anyway"}
-          </Button>
+        <div className="mt-4 flex min-h-20 flex-col items-center gap-3 text-center">
+          {error ? <p className="text-sm text-danger">{error}</p> : null}
+          {capturing || starting ? null : (
+            <div className="flex gap-2">
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  stopCamera();
+                  setError(null);
+                  setPhase("scan");
+                  onCamera(false);
+                }}
+              >
+                Back
+              </Button>
+              {error ? (
+                <Button
+                  variant="primary"
+                  onClick={() =>
+                    void (cameraReady ? runCapture() : openCamera())
+                  }
+                >
+                  Try again
+                </Button>
+              ) : null}
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-3 text-center">
-        <FaceIdIcon />
-        <div>
-          <h2 className="text-base font-semibold text-ink">
-            Find the photos of you
-          </h2>
-          <p className="mt-1 text-sm text-ink-2">
-            Scan your face and we&apos;ll show you photos of you from albums
-            across Hack Club.
-          </p>
-        </div>
+    <div key="scan" className="face-step max-w-md">
+      <h1 className="lettering text-balance text-4xl leading-none md:text-5xl">
+        Find photos of you?
+      </h1>
+      <p className="mt-3 text-[15px] text-ink-2">
+        Show us your face and we'll look through every album.
+        <span className="max-md:hidden">
+          {" "}
+          Point your phone here, or use this camera.
+        </span>
+      </p>
+      <div className="max-md:hidden [&>*]:my-5">
+        {error && !phone ? null : <QrPrint url={phone?.url} />}
       </div>
-      <div className="flex flex-col items-center gap-2">
-        <div className="flex h-44 w-44 items-center justify-center rounded-2xl bg-white p-3">
-          {phone ? (
-            <QRCodeSVG value={phone.url} size={152} />
-          ) : error ? null : (
-            <LoadingSpinner size="lg" />
-          )}
-        </div>
-        <p className="text-xs text-ink-2">
-          Scan with your phone to use its camera
-        </p>
+      {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
+      <div className="mt-5 flex flex-wrap gap-2 max-md:justify-center">
+        <Button variant="primary" size="lg" onClick={() => void openCamera()}>
+          Scan my face
+        </Button>
+        <Button variant="ghost" size="lg" onClick={onSkip}>
+          Not now
+        </Button>
       </div>
-      {error ? (
-        <p className="text-center text-sm text-red-400">{error}</p>
-      ) : null}
-      <Button className="w-full" onClick={() => void openCamera()}>
-        <IconDeviceDesktop size={16} aria-hidden="true" /> Use this
-        computer&apos;s camera instead
-      </Button>
-      {privacy}
-      <Button
-        variant="ghost"
-        className={`w-full transition-[filter,opacity] duration-700 ${
-          firstLock > 0 ? "pointer-events-none opacity-40 blur-[3px]" : ""
-        }`}
-        disabled={firstLock > 0}
-        aria-hidden={firstLock > 0}
-        tabIndex={firstLock > 0 ? -1 : 0}
-        onClick={() => setSkipStage(1)}
-      >
-        Skip for now
-      </Button>
+      <p className="mt-5 text-pretty text-[13px] text-ink-3">{FACE_PRIVACY}</p>
     </div>
   );
 }

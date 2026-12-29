@@ -1,10 +1,11 @@
 "use client";
+import { IconArrowLeft } from "@tabler/icons-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { HiArrowLeft } from "react-icons/hi2";
 import { getLatestMedia } from "@/app/actions/signage";
+import { buttonClass } from "@/components/ui/button-class";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
 
@@ -52,23 +53,22 @@ export default function LiveFeedPage() {
   }, [isStarted]);
   if (!isStarted) {
     return (
-      <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center p-8">
+      <div className="min-h-dvh bg-canvas text-ink flex flex-col items-center justify-center p-8">
         <div className="max-w-md w-full space-y-8 text-center">
           <div className="flex items-center justify-between mb-8">
             <Link
               prefetch={false}
               href="/sign"
-              className="text-zinc-400 hover:text-white transition-colors"
+              className="text-ink-2 hover:text-white transition-colors"
             >
-              <HiArrowLeft className="w-6 h-6" />
+              <IconArrowLeft className="w-6 h-6" />
             </Link>
-            <h1 className="text-3xl font-bold">Live Feed</h1>
+            <h1 className="lettering text-4xl leading-tight">Live feed</h1>
             <div className="w-6" />
           </div>
 
-          <p className="text-zinc-400 text-lg mb-8">
-            This mode will display the most recently uploaded photo. It checks
-            for new photos every 5 seconds.
+          <p className="text-ink-2 text-lg mb-8">
+            Shows the newest photo as soon as it is uploaded.
           </p>
 
           <button
@@ -77,9 +77,9 @@ export default function LiveFeedPage() {
               params.set("start", "true");
               router.push(`/sign/feed?${params.toString()}`);
             }}
-            className="w-full bg-red-600 text-white font-bold py-4 rounded-xl hover:bg-red-700 transition-colors text-xl"
+            className={buttonClass("primary", "lg", "w-full")}
           >
-            Start Live Feed
+            Start live feed
           </button>
         </div>
       </div>
@@ -88,7 +88,7 @@ export default function LiveFeedPage() {
   return (
     <div className="fixed inset-0 bg-black flex items-center justify-center overflow-hidden">
       {currentMedia ? (
-        <div className="relative w-full h-full animate-fade-in key-{currentMedia.id}">
+        <div className="relative w-full h-full animate-fade-in">
           <Image
             src={currentMedia.url}
             alt="Live Feed"
@@ -97,24 +97,21 @@ export default function LiveFeedPage() {
             unoptimized
           />
 
-          <div className="absolute bottom-8 left-8 bg-black/50 backdrop-blur-md p-6 rounded-2xl text-white max-w-2xl animate-slide-up">
-            <div className="flex items-center gap-4 mb-2">
-              <span className="bg-red-600 text-white text-xs font-bold px-2 py-1 rounded-full uppercase tracking-wider">
-                Just Uploaded
-              </span>
-              <p className="text-sm text-zinc-300">
-                by {currentMedia.uploadedBy.name}
-              </p>
-            </div>
+          <div className="absolute bottom-8 left-8 animate-pop max-w-2xl -rotate-1 rounded-2xl bg-ink px-6 py-4 text-outline">
+            <p className="text-lg font-bold">
+              New photo by {currentMedia.uploadedBy.name}
+            </p>
             {currentMedia.caption && (
-              <p className="text-2xl font-medium">{currentMedia.caption}</p>
+              <p className="lettering text-3xl leading-tight">
+                {currentMedia.caption}
+              </p>
             )}
           </div>
         </div>
       ) : (
         <div className="text-white flex flex-col items-center gap-4">
           <Image
-            src="/lost.png"
+            src="/lost.webp"
             alt="No photos yet"
             width={256}
             height={256}
@@ -123,7 +120,7 @@ export default function LiveFeedPage() {
           />
           <div className="flex items-center gap-3">
             <LoadingSpinner size="sm" />
-            <p className="text-zinc-400">Waiting for new photos...</p>
+            <p className="text-ink-2">Waiting for new photos...</p>
           </div>
         </div>
       )}
@@ -131,7 +128,7 @@ export default function LiveFeedPage() {
       <div className="absolute top-4 right-4 opacity-0 hover:opacity-100 transition-opacity duration-300">
         <button
           onClick={() => setIsStarted(false)}
-          className="bg-black/50 backdrop-blur text-white px-4 py-2 rounded-full hover:bg-white/20 transition-colors text-sm font-medium"
+          className="rounded-full bg-ink px-5 py-2.5 text-[15px] font-bold text-outline"
         >
           Stop Feed
         </button>

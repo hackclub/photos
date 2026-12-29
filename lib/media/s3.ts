@@ -220,12 +220,38 @@ export async function getSignedDownloadUrl(
  * Signed GET for the original bytes. Lets the browser stream videos and
  * downloads straight from storage instead of through the app server.
  */
+/**
+ * Signed GET for a stored derivative. The signature is stable for two minutes
+ * so a scrolling album reuses one URL, and it dies on its own after that.
+ * `ResponseCacheControl` overrides the object's long cache header: a browser
+ * may keep the JPEG only for that same window, which is what makes a blur or
+ * a deletion take effect instead of leaving the unblurred file cached.
+ */
+const DERIVATIVE_URL_WINDOW_SECONDS = 120;
+
+export async function getSignedDerivativeUrl(key: string): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const windowStart = now - (now % DERIVATIVE_URL_WINDOW_SECONDS);
+  const command = new GetObjectCommand({
+    Bucket: s3BucketName,
+    Key: key,
+    ResponseCacheControl: `private, max-age=${DERIVATIVE_URL_WINDOW_SECONDS}`,
+    ResponseContentType: "image/jpeg",
+    ResponseContentDisposition: "inline",
+  });
+  return await getSignedUrl(s3Client, command, {
+    signingDate: new Date(windowStart * 1000),
+    expiresIn: DERIVATIVE_URL_WINDOW_SECONDS * 2,
+  });
+}
+
 export async function getSignedOriginalUrl(
   key: string,
   options: {
     contentType?: string;
     disposition?: string;
     expiresIn?: number;
+    cacheControl?: string;
   } = {},
 ): Promise<string> {
   const command = new GetObjectCommand({
@@ -233,6 +259,7 @@ export async function getSignedOriginalUrl(
     Key: key,
     ResponseContentType: options.contentType,
     ResponseContentDisposition: options.disposition,
+    ResponseCacheControl: options.cacheControl,
   });
   return await getSignedUrl(s3Client, command, {
     expiresIn: options.expiresIn ?? 3600,
@@ -505,6 +532,8 @@ export function getMediaProxyUrl(
 export function getAssetProxyUrl(
   type: "avatar" | "event-banner" | "series-banner",
   id: string,
+  /** The size for cards, instead of the file as it was uploaded. */
+  small = false,
 ) {
-  return `/assets/${type}/${id}`;
+  return `/assets/${type}/${id}${small ? "?size=sm" : ""}`;
 }

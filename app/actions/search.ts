@@ -1,5 +1,16 @@
 "use server";
-import { and, desc, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { events, media, series, users } from "@/lib/db/schema";
@@ -63,93 +74,92 @@ export async function globalSearch(query: string): Promise<{
       };
     }
     const searchPattern = `%${trimmedQuery}%`;
-    let userResults: PublicUserRow[] = [];
-    if (session) {
-      userResults = await db.query.users.findMany({
-        where: and(
-          sql`${users.migrationMode} IS NULL`,
-          or(ilike(users.handle, searchPattern)),
-        ),
-        limit: 5,
-        orderBy: [desc(users.createdAt)],
-        columns: {
-          id: true,
-          handle: true,
-          preferredName: true,
-          slackId: true,
-        },
-      });
-    }
     const seriesConditions = [
       or(
         ilike(series.name, searchPattern),
         ilike(series.description, searchPattern),
       ),
+      session
+        ? inArray(series.visibility, ["public", "auth_required", "unlisted"])
+        : eq(series.visibility, "public"),
     ];
-    if (session) {
-      seriesConditions.push(
-        inArray(series.visibility, ["public", "auth_required", "unlisted"]),
-      );
-    } else {
-      seriesConditions.push(eq(series.visibility, "public"));
-    }
-    const rawSeriesResults = await db.query.series.findMany({
-      where: and(...seriesConditions),
-      limit: 20,
-      orderBy: [desc(series.createdAt)],
-    });
-    const seriesResults = (
-      await Promise.all(
-        rawSeriesResults.map(async (s) => {
-          if (await can(user, "view", "series", s)) {
-            return s;
-          }
-          return null;
-        }),
-      )
-    )
-      .filter((s) => s !== null)
-      .slice(0, 5);
     const eventConditions = [
       or(
         ilike(events.name, searchPattern),
         ilike(events.description, searchPattern),
         ilike(events.location, searchPattern),
       ),
+      session
+        ? inArray(events.visibility, ["public", "auth_required", "unlisted"])
+        : eq(events.visibility, "public"),
     ];
-    if (session) {
-      eventConditions.push(
-        inArray(events.visibility, ["public", "auth_required", "unlisted"]),
-      );
-    } else {
-      eventConditions.push(eq(events.visibility, "public"));
-    }
-    const rawEventResults = await db.query.events.findMany({
-      where: and(...eventConditions),
-      limit: 20,
-      orderBy: [desc(events.createdAt)],
-    });
-    const accessibleEventIds = await getAccessibleEventIds(
-      session?.id,
-      rawEventResults,
-    );
+    // Run people, folders, albums, and the access check in parallel.
+    const [userResults, rawSeriesResults, rawEventResults, allEventsForAccess] =
+      await Promise.all([
+        session
+          ? db.query.users.findMany({
+              where: and(
+                sql`${users.migrationMode} IS NULL`,
+                or(
+                  ilike(users.handle, searchPattern),
+                  ilike(users.preferredName, searchPattern),
+                ),
+              ),
+              limit: 10,
+              orderBy: [desc(users.createdAt)],
+              columns: {
+                id: true,
+                handle: true,
+                preferredName: true,
+                slackId: true,
+              },
+            })
+          : Promise.resolve<PublicUserRow[]>([]),
+        db.query.series.findMany({
+          where: and(...seriesConditions),
+          limit: 20,
+          orderBy: [desc(series.createdAt)],
+        }),
+        db.query.events.findMany({
+          where: and(...eventConditions),
+          limit: 20,
+          orderBy: [desc(events.createdAt)],
+        }),
+        db.query.events.findMany({
+          columns: { id: true, visibility: true, seriesId: true },
+        }),
+      ]);
+
+    const [seriesChecked, accessibleEventSet] = await Promise.all([
+      Promise.all(
+        rawSeriesResults.map(async (s) =>
+          (await can(user, "view", "series", s)) ? s : null,
+        ),
+      ),
+      getAccessibleEventIds(session?.id, allEventsForAccess),
+    ]);
+    const seriesResults = seriesChecked.filter((s) => s !== null).slice(0, 5);
     const eventResults = rawEventResults
-      .filter((e) => accessibleEventIds.has(e.id))
+      .filter((e) => accessibleEventSet.has(e.id))
       .slice(0, 5)
       .map(withoutInviteCode);
-    const matchingUsers = await db.query.users.findMany({
-      where: and(
-        sql`${users.migrationMode} IS NULL`,
-        or(ilike(users.handle, searchPattern)),
-      ),
-      columns: { id: true },
-      limit: 10,
-    });
-    const matchingUserIds = matchingUsers.map((u) => u.id);
+    const accessibleEventIds = Array.from(accessibleEventSet);
+    if (accessibleEventIds.length === 0) {
+      return {
+        success: true,
+        results: {
+          users: userResults.slice(0, 5).map(toPublicUser),
+          events: eventResults,
+          series: seriesResults,
+          media: [],
+        },
+      };
+    }
+
+    const matchingUserIds = userResults.map((u) => u.id);
     const mediaSearchConditions = [
       ilike(media.caption, searchPattern),
       ilike(media.filename, searchPattern),
-      sql`${media.exifData}::text ILIKE ${searchPattern}`,
     ];
     if (matchingUserIds.length > 0) {
       mediaSearchConditions.push(inArray(media.uploadedById, matchingUserIds));
@@ -158,8 +168,12 @@ export async function globalSearch(query: string): Promise<{
       );
     }
     const mediaResults = await db.query.media.findMany({
-      where: or(...mediaSearchConditions),
-      limit: 20,
+      where: and(
+        inArray(media.eventId, accessibleEventIds),
+        or(isNull(media.blurStatus), ne(media.blurStatus, "pending")),
+        or(...mediaSearchConditions),
+      ),
+      limit: 10,
       with: {
         event: true,
         uploadedBy: {
@@ -173,18 +187,7 @@ export async function globalSearch(query: string): Promise<{
       },
       orderBy: [desc(media.uploadedAt)],
     });
-    const mediaEvents = mediaResults
-      .map((m) => m.event)
-      .filter(
-        (e): e is NonNullable<(typeof mediaResults)[number]["event"]> => !!e,
-      );
-    const accessibleMediaEventIds = await getAccessibleEventIds(
-      session?.id,
-      mediaEvents,
-    );
-    const filteredMedia = mediaResults
-      .filter((m) => m.event && accessibleMediaEventIds.has(m.event.id))
-      .slice(0, 10);
+    const filteredMedia = mediaResults.slice(0, 10);
     const finalMedia = await augmentMediaWithPermissions(
       session?.id,
       filteredMedia,
@@ -192,7 +195,7 @@ export async function globalSearch(query: string): Promise<{
     return {
       success: true,
       results: {
-        users: userResults.map(toPublicUser),
+        users: userResults.slice(0, 5).map(toPublicUser),
         events: eventResults,
         series: seriesResults,
         media: finalMedia.map(toSafeMedia),
@@ -201,6 +204,34 @@ export async function globalSearch(query: string): Promise<{
   } catch (error) {
     logger.error("Global search error:", error);
     return { success: false, error: "Failed to perform search" };
+  }
+}
+
+export async function searchPeople(query: string): Promise<PublicUser[]> {
+  try {
+    const session = await getSession();
+    if (!session) return [];
+    const trimmed = query.trim();
+    if (trimmed.length < 2) return [];
+    const pattern = `%${trimmed.replace(/[%_]/g, "\\$&")}%`;
+    const rows = await db.query.users.findMany({
+      where: and(
+        sql`${users.migrationMode} IS NULL`,
+        or(ilike(users.handle, pattern), ilike(users.preferredName, pattern)),
+      ),
+      limit: 8,
+      orderBy: [desc(users.createdAt)],
+      columns: {
+        id: true,
+        handle: true,
+        preferredName: true,
+        slackId: true,
+      },
+    });
+    return rows.map(toPublicUser);
+  } catch (error) {
+    logger.error("People search error:", error);
+    return [];
   }
 }
 export type AdvancedSearchFilters = {

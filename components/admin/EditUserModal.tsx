@@ -128,10 +128,12 @@ export default function EditUserModal({
     }
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center scrim bg-black/75 p-4 overflow-y-auto">
       <div className="bg-surface border border-line-strong rounded-2xl w-full max-w-2xl relative flex flex-col max-h-[90vh]">
         <div className="flex items-center justify-between px-5 py-4 border-b border-line shrink-0">
-          <h2 className="text-base font-semibold text-ink">Edit user</h2>
+          <h2 className="lettering text-2xl leading-tight text-ink">
+            Edit user
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -149,13 +151,15 @@ export default function EditUserModal({
             className="space-y-6"
           >
             {error && (
-              <div className="border border-red-500/25 text-red-400 px-3 py-2.5 rounded-ctl text-sm">
+              <div className="border border-accent text-danger px-3 py-2.5 rounded-ctl text-sm">
                 {error}
               </div>
             )}
 
             <div className="space-y-4">
-              <h3 className="text-sm font-medium text-ink">Basic Info</h3>
+              <h3 className="lettering text-xl leading-tight text-ink">
+                Basic Info
+              </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -199,7 +203,7 @@ export default function EditUserModal({
                           });
                         }
                       }}
-                      className="bg-surface border border-line rounded-ctl px-3 py-2 text-ink focus:outline-none  focus:border-line-strong transition-all"
+                      className="bg-surface border border-line rounded-ctl px-3 py-2 text-ink  transition-all"
                     >
                       <option value="53687091200">Default (50GB)</option>
                       <option value="107374182400">100GB</option>
@@ -224,7 +228,7 @@ export default function EditUserModal({
                               });
                             }
                           }}
-                          className="w-full bg-surface border border-line rounded-ctl pl-3 pr-8 py-2 text-ink focus:outline-none  focus:border-line-strong transition-all"
+                          className="w-full bg-surface border border-line rounded-ctl pl-3 pr-8 py-2 text-ink  transition-all"
                         />
                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-3 text-sm">
                           GB
@@ -247,7 +251,7 @@ export default function EditUserModal({
                       })
                     }
                     placeholder={user.name}
-                    className="w-full bg-surface border border-line rounded-ctl px-3 py-2 text-ink placeholder:text-ink-3 focus:outline-none  focus:border-line-strong transition-all"
+                    className="w-full bg-surface border border-line rounded-ctl px-3 py-2 text-ink placeholder:text-ink-3  transition-all"
                   />
                 </div>
 
@@ -266,7 +270,7 @@ export default function EditUserModal({
                         setFormData({ ...formData, handle: e.target.value })
                       }
                       placeholder="username"
-                      className="w-full bg-surface border border-line rounded-ctl pl-7 pr-3 py-2 text-ink placeholder:text-ink-3 focus:outline-none  focus:border-line-strong transition-all"
+                      className="w-full bg-surface border border-line rounded-ctl pl-7 pr-3 py-2 text-ink placeholder:text-ink-3  transition-all"
                     />
                   </div>
                 </div>
@@ -282,7 +286,7 @@ export default function EditUserModal({
                       setFormData({ ...formData, slackId: e.target.value })
                     }
                     placeholder="U12345678"
-                    className="w-full bg-surface border border-line rounded-ctl px-3 py-2 text-ink placeholder:text-ink-3 focus:outline-none  focus:border-line-strong transition-all"
+                    className="w-full bg-surface border border-line rounded-ctl px-3 py-2 text-ink placeholder:text-ink-3  transition-all"
                   />
                 </div>
               </div>
@@ -298,7 +302,7 @@ export default function EditUserModal({
                   }
                   placeholder="User bio..."
                   rows={3}
-                  className="w-full bg-surface border border-line rounded-ctl px-3 py-2 text-ink placeholder:text-ink-3 focus:outline-none  focus:border-line-strong transition-all resize-none"
+                  className="w-full bg-surface border border-line rounded-ctl px-3 py-2 text-ink placeholder:text-ink-3  transition-all resize-none"
                 />
               </div>
 
@@ -443,7 +447,7 @@ function SocialInput({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="h-9 w-full bg-canvas border border-line rounded-ctl pl-10 pr-3 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong transition-colors"
+          className="h-9 w-full bg-canvas border border-line rounded-ctl pl-10 pr-3 text-sm text-ink placeholder:text-ink-3 transition-colors"
         />
       </div>
     </div>

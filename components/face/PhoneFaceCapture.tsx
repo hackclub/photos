@@ -11,8 +11,9 @@ import {
   loadFaceTracker,
   startFaceTracking,
 } from "./capture";
+import { Doodle, type Mood } from "./Doodle";
 import { FaceCamera } from "./FaceCamera";
-import { FaceIdIcon } from "./FaceIdIcon";
+import { FACE_PRIVACY } from "./FaceSetupView";
 
 type CaptureInfo = {
   status: "created" | "opened" | "processing" | "completed" | "failed";
@@ -27,7 +28,6 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   const [cameraStarting, setCameraStarting] = useState(false);
   const [previewReady, setPreviewReady] = useState(false);
   const [capturing, setCapturing] = useState(false);
-  const [captureProgress, setCaptureProgress] = useState(0);
   const [guide, setGuide] = useState<GuideState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
@@ -48,7 +48,7 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
           if (!cancelled) setExpired(true);
           return;
         }
-        throw new Error("Could not check this link.");
+        throw new Error("Couldn't check this link.");
       }
       const body = (await response.json()) as CaptureInfo;
       if (cancelled) return;
@@ -60,7 +60,7 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
         method: "POST",
       });
     }
-    void open().catch(() => setError("Could not open this link."));
+    void open().catch(() => setError("Couldn't open this link."));
     return () => {
       cancelled = true;
       stopCameraEvent();
@@ -85,7 +85,7 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
         streamRef.current = null;
         setCameraReady(false);
         setCameraStarting(false);
-        setError("The camera could not start.");
+        setError("The camera won't start.");
       });
   }, [cameraReady]);
 
@@ -104,6 +104,14 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
       trackingRef.current = null;
     };
   }, [cameraReady]);
+
+  // The scan starts by itself once you're on screen.
+  const begin = useEffectEvent(() => void completeCapture());
+  useEffect(() => {
+    if (!previewReady) return;
+    const start = setTimeout(begin, 500);
+    return () => clearTimeout(start);
+  }, [previewReady]);
 
   useEffect(() => {
     if (info?.status !== "processing") return;
@@ -151,7 +159,7 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
     setCameraStarting(true);
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraStarting(false);
-      setError("This browser cannot use the camera.");
+      setError("This browser can't use the camera.");
       return;
     }
     const generation = ++cameraGeneration.current;
@@ -179,8 +187,8 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
         cameraError.name === "NotAllowedError";
       setError(
         denied
-          ? "Allow camera access, then try again."
-          : "The camera could not start.",
+          ? "Your browser is blocking the camera. Allow it, then try again."
+          : "The camera won't start.",
       );
     } finally {
       if (generation === cameraGeneration.current) setCameraStarting(false);
@@ -190,27 +198,17 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   async function completeCapture() {
     if (captureBusy.current) return;
     if (!videoRef.current?.videoWidth || !previewReady) {
-      setError("The camera is still getting ready. Try again in a moment.");
+      setError("The camera isn't ready yet. Try again.");
       return;
     }
     captureBusy.current = true;
     setCapturing(true);
-    setGuide({
-      message: "Centre your face in the circle",
-      countdown: 3,
-      progress: 0,
-      hint: null,
-    });
     setError(null);
     try {
       const generation = cameraGeneration.current;
-      setCaptureProgress(0);
       const frames = await captureGuided(
         videoRef.current,
-        (state) => {
-          setGuide(state);
-          setCaptureProgress(state.progress);
-        },
+        setGuide,
         () => generation !== cameraGeneration.current,
         trackingRef.current,
       );
@@ -245,10 +243,10 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
       setError(
         captureFailure instanceof DOMException &&
           captureFailure.name === "TimeoutError"
-          ? "Checking the scan took too long. Reopen the camera and try again."
+          ? "That took too long. Try again?"
           : captureFailure instanceof Error
             ? captureFailure.message
-            : "We could not use that scan.",
+            : "That didn't work. Try again?",
       );
     } finally {
       captureBusy.current = false;
@@ -260,25 +258,27 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   if (expired) {
     return (
       <PageState
-        title="This link expired"
-        text="Make a new QR code on your computer."
+        mood="oops"
+        title="This code ran out"
+        text="Make a new one on your computer."
       />
     );
   }
 
   if (!info) {
     return error ? (
-      <PageState title="Could not connect" text={error} action="Try again" />
+      <PageState mood="oops" title="No luck" text={error} action="Try again" />
     ) : (
-      <PageState loading title="Opening camera setup" />
+      <PageState loading title="One sec" />
     );
   }
 
   if (info.status === "completed") {
     return (
       <PageState
-        title="You're all set"
-        text="Your scan is saved. You can go back to your computer."
+        mood="happy"
+        title="Done!"
+        text="Your photos are on your computer. You can close this."
       />
     );
   }
@@ -286,10 +286,9 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   if (info.status === "failed") {
     return (
       <PageState
-        title="That did not work"
-        text={
-          info.error || "Make a new QR code on your computer and try again."
-        }
+        mood="oops"
+        title="Hmm, that didn't work"
+        text={info.error || "Make a new code on your computer."}
         action="Try again"
         onAction={() => {
           setInfo((current) =>
@@ -305,89 +304,66 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
   }
 
   if ((capturing && !cameraReady) || info.status === "processing") {
-    return <PageState loading title="Checking your face" />;
+    return <PageState loading title="Got it, one sec" />;
   }
 
   return (
-    <main className="min-h-dvh bg-surface px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] text-ink">
-      <div className="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col">
-        <p className="text-sm font-medium text-ink-3">Hack Club Photos</p>
-
-        {!cameraReady ? (
-          <section className="face-step flex flex-1 flex-col items-center justify-center py-8 text-center">
-            <FaceIdIcon className="h-28 w-28" />
-            <h1 className="mt-8 text-[26px] font-semibold tracking-tight">
-              Find the photos of you
-            </h1>
-            <p className="mt-3 text-sm leading-6 text-ink-2">
-              {info.eventName
-                ? `A short live scan so we can find you in ${info.eventName}.`
-                : "A short live scan so we can find photos of you."}{" "}
-              Your face data is never used to train AI.
-            </p>
-            {error ? (
-              <p className="mt-5 text-sm text-red-400">{error}</p>
+    <main className="flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-canvas px-6 pb-[max(1.5rem,var(--safe-bottom))] pt-[max(1.5rem,var(--safe-top))] text-ink">
+      {!cameraReady ? (
+        <section
+          key="start"
+          className="face-step flex max-w-sm flex-col items-center text-center"
+        >
+          <Doodle className="size-40" mood={error ? "oops" : "hi"} />
+          <h1 className="lettering mt-6 text-4xl leading-tight">
+            Find photos of you
+          </h1>
+          <p className="mt-2 text-[15px] text-ink-2">
+            {info.eventName
+              ? `Show us your face and we'll look through ${info.eventName}.`
+              : "Show us your face and we'll find the photos you're in."}
+          </p>
+          {error ? <p className="mt-4 text-sm text-danger">{error}</p> : null}
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={() => void startCamera()}
+            disabled={cameraStarting}
+            className="mt-7"
+          >
+            {cameraStarting ? "Opening it" : "Open the camera"}
+          </Button>
+          <p className="mt-8 text-pretty text-[13px] text-ink-3">
+            {FACE_PRIVACY}
+          </p>
+        </section>
+      ) : (
+        <section
+          key="camera"
+          className="face-step flex w-full flex-col items-center"
+        >
+          <FaceCamera
+            videoRef={videoRef}
+            canvasRef={canvasRef}
+            ready={previewReady}
+            starting={!previewReady}
+            guide={guide}
+            className="w-[min(20rem,50dvh)] max-w-full"
+          />
+          <div className="mt-6 flex min-h-16 flex-col items-center gap-3">
+            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error && !capturing ? (
+              <Button
+                variant="primary"
+                size="lg"
+                onClick={() => void completeCapture()}
+              >
+                Try again
+              </Button>
             ) : null}
-            <Button
-              variant="primary"
-              onClick={() => void startCamera()}
-              disabled={cameraStarting}
-              className="mt-8 h-12 w-full rounded-xl"
-            >
-              {cameraStarting ? "Opening camera..." : "Open camera"}
-            </Button>
-            <p className="mt-5 text-xs leading-5 text-ink-3">
-              We don't keep the images from your scan or use them to train AI. A
-              private face template is saved to find your photos.
-            </p>
-          </section>
-        ) : (
-          <section className="face-step flex flex-1 flex-col items-center pt-6 text-center">
-            <h1 className="min-h-16 max-w-xs text-[22px] font-semibold leading-snug tracking-tight">
-              {capturing && guide ? guide.message : "Ready when you are"}
-            </h1>
-            <p className="mt-2 min-h-5 text-sm text-ink-2" aria-live="polite">
-              {capturing && guide
-                ? (guide.hint ??
-                  (guide.countdown
-                    ? `Starting in ${guide.countdown}…`
-                    : "Keep your face in the circle"))
-                : "Press the button, then follow the prompts. It takes a few seconds."}
-            </p>
-            <FaceCamera
-              videoRef={videoRef}
-              canvasRef={canvasRef}
-              ready={cameraReady}
-              starting={cameraStarting}
-              progress={captureProgress}
-              className="my-6 w-[min(18rem,65svh)] max-w-full"
-            />
-            {error ? (
-              <p className="mt-3 text-sm text-red-400">{error}</p>
-            ) : null}
-            <Button
-              variant="primary"
-              onClick={() => void completeCapture()}
-              disabled={capturing || !previewReady}
-              className="mt-auto h-12 w-full rounded-xl"
-            >
-              {capturing
-                ? "Capturing…"
-                : !previewReady
-                  ? "Starting camera…"
-                  : "Start scan"}
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={capturing}
-              onClick={stopCamera}
-              className="mt-2 min-h-11 w-full"
-            >
-              Turn off camera
-            </Button>
-          </section>
-        )}
-      </div>
+          </div>
+        </section>
+      )}
     </main>
   );
 }
@@ -396,27 +372,33 @@ function PageState({
   title,
   text,
   action,
+  mood = "hi",
   loading = false,
   onAction,
 }: {
   title: string;
   text?: string;
   action?: string;
+  mood?: Mood;
   loading?: boolean;
   onAction?: () => void;
 }) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-canvas p-6 text-center text-ink">
-      <div className="face-step max-w-sm">
-        <FaceIdIcon className="mb-8 h-28 w-28" />
-        {loading ? <LoadingSpinner size="sm" label={title} /> : null}
-        <h1 className="text-2xl font-semibold">{title}</h1>
-        {text ? <p className="mt-2 text-ink-2">{text}</p> : null}
+      <div className="face-step flex max-w-sm flex-col items-center">
+        {loading ? (
+          <LoadingSpinner size="xl" />
+        ) : (
+          <Doodle className="size-40" mood={mood} />
+        )}
+        <h1 className="lettering mt-6 text-4xl leading-tight">{title}</h1>
+        {text ? <p className="mt-2 text-[15px] text-ink-2">{text}</p> : null}
         {action ? (
           <Button
             variant="primary"
+            size="lg"
             onClick={onAction ?? (() => window.location.reload())}
-            className="mt-6 min-h-12 w-full rounded-xl"
+            className="mt-7"
           >
             {action}
           </Button>

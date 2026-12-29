@@ -25,7 +25,7 @@ export default function ServerActionModal({
   title,
   message,
   successTitle = "Done",
-  successMessage = "Operation completed successfully.",
+  successMessage = "All good.",
   type = "download",
   progress,
   onClose,
@@ -33,8 +33,8 @@ export default function ServerActionModal({
   if (!isOpen) return null;
   // Portal so a header's stacking context cannot trap it under the page.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4">
-      <div className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-sm overflow-y-auto rounded-2xl border border-line-strong bg-surface p-6 text-center">
+    <div className="fixed inset-0 z-50 flex items-end justify-center scrim bg-black/75 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4">
+      <div className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-sm overflow-y-auto sheet rounded-[28px] bg-surface shadow-2xl p-6 text-center">
         {onClose && (
           <button
             type="button"
@@ -50,7 +50,7 @@ export default function ServerActionModal({
           <IconCheck
             size={28}
             stroke={1.75}
-            className="mx-auto mb-3 text-emerald-400"
+            className="mx-auto mb-3 text-hc-green"
           />
         ) : (
           <div className="mb-4 flex justify-center">
@@ -58,15 +58,15 @@ export default function ServerActionModal({
           </div>
         )}
 
-        <h2 className="text-base font-semibold text-ink">
+        <h2 className="lettering text-2xl leading-tight text-ink">
           {isSuccess ? successTitle : title}
         </h2>
         <p className="mt-1.5 text-sm text-ink-2">
           {isSuccess ? successMessage : message}
         </p>
         {progress && !isSuccess && (
-          <p className="mt-2 text-xs text-ink-3">
-            {progress.current} files processed
+          <p className="mt-2 text-[13px] text-ink-2">
+            {progress.current} files
           </p>
         )}
         {!isSuccess && !message && (

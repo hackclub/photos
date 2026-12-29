@@ -5,6 +5,19 @@
   "buildCommand": "bun run vercel:build",
   "fluid": true,
   "regions": ["fra1"],
+  "functions": {
+    "app/api/queues/derivatives/route.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "photo-derivatives",
+          "retryAfterSeconds": 60,
+          "maxDeliveries": 5,
+          "maxConcurrency": 10
+        }
+      ]
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/slack-notifications",

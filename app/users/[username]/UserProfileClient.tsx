@@ -12,24 +12,35 @@ import {
   IconBrandTiktok,
   IconBrandTwitch,
   IconBrandX,
+  IconDots,
   IconDownload,
   IconEyeOff,
   IconFlag,
-  IconLock,
   IconPencil,
   IconShieldCheck,
   IconTrash,
   IconWorld,
 } from "@tabler/icons-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { getMyFaceSuggestions } from "@/app/actions/face-suggestions";
-import { getLibraryPage, type LibraryScope } from "@/app/actions/library";
+import {
+  getLibraryPage,
+  type LibraryPage,
+  type LibraryScope,
+} from "@/app/actions/library";
 import { deleteAccount } from "@/app/actions/users";
-import { Cover } from "@/components/photos/Cover";
+import { AlbumPocket, PocketGrid } from "@/components/photos/AlbumPocket";
+import { albumMeta } from "@/components/photos/AlbumsView";
+import { Lead } from "@/components/photos/Lead";
 import { PhotoLibrary } from "@/components/photos/PhotoLibrary";
-import { Button, EmptyState, IconButton, Segmented } from "@/components/ui/kit";
+import { Button, EmptyState } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import UserAvatar from "@/components/ui/UserAvatar";
 import DeleteAccountModal from "@/components/users/DeleteAccountModal";
@@ -40,6 +51,7 @@ import UserReports from "@/components/users/UserReports";
 import { useAuth } from "@/hooks/useAuth";
 import { logger } from "@/lib/client-logger";
 import { SOCIAL_URLS } from "@/lib/constants";
+import { plainError } from "@/lib/plain-error";
 import type { MediaItem } from "@/types/media";
 import { getUserAlbums, type ProfileAlbum } from "./actions";
 import { FaceSuggestions, type PendingFaceSuggestion } from "./FaceSuggestions";
@@ -64,12 +76,6 @@ type Tab = "uploads" | "likes" | "mentions" | "albums" | "suggestions";
 type Panel = "privacy" | "blur" | "reports" | null;
 type Viewer = { id: string; isAdmin: boolean } | null;
 
-const monthYear = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
 function normalizeTab(tab: string): Tab {
   if (
     tab === "likes" ||
@@ -87,12 +93,14 @@ export default function UserProfileClient({
   isOwnProfile,
   initialTab,
   isAdmin,
+  initialUploads,
 }: {
   user: User;
   currentUserId?: string;
   isOwnProfile: boolean;
   initialTab: string;
   isAdmin?: boolean;
+  initialUploads: LibraryPage;
 }) {
   const router = useRouter();
   const { refreshUser } = useAuth();
@@ -135,18 +143,14 @@ export default function UserProfileClient({
   const handleDeleteAccount = async () => {
     try {
       const result = await deleteAccount();
-      if (result.success) {
-        await fetch("/api/auth/signout", { method: "POST" });
-        setTimeout(() => {
-          window.location.href = "/account-deleted";
-        }, 100);
-      } else {
-        logger.error("Failed to delete account:", result.error);
-        alert("Failed to delete account. Please try again.");
-      }
+      if (!result.success) return plainError(result.error);
+      await fetch("/api/auth/signout", { method: "POST" });
+      window.location.href = "/account-deleted";
+      // Stay as you are until the next page is here.
+      return new Promise<never>(() => {});
     } catch (error) {
       logger.error("Error deleting account:", error);
-      alert("An error occurred while deleting your account.");
+      return plainError(null);
     }
   };
 
@@ -154,6 +158,81 @@ export default function UserProfileClient({
     setPanel((current) => (current === next ? null : next));
 
   const displayName = user.preferredName || user.name;
+  const tabs: { value: Tab; label: string }[] = [
+    { value: "uploads", label: "Uploads" },
+    { value: "likes", label: "Likes" },
+    { value: "mentions", label: isOwnProfile ? "Of you" : "Of them" },
+    { value: "albums", label: "Albums" },
+    ...(isOwnProfile
+      ? [
+          {
+            value: "suggestions" as const,
+            label: `Is this you?${suggestions?.length ? ` ${suggestions.length}` : ""}`,
+          },
+        ]
+      : []),
+  ];
+  const lead = (
+    <Lead
+      title={displayName}
+      avatar={
+        <div className="size-14 shrink-0 overflow-hidden rounded-full bg-raised text-ink sm:size-16">
+          <UserAvatar user={user} size="xl" className="size-full! text-3xl!" />
+        </div>
+      }
+      meta={user.handle ? <span>@{user.handle}</span> : undefined}
+      description={
+        <>
+          {user.bio ? <p className="whitespace-pre-wrap">{user.bio}</p> : null}
+          <SocialLinks links={user.socialLinks} />
+        </>
+      }
+      actions={
+        isOwnProfile ? (
+          <>
+            <Button onClick={() => setIsEditing(true)}>
+              <IconPencil size={18} stroke={2.5} />
+              Edit profile
+            </Button>
+            <ProfileMenu
+              onPanel={togglePanel}
+              onExport={() => router.push("/settings/data-export")}
+              onDelete={() => setShowDeleteModal(true)}
+            />
+          </>
+        ) : undefined
+      }
+    >
+      <nav
+        aria-label="Profile"
+        className="no-scrollbar -mx-2 mt-2 flex overflow-x-auto text-[15px] font-semibold"
+      >
+        {tabs.map((entry) => {
+          const on = !panel && entry.value === tab;
+          return (
+            <button
+              key={entry.value}
+              type="button"
+              aria-pressed={on}
+              onClick={() => {
+                setPanel(null);
+                setTab(entry.value);
+              }}
+              className={`h-10 shrink-0 rounded-full px-3 transition-colors ${on ? "text-ink" : "text-ink-3 hover:text-ink"}`}
+            >
+              {entry.label}
+            </button>
+          );
+        })}
+      </nav>
+    </Lead>
+  );
+  const besideLead = (children: ReactNode) => (
+    <div className="px-1 sm:px-2">
+      {lead}
+      {children}
+    </div>
+  );
 
   return (
     <>
@@ -172,177 +251,85 @@ export default function UserProfileClient({
         isOpen={showDeleteModal}
         onClose={() => setShowDeleteModal(false)}
         onConfirm={handleDeleteAccount}
-        user={user}
         uploads={deletePreview}
       />
 
-      <header className="px-4 pb-4 pt-6 sm:px-6">
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-          <div className="flex min-w-0 items-center gap-4">
-            <div className="size-16 shrink-0 overflow-hidden rounded-full bg-surface sm:size-20">
-              <UserAvatar
-                user={user}
-                size="xl"
-                className="size-full! text-2xl!"
-              />
-            </div>
-            <div className="min-w-0">
-              <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
-                {displayName}
-              </h1>
-              {user.handle ? (
-                <p className="mt-0.5 text-sm text-ink-3">@{user.handle}</p>
-              ) : null}
-            </div>
-          </div>
-
-          {isOwnProfile ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button onClick={() => setIsEditing(true)}>
-                <IconPencil size={16} stroke={1.75} />
-                Edit profile
-              </Button>
-              <IconButton
-                label="Download my data"
-                onClick={() => router.push("/settings/data-export")}
-              >
-                <IconDownload size={18} stroke={1.75} />
-              </IconButton>
-              <IconButton
-                label="Privacy and data"
-                active={panel === "privacy"}
-                onClick={() => togglePanel("privacy")}
-              >
-                <IconShieldCheck size={18} stroke={1.75} />
-              </IconButton>
-              <IconButton
-                label="My reports"
-                active={panel === "reports"}
-                onClick={() => togglePanel("reports")}
-              >
-                <IconFlag size={18} stroke={1.75} />
-              </IconButton>
-              <IconButton
-                label="My blur requests"
-                active={panel === "blur"}
-                onClick={() => togglePanel("blur")}
-              >
-                <IconEyeOff size={18} stroke={1.75} />
-              </IconButton>
-              <IconButton
-                label="Delete account"
-                className="hover:text-red-400"
-                onClick={() => setShowDeleteModal(true)}
-              >
-                <IconTrash size={18} stroke={1.75} />
-              </IconButton>
-            </div>
-          ) : null}
-        </div>
-
-        {user.bio ? (
-          <p className="mt-4 max-w-2xl whitespace-pre-wrap text-sm text-ink-2">
-            {user.bio}
-          </p>
-        ) : null}
-        <SocialLinks links={user.socialLinks} />
-      </header>
-
       {panel && isOwnProfile ? (
-        <section className="px-4 pb-10 sm:px-6">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-medium text-ink">
-              {panel === "privacy"
-                ? "Privacy and data"
-                : panel === "blur"
-                  ? "My blur requests"
-                  : "My reports"}
-            </h2>
-            <Button variant="ghost" onClick={() => setPanel(null)}>
-              Close
-            </Button>
-          </div>
-          {panel === "privacy" ? (
-            <PrivacyPanel />
-          ) : panel === "blur" ? (
-            <UserBlurRequests />
-          ) : (
-            <UserReports />
-          )}
-        </section>
-      ) : (
-        <>
-          <div className="overflow-x-auto px-4 pb-3 sm:px-6">
-            <Segmented
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: "uploads", label: "Uploads" },
-                { value: "likes", label: "Likes" },
-                {
-                  value: "mentions",
-                  label: isOwnProfile ? "Of you" : "Of them",
-                },
-                { value: "albums", label: "Albums" },
-                ...(isOwnProfile
-                  ? [
-                      {
-                        value: "suggestions" as const,
-                        label: `Suggestions${suggestions ? ` (${suggestions.length})` : ""}`,
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          </div>
-          {tab === "suggestions" && isOwnProfile ? (
-            suggestionsError ? (
-              <EmptyState
-                title="Couldn't load suggestions"
-                action={
-                  <Button
-                    onClick={() => {
-                      setSuggestionsError(false);
-                      getMyFaceSuggestions()
-                        .then(setSuggestions)
-                        .catch(() => setSuggestionsError(true));
-                    }}
-                  >
-                    Try again
-                  </Button>
-                }
-              />
-            ) : suggestions ? (
-              <FaceSuggestions
-                items={suggestions}
-                onReviewed={(id) =>
-                  setSuggestions(
-                    (items) => items?.filter((item) => item.id !== id) ?? [],
-                  )
-                }
-              />
+        besideLead(
+          <section className="px-3 pb-10 sm:px-6">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="lettering text-3xl text-ink">
+                {panel === "privacy"
+                  ? "Who sees what"
+                  : panel === "blur"
+                    ? "My blurs"
+                    : "My reports"}
+              </h2>
+              <Button onClick={() => setPanel(null)}>Close</Button>
+            </div>
+            {panel === "privacy" ? (
+              <PrivacyPanel />
+            ) : panel === "blur" ? (
+              <UserBlurRequests />
             ) : (
-              <div className="flex justify-center px-6 py-10">
-                <LoadingSpinner label="Loading suggestions…" />
-              </div>
-            )
-          ) : tab === "albums" ? (
-            <ProfileAlbums
-              userId={user.id}
-              isOwnProfile={isOwnProfile}
-              name={displayName}
+              <UserReports />
+            )}
+          </section>,
+        )
+      ) : tab === "suggestions" && isOwnProfile ? (
+        besideLead(
+          suggestionsError ? (
+            <EmptyState
+              title="That didn't load"
+              action={
+                <Button
+                  onClick={() => {
+                    setSuggestionsError(false);
+                    getMyFaceSuggestions()
+                      .then(setSuggestions)
+                      .catch(() => setSuggestionsError(true));
+                  }}
+                >
+                  Try again
+                </Button>
+              }
+            />
+          ) : suggestions ? (
+            <FaceSuggestions
+              items={suggestions}
+              onReviewed={(id) =>
+                setSuggestions(
+                  (items) => items?.filter((item) => item.id !== id) ?? [],
+                )
+              }
             />
           ) : (
-            <ProfileGallery
-              key={tab}
-              kind={tab === "suggestions" ? "uploads" : tab}
-              userId={user.id}
-              viewer={viewer}
-              isOwnProfile={isOwnProfile}
-              name={displayName}
-            />
-          )}
-        </>
+            <div className="flex justify-center px-6 py-10">
+              <LoadingSpinner size="lg" />
+            </div>
+          ),
+        )
+      ) : tab === "albums" ? (
+        besideLead(
+          <ProfileAlbums
+            userId={user.id}
+            isOwnProfile={isOwnProfile}
+            name={displayName}
+          />,
+        )
+      ) : (
+        <ProfileGallery
+          key={tab}
+          kind={tab === "suggestions" ? "uploads" : tab}
+          userId={user.id}
+          viewer={viewer}
+          isOwnProfile={isOwnProfile}
+          name={displayName}
+          lead={lead}
+          initialPage={
+            tab === "uploads" || tab === "suggestions" ? initialUploads : null
+          }
+        />
       )}
     </>
   );
@@ -354,17 +341,18 @@ function ProfileGallery({
   viewer,
   isOwnProfile,
   name,
+  lead,
+  initialPage,
 }: {
   kind: "uploads" | "likes" | "mentions";
   userId: string;
   viewer: Viewer;
   isOwnProfile: boolean;
   name: string;
+  lead: ReactNode;
+  initialPage: LibraryPage | null;
 }) {
-  const [page, setPage] = useState<{
-    items: MediaItem[];
-    nextCursor: string | null;
-  } | null>(null);
+  const [page, setPage] = useState(initialPage);
   const [failed, setFailed] = useState(false);
   const scope: LibraryScope = { kind, userId };
 
@@ -379,21 +367,27 @@ function ProfileGallery({
   }, [kind, userId]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!initialPage) load();
+  }, [load, initialPage]);
 
   if (failed) {
     return (
-      <EmptyState
-        title="Couldn't load photos"
-        action={<Button onClick={load}>Try again</Button>}
-      />
+      <div className="px-1 sm:px-2">
+        {lead}
+        <EmptyState
+          title="The photos didn't load"
+          action={<Button onClick={load}>Try again</Button>}
+        />
+      </div>
     );
   }
   if (!page) {
     return (
-      <div className="mx-6 flex h-64 items-center justify-center rounded-panel bg-surface">
-        <LoadingSpinner label="Loading photos…" />
+      <div className="px-1 sm:px-2">
+        {lead}
+        <div className="flex h-64 items-center justify-center">
+          <LoadingSpinner size="lg" />
+        </div>
       </div>
     );
   }
@@ -402,20 +396,20 @@ function ProfileGallery({
     uploads: {
       title: "No uploads yet",
       description: isOwnProfile
-        ? "Join an album and add your first photos."
-        : `${name} hasn't uploaded any photos yet.`,
+        ? "Join an album and add some!"
+        : `${name} hasn't added any.`,
     },
     likes: {
       title: "No likes yet",
       description: isOwnProfile
-        ? "Photos you like will appear here."
-        : `${name} hasn't liked any photos yet.`,
+        ? "Go like something."
+        : `${name} hasn't liked any.`,
     },
     mentions: {
-      title: "Nothing here yet",
+      title: isOwnProfile ? "No photos of you yet" : "Nothing here yet",
       description: isOwnProfile
-        ? "Photos you appear in will show up here."
-        : `${name} hasn't been tagged in any photos yet.`,
+        ? "Scan your face and we'll look, or get someone to tag you."
+        : `Nobody has tagged ${name}.`,
     },
   } as const;
 
@@ -425,6 +419,7 @@ function ProfileGallery({
       initialCursor={page.nextCursor}
       scope={scope}
       viewer={viewer}
+      lead={lead}
       empty={empties[kind]}
     />
   );
@@ -452,8 +447,8 @@ function ProfileAlbums({
 
   if (!albums) {
     return (
-      <div className="mx-6 flex h-40 items-center justify-center rounded-panel bg-surface">
-        <LoadingSpinner label="Loading albums…" />
+      <div className="flex h-40 items-center justify-center">
+        <LoadingSpinner size="lg" />
       </div>
     );
   }
@@ -463,47 +458,100 @@ function ProfileAlbums({
         title="No albums yet"
         description={
           isOwnProfile
-            ? "Join an album to see it here."
-            : `${name} hasn't joined any albums yet.`
+            ? "Join one and it'll be here."
+            : `${name} hasn't joined any.`
         }
       />
     );
   }
   return (
-    <ul className="grid grid-cols-2 gap-x-3 gap-y-6 px-4 pb-10 sm:grid-cols-3 sm:gap-x-4 sm:px-6 lg:grid-cols-4 2xl:grid-cols-6">
+    <PocketGrid>
       {albums.map((album) => (
         <li key={album.id}>
-          <Link href={`/events/${album.slug}`} className="group block">
-            <div className="aspect-[4/3] overflow-hidden rounded-panel bg-surface">
-              <Cover
-                seed={album.id}
-                src={album.cover}
-                blurDataURL={album.coverBlurDataURL}
-                alt={album.name}
-              />
-            </div>
-            <div className="mt-2.5 px-0.5">
-              <p className="flex items-center gap-1.5 truncate text-sm font-medium text-ink">
-                <span className="truncate">{album.name}</span>
-                {album.visibility !== "public" ? (
-                  <IconLock size={13} className="shrink-0 text-ink-3" />
-                ) : null}
-              </p>
-              <p className="mt-0.5 truncate text-xs text-ink-3">
-                {[
-                  album.eventDate
-                    ? monthYear.format(new Date(album.eventDate))
-                    : null,
-                  album.location,
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || " "}
-              </p>
-            </div>
-          </Link>
+          <AlbumPocket
+            href={`/events/${album.slug}`}
+            name={album.name}
+            meta={albumMeta(album)}
+            previews={
+              album.cover
+                ? [{ src: album.cover, blurDataURL: album.coverBlurDataURL }]
+                : []
+            }
+            locked={album.visibility !== "public"}
+          />
         </li>
       ))}
-    </ul>
+    </PocketGrid>
+  );
+}
+
+/** Everything about your account that isn't the photos. */
+function ProfileMenu({
+  onPanel,
+  onExport,
+  onDelete,
+}: {
+  onPanel: (panel: Exclude<Panel, null>) => void;
+  onExport: () => void;
+  onDelete: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("pointerdown", outside);
+    window.addEventListener("keydown", onEscape);
+    return () => {
+      window.removeEventListener("pointerdown", outside);
+      window.removeEventListener("keydown", onEscape);
+    };
+  }, [open]);
+  const items = [
+    {
+      label: "Privacy",
+      icon: IconShieldCheck,
+      run: () => onPanel("privacy"),
+    },
+    {
+      label: "My blurs",
+      icon: IconEyeOff,
+      run: () => onPanel("blur"),
+    },
+    { label: "My reports", icon: IconFlag, run: () => onPanel("reports") },
+    { label: "Export my data", icon: IconDownload, run: onExport },
+    { label: "Delete my account", icon: IconTrash, run: onDelete },
+  ];
+  return (
+    <div ref={ref} className="relative">
+      <Button aria-expanded={open} onClick={() => setOpen(!open)}>
+        <IconDots size={18} stroke={3} />
+        More
+      </Button>
+      {open ? (
+        <div className="menu animate-pop absolute left-0 top-12 z-50 w-60 origin-top-left sm:left-auto sm:right-0 sm:origin-top-right rounded-panel bg-raised p-2 text-ink shadow-[0_24px_60px_-8px_rgb(0_0_0/0.85)]">
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                item.run();
+              }}
+              className="flex w-full items-center gap-3 rounded-ctl px-3 py-2.5 text-left text-[15px] font-semibold hover:bg-hover"
+            >
+              <item.icon size={19} stroke={2.25} className="text-ink-2" />
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -519,7 +567,7 @@ function SocialLinks({ links }: { links?: Record<string, string> | null }) {
   const add = (key: string, icon: ReactNode, label: string, href?: string) => {
     if (links[key]) items.push({ key, icon, label, href });
   };
-  const size = 15;
+  const size = 18;
   add("website", <IconWorld size={size} />, "Website", links.website);
   add(
     "github",
@@ -587,9 +635,9 @@ function SocialLinks({ links }: { links?: Record<string, string> | null }) {
   );
   if (items.length === 0) return null;
 
-  const cls = "inline-flex items-center gap-1.5 text-[13px] text-ink-2";
+  const cls = "inline-flex items-center gap-1.5 text-sm font-medium";
   return (
-    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
+    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
       {items.map((item) =>
         item.href ? (
           <a
@@ -599,7 +647,7 @@ function SocialLinks({ links }: { links?: Record<string, string> | null }) {
             }
             target="_blank"
             rel="noopener noreferrer"
-            className={`${cls} hover:text-ink`}
+            className={`${cls} hover:underline hover:decoration-2 hover:underline-offset-4`}
           >
             {item.icon}
             {item.label}

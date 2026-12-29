@@ -5,6 +5,7 @@ import { getClientIpFromHeaders, getUserContext } from "@/lib/auth-api";
 import { db } from "@/lib/db";
 import { events, media, series } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
+import { getSignedOriginalUrl } from "@/lib/media/s3";
 import { can } from "@/lib/policy";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -56,6 +57,12 @@ export async function GET(
       if (!(await can(user, "view", "media", item))) {
         return new Response("Forbidden", { status: 403 });
       }
+      if (item.blurStatus === "pending") {
+        return new Response(
+          "This photo is currently under review. Come back later.",
+          { status: 423 },
+        );
+      }
       _mimeType = item.mimeType;
       if (variant === "thumbnail" && item.thumbnailS3Key) {
         s3Key = item.thumbnailS3Key;
@@ -93,11 +100,21 @@ export async function GET(
       return new Response("Not Found", { status: 404 });
     }
     if (type === "media") {
-      const proxyUrl = new URL(`/media/${id}`, req.url);
-      if (variant) {
-        proxyUrl.searchParams.set("variant", variant);
-      }
-      return redirect(proxyUrl.toString());
+      const signedUrl = await getSignedOriginalUrl(s3Key, {
+        contentType: _mimeType ?? undefined,
+        disposition: "inline",
+        expiresIn: 120,
+        cacheControl: "private, max-age=120",
+      });
+      return new Response(null, {
+        status: 307,
+        headers: {
+          Location: signedUrl,
+          "Cache-Control": "private, no-store",
+          "CDN-Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+        },
+      });
     }
     if (type === "event") {
       return redirect(`/assets/event-banner/${id}`);

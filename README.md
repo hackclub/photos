@@ -83,13 +83,13 @@ Immich has the same core problem as Google Photos: everything still belongs to t
 
 Built with Next.js and hosted on Vercel.
 
-| Part | Tech |
-| --- | --- |
-| App & UI | Next.js 16, React 19, TypeScript, Tailwind CSS 4, Tabler Icons |
-| Hosting | Vercel |
-| Database & cache | PostgreSQL, Drizzle ORM, Redis |
-| Storage & media | S3-compatible storage, `sharp` |
-| Maps & auth | MapLibre GL, Hack Club OAuth, Slack |
+| Part            | Tech                                                           |
+| --------------- | -------------------------------------------------------------- |
+| App & UI        | Next.js 16, React 19, TypeScript, Tailwind CSS 4, Tabler Icons |
+| Hosting         | Vercel                                                         |
+| Database        | PostgreSQL, Drizzle ORM                                        |
+| Storage & media | S3-compatible storage, `sharp`                                 |
+| Maps & auth     | MapLibre GL, Hack Club OAuth, Slack                            |
 
 ---
 
@@ -104,7 +104,7 @@ bun install
 cp .env.example .env
 ```
 
-Put your database, Redis, S3, OAuth, and Slack credentials in `.env`, then run the migrations and start the dev server:
+Put your database, S3, OAuth, and Slack credentials in `.env`, then run the migrations and start the dev server:
 
 ```bash
 bun run db:migrate

@@ -10,31 +10,32 @@ import { cn } from "@/lib/cn";
  */
 const loaded = new Set<string>();
 const MAX_RETRIES = 4;
+/** Photos in the server's HTML show up on their own, before any of this runs. */
+const served = typeof window === "undefined" ? "" : undefined;
 
 function withRetry(src: string, attempt: number) {
   if (attempt === 0) return src;
   return `${src}${src.includes("?") ? "&" : "?"}r=${attempt}`;
 }
 
+/**
+ * One photo. Walls mount hundreds of these while you scroll, so it's two
+ * elements, and React has nothing to do when the picture arrives.
+ */
 export function Photo({
   src,
   alt,
   eager = false,
   className,
-  imgClassName,
-  fit = "cover",
   color,
   blurDataURL,
   largeSrc,
   sizes,
-  onReady,
 }: {
   src: string | null | undefined;
   alt: string;
   eager?: boolean;
   className?: string;
-  imgClassName?: string;
-  fit?: "cover" | "contain";
   /** Average colour shown until the image has loaded. */
   color?: string | null;
   /** Tiny inline preview supplied by the server, not another network request. */
@@ -42,23 +43,13 @@ export function Photo({
   /** 720px candidate; src is the 320px candidate. */
   largeSrc?: string | null;
   sizes?: string;
-  onReady?: () => void;
 }) {
   const constrained = useConstrainedImages();
   const responsive = largeSrc && !constrained;
-  const [attempt, setAttempt] = useState(0);
-  const [ready, setReady] = useState(() => (src ? loaded.has(src) : false));
-  const [failed, setFailed] = useState(false);
-  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [trouble, setTrouble] = useState({ src, attempt: 0, failed: false });
+  const { attempt, failed } =
+    trouble.src === src ? trouble : { attempt: 0, failed: false };
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (timer.current) clearTimeout(timer.current);
-    setAttempt(0);
-    setFailed(false);
-    setReady(src ? loaded.has(src) : false);
-  }, [src]);
-
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
@@ -66,75 +57,79 @@ export function Photo({
     [],
   );
 
-  const markReady = useCallback(() => {
-    if (src) loaded.add(src);
-    setReady(true);
-    setFailed(false);
-    onReady?.();
-  }, [src, onReady]);
-
-  // Images served from the HTTP cache can finish before React attaches onLoad.
   const attach = useCallback(
     (node: HTMLImageElement | null) => {
-      imgRef.current = node;
-      if (node?.complete && node.naturalWidth > 0) markReady();
+      if (!node || !src) return;
+      const asked = performance.now();
+      const done = () => {
+        loaded.add(src);
+        node.style.opacity = "";
+        const frame = node.parentElement;
+        if (frame) frame.style.backgroundImage = "none";
+      };
+      // Images served from the HTTP cache can finish before this.
+      if (node.complete && node.naturalWidth > 0) return done();
+      if (!loaded.has(src) && node.dataset.served === undefined) {
+        node.style.opacity = "0";
+      }
+      const arrived = () => {
+        const hidden = node.style.opacity === "0";
+        done();
+        // Only fade if there was something to wait for.
+        if (hidden && performance.now() - asked > 140) {
+          node.animate([{ opacity: 0 }, { opacity: 1 }], 200);
+        }
+      };
+      node.addEventListener("load", arrived, { once: true });
+      return () => node.removeEventListener("load", arrived);
     },
-    [markReady],
+    [src],
   );
 
-  const handleError = useCallback(() => {
+  const handleError = () => {
     if (attempt >= MAX_RETRIES) {
-      setFailed(true);
+      setTrouble({ src, attempt, failed: true });
       return;
     }
+    if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(
-      () => setAttempt((n) => n + 1),
+      () => setTrouble({ src, attempt: attempt + 1, failed: false }),
       400 * 2 ** attempt,
     );
-  }, [attempt]);
+  };
 
   return (
     <div
       className={cn("relative overflow-hidden bg-raised", className)}
-      style={color ? { backgroundColor: color } : undefined}
+      style={{
+        backgroundColor: color ?? undefined,
+        // Ten pixels stretched over a tile are soft already, no blur needed.
+        backgroundImage: blurDataURL ? `url("${blurDataURL}")` : undefined,
+        backgroundSize: blurDataURL ? "cover" : undefined,
+        backgroundPosition: blurDataURL ? "center" : undefined,
+      }}
     >
-      {blurDataURL && !ready ? (
-        <img
-          src={blurDataURL}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className={cn(
-            "pointer-events-none absolute inset-0 size-full select-none blur-md",
-            fit === "cover" ? "scale-110 object-cover" : "object-contain",
-          )}
-        />
-      ) : null}
       {src && !failed ? (
         <img
-          key={attempt}
+          key={`${src}${attempt}`}
           ref={attach}
-          src={withRetry(src, attempt)}
+          data-served={served}
+          suppressHydrationWarning
+          // Before src: the browser starts on that right away.
+          loading={eager ? "eager" : "lazy"}
+          fetchPriority={eager ? "high" : "auto"}
+          decoding="async"
+          sizes={responsive ? (sizes ?? "320px") : undefined}
           srcSet={
             responsive
               ? `${withRetry(src, attempt)} 320w, ${withRetry(largeSrc, attempt)} 720w`
               : undefined
           }
-          sizes={responsive ? (sizes ?? "320px") : undefined}
+          src={withRetry(src, attempt)}
           alt={alt}
-          loading={eager ? "eager" : "lazy"}
-          decoding="async"
-          fetchPriority={eager ? "high" : "auto"}
           draggable={false}
-          onLoad={markReady}
           onError={handleError}
-          className={cn(
-            "absolute inset-0 size-full select-none",
-            fit === "cover" ? "object-cover" : "object-contain",
-            "transition-opacity duration-200",
-            ready ? "opacity-100" : "opacity-0",
-            imgClassName,
-          )}
+          className="absolute inset-0 size-full select-none object-cover"
         />
       ) : null}
       {failed ? (
@@ -142,10 +137,9 @@ export function Photo({
           type="button"
           onClick={(event) => {
             event.stopPropagation();
-            setFailed(false);
-            setAttempt(0);
+            setTrouble({ src, attempt: 0, failed: false });
           }}
-          className="absolute inset-0 flex items-center justify-center text-[11px] text-ink-3 hover:text-ink-2"
+          className="absolute inset-0 flex items-center justify-center text-[13px] text-ink-2 hover:text-ink-2"
         >
           Tap to retry
         </button>

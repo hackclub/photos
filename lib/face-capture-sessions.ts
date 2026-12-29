@@ -1,9 +1,11 @@
 import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
-import { getRedisClient } from "@/lib/rate-limit";
+import { and, eq, gt, isNull, lte, or } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { faceCaptureSessions } from "@/lib/db/schema";
 
-const SESSION_TTL_SECONDS = 10 * 60;
+const SESSION_TTL_MS = 10 * 60 * 1000;
 
 export type FaceCaptureSession = {
   userId: string;
@@ -18,28 +20,25 @@ export type FaceCaptureSession = {
   error?: string;
 };
 
-function redisOrThrow() {
-  const redis = getRedisClient();
-  if (!redis) throw new Error("Phone capture is temporarily unavailable");
-  return redis;
+function hashToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
 }
 
-function sessionKey(token: string) {
-  const digest = createHash("sha256").update(token).digest("hex");
-  return `face_capture:${digest}`;
-}
-
-function lockKey(token: string) {
-  return `${sessionKey(token)}:lock`;
-}
-
-async function writeSession(token: string, session: FaceCaptureSession) {
-  const redis = redisOrThrow();
-  const remaining = Math.max(
-    1,
-    Math.ceil((session.expiresAt - Date.now()) / 1000),
-  );
-  await redis.set(sessionKey(token), JSON.stringify(session), "EX", remaining);
+function toSession(
+  row: typeof faceCaptureSessions.$inferSelect,
+): FaceCaptureSession {
+  return {
+    userId: row.userId,
+    eventId: row.eventId ?? undefined,
+    eventName: row.eventName ?? undefined,
+    mode: row.mode === "blur" ? "blur" : "filter",
+    autoSuggestions: row.autoSuggestions,
+    status: row.status as FaceCaptureSession["status"],
+    createdAt: row.createdAt.getTime(),
+    expiresAt: row.expiresAt.getTime(),
+    scanId: row.scanId ?? undefined,
+    error: row.error ?? undefined,
+  };
 }
 
 export async function createFaceCaptureSession(input: {
@@ -49,65 +48,94 @@ export async function createFaceCaptureSession(input: {
   mode: "filter" | "blur";
   autoSuggestions: boolean;
 }) {
-  const redis = redisOrThrow();
   const token = randomBytes(32).toString("base64url");
-  const now = Date.now();
-  const session: FaceCaptureSession = {
-    ...input,
-    status: "created",
-    createdAt: now,
-    expiresAt: now + SESSION_TTL_SECONDS * 1000,
-  };
-  await redis.set(
-    sessionKey(token),
-    JSON.stringify(session),
-    "EX",
-    SESSION_TTL_SECONDS,
-    "NX",
-  );
-  return { token, session };
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
+  const [row] = await db
+    .insert(faceCaptureSessions)
+    .values({
+      tokenHash: hashToken(token),
+      userId: input.userId,
+      eventId: input.eventId ?? null,
+      eventName: input.eventName ?? null,
+      mode: input.mode,
+      autoSuggestions: input.autoSuggestions,
+      status: "created",
+      createdAt: now,
+      expiresAt,
+    })
+    .returning();
+  return { token, session: toSession(row) };
 }
 
 export async function getFaceCaptureSession(token: string) {
   if (!token || token.length > 128) return null;
-  const value = await redisOrThrow().get(sessionKey(token));
-  if (!value) return null;
-  const session = JSON.parse(value) as FaceCaptureSession;
-  if (session.expiresAt <= Date.now()) return null;
-  return session;
+  const [row] = await db
+    .select()
+    .from(faceCaptureSessions)
+    .where(
+      and(
+        eq(faceCaptureSessions.tokenHash, hashToken(token)),
+        gt(faceCaptureSessions.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  return row ? toSession(row) : null;
 }
 
 export async function markFaceCaptureOpened(token: string) {
-  await redisOrThrow().eval(
-    `local raw = redis.call('GET', KEYS[1])
-     if not raw then return 0 end
-     local session = cjson.decode(raw)
-     if session.status == 'created' then
-       session.status = 'opened'
-       redis.call('SET', KEYS[1], cjson.encode(session), 'KEEPTTL')
-     end
-     return 1`,
-    1,
-    sessionKey(token),
-  );
+  if (!token || token.length > 128) return null;
+  const tokenHash = hashToken(token);
+  const now = new Date();
+  await db
+    .update(faceCaptureSessions)
+    .set({ status: "opened" })
+    .where(
+      and(
+        eq(faceCaptureSessions.tokenHash, tokenHash),
+        eq(faceCaptureSessions.status, "created"),
+        gt(faceCaptureSessions.expiresAt, now),
+      ),
+    );
   return getFaceCaptureSession(token);
 }
 
 export async function claimFaceCaptureSession(token: string) {
-  const redis = redisOrThrow();
+  if (!token || token.length > 128) return null;
+  const tokenHash = hashToken(token);
   const lease = randomBytes(24).toString("base64url");
-  const acquired = await redis.set(lockKey(token), lease, "EX", 10 * 60, "NX");
-  if (acquired !== "OK") return null;
-  const session = await getFaceCaptureSession(token);
-  if (!session || session.status === "completed") {
-    await redis.del(lockKey(token));
-    return null;
-  }
-  session.status = "processing";
-  session.error = undefined;
-  session.expiresAt = Date.now() + SESSION_TTL_SECONDS * 1000;
-  await writeSession(token, session);
-  return { session, lease };
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
+
+  const [row] = await db
+    .update(faceCaptureSessions)
+    .set({
+      status: "processing",
+      error: null,
+      lease,
+      leaseExpiresAt: expiresAt,
+      expiresAt,
+    })
+    .where(
+      and(
+        eq(faceCaptureSessions.tokenHash, tokenHash),
+        gt(faceCaptureSessions.expiresAt, now),
+        or(
+          isNull(faceCaptureSessions.lease),
+          lte(faceCaptureSessions.leaseExpiresAt, now),
+        ),
+        or(
+          eq(faceCaptureSessions.status, "created"),
+          eq(faceCaptureSessions.status, "opened"),
+          eq(faceCaptureSessions.status, "failed"),
+          eq(faceCaptureSessions.status, "processing"),
+        ),
+      ),
+    )
+    .returning();
+
+  if (!row) return null;
+  return { session: toSession(row), lease };
 }
 
 export async function completeFaceCaptureSession(
@@ -115,28 +143,25 @@ export async function completeFaceCaptureSession(
   scanId: string,
   lease: string,
 ) {
-  return (
-    Number(
-      await redisOrThrow().eval(
-        `if redis.call('GET', KEYS[2]) ~= ARGV[1] then return 0 end
-         local raw = redis.call('GET', KEYS[1])
-         if not raw then redis.call('DEL', KEYS[2]); return 0 end
-         local session = cjson.decode(raw)
-         if session.status ~= 'processing' then return 0 end
-         session.status = 'completed'
-         session.scanId = ARGV[2]
-         session.error = nil
-         redis.call('SET', KEYS[1], cjson.encode(session), 'KEEPTTL')
-         redis.call('DEL', KEYS[2])
-         return 1`,
-        2,
-        sessionKey(token),
-        lockKey(token),
-        lease,
-        scanId,
+  if (!token || token.length > 128) return false;
+  const updated = await db
+    .update(faceCaptureSessions)
+    .set({
+      status: "completed",
+      scanId,
+      error: null,
+      lease: null,
+      leaseExpiresAt: null,
+    })
+    .where(
+      and(
+        eq(faceCaptureSessions.tokenHash, hashToken(token)),
+        eq(faceCaptureSessions.lease, lease),
+        eq(faceCaptureSessions.status, "processing"),
       ),
-    ) === 1
-  );
+    )
+    .returning({ tokenHash: faceCaptureSessions.tokenHash });
+  return updated.length > 0;
 }
 
 export async function failFaceCaptureSession(
@@ -144,29 +169,33 @@ export async function failFaceCaptureSession(
   error: string,
   lease: string,
 ) {
-  await redisOrThrow().eval(
-    `if redis.call('GET', KEYS[2]) ~= ARGV[1] then return 0 end
-     local raw = redis.call('GET', KEYS[1])
-     if not raw then redis.call('DEL', KEYS[2]); return 0 end
-     local session = cjson.decode(raw)
-     if session.status == 'processing' then
-       session.status = 'failed'
-       session.error = ARGV[2]
-       redis.call('SET', KEYS[1], cjson.encode(session), 'KEEPTTL')
-     end
-     redis.call('DEL', KEYS[2])
-     return 1`,
-    2,
-    sessionKey(token),
-    lockKey(token),
-    lease,
-    error.slice(0, 160),
-  );
+  if (!token || token.length > 128) return;
+  await db
+    .update(faceCaptureSessions)
+    .set({
+      status: "failed",
+      error,
+      lease: null,
+      leaseExpiresAt: null,
+    })
+    .where(
+      and(
+        eq(faceCaptureSessions.tokenHash, hashToken(token)),
+        eq(faceCaptureSessions.lease, lease),
+      ),
+    );
 }
 
 export async function revokeFaceCaptureSession(token: string, userId: string) {
-  const session = await getFaceCaptureSession(token);
-  if (!session || session.userId !== userId) return false;
-  await redisOrThrow().del(sessionKey(token), lockKey(token));
-  return true;
+  if (!token || token.length > 128) return false;
+  const deleted = await db
+    .delete(faceCaptureSessions)
+    .where(
+      and(
+        eq(faceCaptureSessions.tokenHash, hashToken(token)),
+        eq(faceCaptureSessions.userId, userId),
+      ),
+    )
+    .returning({ tokenHash: faceCaptureSessions.tokenHash });
+  return deleted.length > 0;
 }

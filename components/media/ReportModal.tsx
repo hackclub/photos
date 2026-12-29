@@ -1,149 +1,123 @@
 "use client";
+import { IconX } from "@tabler/icons-react";
 import { useState } from "react";
-import { HiExclamationTriangle, HiXMark } from "react-icons/hi2";
+import { createPortal } from "react-dom";
 import { createReport } from "@/app/actions/reports";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { Doodle } from "@/components/face/Doodle";
+import { Button, IconButton } from "@/components/ui/kit";
 import { logger } from "@/lib/client-logger";
+import { plainError } from "@/lib/plain-error";
 
-interface ReportModalProps {
-  mediaId: string;
-  isOpen: boolean;
-  onClose: () => void;
-}
 export default function ReportModal({
   mediaId,
   isOpen,
   onClose,
-}: ReportModalProps) {
+}: {
+  mediaId: string;
+  isOpen: boolean;
+  onClose: () => void;
+}) {
   const [reason, setReason] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
+  const [sent, setSent] = useState(false);
   if (!isOpen) return null;
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reason.trim()) return;
-    setSubmitting(true);
+  const send = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!reason.trim() || sending) return;
+    setSending(true);
     setError("");
     try {
       const result = await createReport(mediaId, reason);
       if (result.success) {
-        setSuccess(true);
+        setSent(true);
         setTimeout(() => {
           onClose();
-          setSuccess(false);
+          setSent(false);
           setReason("");
-        }, 2000);
-      } else {
-        setError(result.error || "Failed to submit report");
-      }
-    } catch (err) {
-      setError("An unexpected error occurred");
-      logger.error(err);
+        }, 1800);
+      } else setError(plainError(result.error));
+    } catch (failure) {
+      setError(plainError(null));
+      logger.error(failure);
     } finally {
-      setSubmitting(false);
+      setSending(false);
     }
   };
-  return (
-    <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/80 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:p-4"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClose();
-      }}
-    >
+  // On top of everything, wherever it was opened from.
+  return createPortal(
+    <div className="fixed inset-0 z-[120] flex items-end justify-center sm:items-center sm:p-6">
+      <button
+        type="button"
+        aria-label="Close"
+        tabIndex={-1}
+        className="scrim absolute inset-0 bg-black/75"
+        onClick={(event) => {
+          event.stopPropagation();
+          onClose();
+        }}
+      />
       <div
-        className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-md space-y-6 overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-900 p-4 shadow-2xl sm:p-6"
-        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Report this photo"
+        className="sheet relative w-full max-w-md rounded-t-[28px] bg-surface p-6 pb-[max(1.5rem,var(--safe-bottom))] text-ink shadow-2xl sm:rounded-[28px]"
       >
-        <button
+        <IconButton
+          label="Close"
           onClick={onClose}
-          className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white"
+          className="absolute right-3 top-3"
         >
-          <HiXMark className="w-5 h-5" />
-        </button>
-
-        <div className="flex items-center gap-3 text-red-600">
-          <HiExclamationTriangle className="w-6 h-6" />
-          <h3 className="text-xl font-bold text-white">Report Photo</h3>
-        </div>
-
-        {success ? (
-          <div className="text-center py-8 space-y-2">
-            <div className="w-12 h-12 bg-green-500/10 rounded-full flex items-center justify-center mx-auto text-green-500 mb-4">
-              <svg
-                className="w-6 h-6"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <title>Success</title>
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M5 13l4 4L19 7"
-                />
-              </svg>
-            </div>
-            <p className="text-white font-medium">Report Submitted</p>
-            <p className="text-zinc-400 text-sm">
-              Thank you for keeping our community safe. Admins will review this
-              shortly.
+          <IconX size={20} stroke={2.5} />
+        </IconButton>
+        {sent ? (
+          <div className="flex flex-col items-center py-6 text-center">
+            <Doodle className="size-28" mood="happy" />
+            <h2 className="lettering mt-4 text-3xl">Thanks!</h2>
+            <p className="mt-1 text-[15px] text-ink-2">
+              An admin will look at it.
             </p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <p className="text-zinc-400 text-sm">
-              Please describe why you are reporting this photo. This will be
-              sent to the admins for review.
-            </p>
-
-            <div className="space-y-2">
-              <label
-                htmlFor="reason"
-                className="text-xs font-medium text-zinc-400 uppercase tracking-wider"
-              >
-                Reason
-              </label>
-              <textarea
-                id="reason"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="e.g., Inappropriate content, spam, harassment..."
-                className="h-32 w-full resize-none rounded-lg border border-zinc-800 bg-zinc-900 p-3 text-white placeholder-zinc-500 transition-all focus:border-red-600 focus:outline-none"
-                required
+          <form onSubmit={send}>
+            <div className="flex items-center gap-4 pr-10">
+              <img
+                src={`/media/${mediaId}/thumbnail?size=sm`}
+                alt=""
+                className="size-16 shrink-0 -rotate-6 rounded-lg object-cover"
               />
+              <h2 className="lettering text-2xl leading-tight">
+                What's wrong with it?
+              </h2>
             </div>
-
-            {error && <p className="text-sm text-red-400">{error}</p>}
-
-            <div className="flex gap-3 pt-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="min-h-11 flex-1 rounded-xl bg-zinc-800 px-4 py-2 text-sm font-medium text-zinc-300 transition-colors hover:bg-zinc-700 hover:text-white"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={submitting || !reason.trim()}
-                className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
-              >
-                {submitting ? (
-                  <>
-                    <LoadingSpinner size="sm" />
-                    <span>Sending...</span>
-                  </>
-                ) : (
-                  "Submit Report"
-                )}
-              </button>
-            </div>
+            <textarea
+              aria-label="What's wrong with it?"
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              placeholder="Only admins will read this"
+              // biome-ignore lint/a11y/noAutofocus: it's all there is to do here
+              autoFocus
+              required
+              className="mt-5 h-28 w-full resize-none rounded-panel bg-raised p-4 text-[15px] placeholder:text-ink-3"
+            />
+            {error ? (
+              <p role="alert" className="mt-2 text-sm text-danger">
+                {error}
+              </p>
+            ) : null}
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              className="mt-4 w-full"
+              disabled={sending || !reason.trim()}
+            >
+              {sending ? "Sending" : "Send"}
+            </Button>
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

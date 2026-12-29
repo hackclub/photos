@@ -47,3 +47,12 @@ mobile/*
 .import-work/
 .vercel
 .env*
+
+# standalone recap renderer
+recap/.venv/
+recap/.env
+recap/.cache/
+recap/.cache-*/
+recap/out/
+recap/out-*/
+recap/*.log

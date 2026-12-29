@@ -1,6 +1,13 @@
 "use client";
 
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import {
+  type ButtonHTMLAttributes,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useStretch } from "@/components/motion/useStretch";
 import { cn } from "@/lib/cn";
 import {
   type ButtonSize,
@@ -46,9 +53,9 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex size-9 shrink-0 items-center justify-center rounded-full text-ink-2",
-        "transition-colors duration-150 hover:bg-raised hover:text-ink disabled:opacity-40",
-        active && "bg-raised text-ink",
+        "inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-2",
+        "transition-[transform,background-color,color] duration-200 ease-snap hover:bg-raised hover:text-ink active:scale-90 disabled:opacity-40",
+        active && "bg-ink text-outline hover:bg-ink hover:text-outline",
         className,
       )}
       {...props}
@@ -58,6 +65,7 @@ export function IconButton({
   );
 }
 
+/** A pill with a cream thumb that runs to whichever option is picked. */
 export function Segmented<T extends string>({
   value,
   onChange,
@@ -69,13 +77,40 @@ export function Segmented<T extends string>({
   options: { value: T; label: string }[];
   className?: string;
 }) {
+  const index = Math.max(
+    0,
+    options.findIndex((option) => option.value === value),
+  );
+  const thumb = useRef<HTMLSpanElement>(null);
+  const [place, setPlace] = useState<{ x: number; w: number } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: labels set the width
+  useLayoutEffect(() => {
+    const option = thumb.current?.parentElement?.children[index + 1];
+    if (option instanceof HTMLElement && option.offsetWidth) {
+      setPlace({ x: option.offsetLeft, w: option.offsetWidth });
+    }
+  }, [index, options.length]);
+  useStretch(thumb, place);
   return (
     <div
       className={cn(
-        "inline-flex rounded-ctl border border-line bg-surface p-0.5",
+        "relative inline-grid auto-cols-fr grid-flow-col rounded-full bg-raised p-1",
         className,
       )}
     >
+      <span
+        ref={thumb}
+        aria-hidden="true"
+        className="absolute inset-y-1 rounded-full bg-ink"
+        style={
+          place
+            ? { left: place.x, width: place.w }
+            : {
+                left: `calc(0.25rem + (100% - 0.5rem) * ${index / options.length})`,
+                width: `calc((100% - 0.5rem) / ${options.length})`,
+              }
+        }
+      />
       {options.map((option) => (
         <button
           key={option.value}
@@ -83,9 +118,9 @@ export function Segmented<T extends string>({
           onClick={() => onChange(option.value)}
           aria-pressed={value === option.value}
           className={cn(
-            "h-7 rounded-[8px] px-3 text-[13px] font-medium transition-colors",
+            "relative h-8 whitespace-nowrap rounded-full px-4 text-[13px] font-bold transition-colors duration-150",
             value === option.value
-              ? "bg-raised text-ink"
+              ? "text-outline"
               : "text-ink-2 hover:text-ink",
           )}
         >
@@ -108,14 +143,14 @@ export function PageHeader({
   back?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 px-4 pb-3 pt-4 sm:px-6">
+    <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 pb-4 pt-3 sm:px-6">
       <div className="min-w-0">
         {back}
-        <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
+        <h1 className="lettering truncate py-1 text-[26px] leading-tight text-ink sm:text-[32px]">
           {title}
         </h1>
         {description ? (
-          <p className="mt-1 max-w-2xl text-sm text-ink-2">{description}</p>
+          <p className="mt-1.5 max-w-2xl text-sm text-ink-2">{description}</p>
         ) : null}
       </div>
       {actions ? (
@@ -135,10 +170,10 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="mx-auto flex max-w-sm flex-col items-center px-6 py-12 text-center">
-      <p className="text-base font-medium text-ink">{title}</p>
+    <div className="animate-rise mx-auto flex max-w-md flex-col items-center px-6 py-14 text-center">
+      <p className="lettering text-2xl leading-tight text-ink">{title}</p>
       {description ? (
-        <p className="mt-1.5 text-sm text-ink-2">{description}</p>
+        <p className="mt-2 text-[15px] text-ink-2">{description}</p>
       ) : null}
       {action ? <div className="mt-5">{action}</div> : null}
     </div>

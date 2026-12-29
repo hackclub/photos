@@ -9,10 +9,10 @@ interface LoadingQuipProps {
 }
 
 const TEXT: Record<NonNullable<LoadingQuipProps["type"]>, string> = {
-  upload: "Uploading…",
-  map: "Loading map…",
-  download: "Preparing download…",
-  delete: "Deleting…",
+  upload: "Uploading",
+  map: "Unfolding the map",
+  download: "Getting it ready",
+  delete: "Deleting",
 };
 
 /** Neutral status line with the shared loading animation. */

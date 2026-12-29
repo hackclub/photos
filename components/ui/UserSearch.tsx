@@ -119,7 +119,7 @@ export default function UserSearch({
           onFocus={() => searchResults.length > 0 && setShowDropdown(true)}
           placeholder={placeholder}
           disabled={isLoading}
-          className="h-9 w-full rounded-ctl border border-line bg-canvas pl-9 pr-9 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-9 w-full rounded-ctl border-2 border-transparent bg-raised pl-9 pr-9 text-sm text-ink placeholder:text-ink-3 disabled:cursor-not-allowed disabled:opacity-50"
         />
         {isLoading ? (
           <span className="absolute right-2 top-1/2 -translate-y-1/2">
@@ -173,7 +173,7 @@ export default function UserSearch({
                           {user.name}
                         </div>
                         {user.handle && (
-                          <div className="text-xs text-ink-3">
+                          <div className="text-[13px] text-ink-2">
                             @{user.handle}
                           </div>
                         )}

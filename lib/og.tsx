@@ -1,63 +1,74 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
-import type { ReactElement } from "react";
+import type { CSSProperties, ReactElement } from "react";
 
 export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
 
+/** The same colours as the site (see globals.css). */
 const C = {
-  canvas: "#0c0c0d",
-  surface: "#141416",
-  ink: "#f4f4f5",
-  muted: "#a3a3ab",
+  canvas: "#141414",
+  raised: "#292929",
+  ink: "#f8f4e3",
+  muted: "#bfb8aa",
 };
 
 const SUCCESS_CACHE =
   "public, max-age=300, s-maxage=300, stale-while-revalidate=60";
 const FALLBACK_CACHE = "public, max-age=60, s-maxage=300";
 
+/** The site's lettering, in pieces by alphabet, and its text font. */
+const LETTERING = [
+  "shantell",
+  "shantell-latin",
+  "shantell-latin-ext",
+  "shantell-cyrillic",
+  "shantell-vietnamese",
+];
+const FONTS = [...LETTERING, "figtree"];
+const lettering = [...LETTERING, "figtree"].join(", ");
+const text = ["figtree", ...LETTERING].join(", ");
+
+type Assets = { fonts: { name: string; data: ArrayBuffer }[]; logo: string };
 const globalCache = globalThis as typeof globalThis & {
-  __ogBrandAssets?: Promise<{ font: ArrayBuffer; logo: string }>;
+  __ogAssets?: Promise<Assets>;
 };
 
-async function loadAssets() {
-  const [fontBuf, logoBuf] = await Promise.all([
-    readFile(
-      path.join(
-        process.cwd(),
-        "node_modules/next/dist/compiled/@vercel/og/Geist-Regular.ttf",
-      ),
-    ),
+async function loadAssets(): Promise<Assets> {
+  const [logo, ...fonts] = await Promise.all([
     readFile(path.join(process.cwd(), "public/brand/wordmark.png")),
+    ...FONTS.map((name) =>
+      readFile(path.join(process.cwd(), "assets/og", `${name}.ttf`)),
+    ),
   ]);
-  const font = fontBuf.buffer.slice(
-    fontBuf.byteOffset,
-    fontBuf.byteOffset + fontBuf.byteLength,
-  ) as ArrayBuffer;
-  return { font, logo: `data:image/png;base64,${logoBuf.toString("base64")}` };
+  return {
+    logo: `data:image/png;base64,${logo.toString("base64")}`,
+    fonts: fonts.map((file, i) => ({
+      name: FONTS[i],
+      data: file.buffer.slice(
+        file.byteOffset,
+        file.byteOffset + file.byteLength,
+      ) as ArrayBuffer,
+    })),
+  };
 }
 
 function getAssets() {
-  globalCache.__ogBrandAssets ??= loadAssets().catch((error) => {
-    globalCache.__ogBrandAssets = undefined;
+  globalCache.__ogAssets ??= loadAssets().catch((error) => {
+    globalCache.__ogAssets = undefined;
     throw error;
   });
-  return globalCache.__ogBrandAssets;
+  return globalCache.__ogAssets;
 }
 
-export type OgImage = string; // data URL
+/** A photo as a data URL, and its shape: photos are never cropped. */
+export type OgImage = { src: string; aspect: number };
 
 export type OgScene =
   | { kind: "photo"; image: OgImage; title: string; subtitle?: string }
-  | { kind: "mosaic"; images: OgImage[]; title: string; subtitle?: string }
-  | { kind: "brand"; title: string; subtitle: string; images?: OgImage[] }
+  | { kind: "pile"; images: OgImage[]; title?: string; subtitle?: string }
   | { kind: "locked"; title: string; subtitle: string };
-
-// Geist ships only a Regular weight; a hairline stroke fakes a semibold.
-const semibold = (px = 0.9) => ({
-  WebkitTextStroke: `${px}px currentColor`,
-});
 
 const clamp = (lines: number) =>
   ({
@@ -65,436 +76,338 @@ const clamp = (lines: number) =>
     lineClamp: lines,
     textOverflow: "ellipsis",
     overflow: "hidden",
+    wordBreak: "break-word",
   }) as const;
 
-function Wordmark({ logo, width = 168 }: { logo: string; width?: number }) {
-  return (
-    <img
-      src={logo}
-      alt="Hack Club Photos"
-      width={width}
-      height={width * 0.495}
-    />
-  );
+function Wordmark({ logo, width }: { logo: string; width: number }) {
+  return <img src={logo} alt="" width={width} height={width * 0.495} />;
 }
 
-function Tile({
-  src,
-  style,
+/** One print lying on the table, by its middle. */
+function Print({
+  image,
+  x,
+  y,
+  size,
+  turn,
 }: {
-  src: string;
-  style: Record<string, string | number>;
+  /** Nothing means it's lying face down. */
+  image?: OgImage;
+  x: number;
+  y: number;
+  /** About as big as a square with sides this long. */
+  size: number;
+  turn: number;
 }) {
-  return (
-    <div style={{ display: "flex", background: C.surface, ...style }}>
-      <img
-        src={src}
-        alt=""
-        style={{ width: "100%", height: "100%", objectFit: "cover" }}
-      />
-    </div>
-  );
-}
-
-function Bar({
-  logo,
-  title,
-  subtitle,
-  height,
-  titleSize,
-  subtitleSize,
-  lines,
-  style,
-}: {
-  logo: string;
-  title: string;
-  subtitle?: string;
-  height: number;
-  titleSize: number;
-  subtitleSize: number;
-  lines: number;
-  style?: Record<string, string | number>;
-}) {
+  const aspect = Math.min(2.2, Math.max(0.5, image?.aspect ?? 1.4));
+  const w = Math.round(size * Math.sqrt(aspect));
+  const h = Math.round(size / Math.sqrt(aspect));
   return (
     <div
       style={{
         display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        width: "100%",
-        height,
-        padding: "0 48px",
-        background: C.canvas,
-        ...style,
+        position: "absolute",
+        left: x - w / 2,
+        top: y - h / 2,
+        width: w,
+        height: h,
+        overflow: "hidden",
+        borderRadius: 12,
+        background: C.raised,
+        boxShadow: "0 14px 34px rgba(0, 0, 0, 0.6)",
+        transform: `rotate(${turn}deg)`,
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          flex: 1,
-          minWidth: 0,
-          marginRight: 40,
-        }}
-      >
-        <div
+      {image ? (
+        <img
+          src={image.src}
+          alt=""
           style={{
-            ...clamp(lines),
-            fontSize: titleSize,
-            lineHeight: 1.12,
-            color: C.ink,
-            letterSpacing: "-0.025em",
-            ...semibold(titleSize > 40 ? 1 : 0.7),
+            // A little over the edge, or a line of the frame shows.
+            position: "absolute",
+            left: -8,
+            top: -8,
+            width: w + 16,
+            height: h + 16,
+            objectFit: "cover",
           }}
-        >
-          {title}
-        </div>
-        {subtitle ? (
-          <div
-            style={{
-              ...clamp(1),
-              marginTop: 8,
-              fontSize: subtitleSize,
-              color: C.muted,
-            }}
-          >
-            {subtitle}
-          </div>
-        ) : null}
-      </div>
-      <Wordmark logo={logo} />
+        />
+      ) : null}
     </div>
   );
 }
 
-function mosaic(images: OgImage[], width: number, height: number) {
-  const gap = 4;
-  if (images.length >= 3) {
-    const left = Math.round(((width - gap) * 2) / 3);
-    const right = width - gap - left;
-    const h = (height - gap) / 2;
-    return (
-      <div
-        style={{
-          display: "flex",
-          width,
-          height,
-          background: C.canvas,
-        }}
-      >
-        <Tile src={images[0]} style={{ width: left, height }} />
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            marginLeft: gap,
-            width: right,
-            height,
-          }}
-        >
-          <Tile src={images[1]} style={{ width: right, height: h }} />
-          <Tile
-            src={images[2]}
-            style={{ width: right, height: h, marginTop: gap }}
-          />
-        </div>
-      </div>
-    );
-  }
-  if (images.length === 2) {
-    const w = (width - gap) / 2;
-    return (
-      <div style={{ display: "flex", width, height, background: C.canvas }}>
-        <Tile src={images[0]} style={{ width: w, height }} />
-        <Tile src={images[1]} style={{ width: w, height, marginLeft: gap }} />
-      </div>
-    );
-  }
-  return (
-    <div style={{ display: "flex", width, height, background: C.canvas }}>
-      <Tile src={images[0]} style={{ width, height }} />
-    </div>
-  );
+/** Where prints land, back to front. The last one is on top. */
+const SPOTS: Record<
+  number,
+  [x: number, y: number, size: number, turn: number][]
+> = {
+  1: [[850, 315, 470, 3]],
+  2: [
+    [985, 220, 370, 9],
+    [760, 385, 400, -5],
+  ],
+  3: [
+    [1020, 175, 340, 9],
+    [1000, 480, 340, -7],
+    [755, 320, 400, -3],
+  ],
+  4: [
+    [735, 145, 300, -8],
+    [1055, 150, 320, 8],
+    [1050, 490, 330, -6],
+    [765, 415, 370, 4],
+  ],
+  5: [
+    [720, 120, 280, -9],
+    [1085, 130, 300, 9],
+    [690, 520, 280, 7],
+    [1080, 520, 310, -7],
+    [885, 320, 380, 3],
+  ],
+  6: [
+    [705, 115, 270, -9],
+    [935, 85, 260, 5],
+    [1130, 220, 290, 11],
+    [690, 525, 270, 8],
+    [1090, 520, 310, -7],
+    [880, 330, 370, 3],
+  ],
+};
+
+/** Long names get smaller letters before they get cut off. */
+function titleSize(title: string) {
+  const longest = Math.max(...title.split(/\s+/).map((word) => word.length));
+  const byLine = title.length <= 12 ? 92 : title.length <= 26 ? 74 : 56;
+  return Math.min(byLine, Math.floor(680 / Math.max(longest, 1)));
 }
 
-function Strip({ images }: { images: OgImage[] }) {
-  // 2 columns x 3 rows, filling the right half edge to edge.
-  const gap = 4;
-  const w = (600 - gap) / 2;
-  const h = (OG_HEIGHT - gap * 2) / 3;
-  const cells = images.slice(0, 6);
-  const cols = [0, 1].map((c) => cells.filter((_, i) => i % 2 === c));
-  return (
-    <div style={{ display: "flex", width: 600, height: OG_HEIGHT }}>
-      {cols.map((col, ci) => (
-        <div
-          key={ci}
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            width: w,
-            marginLeft: ci ? gap : 0,
-            // offset the second column for a quiet, staggered rhythm
-            marginTop: ci ? 0 : 0,
-          }}
-        >
-          {col.map((src, i) => (
-            <Tile
-              key={i}
-              src={src}
-              style={{ width: w, height: h, marginTop: i ? gap : 0 }}
-            />
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
+const table: CSSProperties = {
+  display: "flex",
+  position: "relative",
+  width: OG_WIDTH,
+  height: OG_HEIGHT,
+  overflow: "hidden",
+  background: C.canvas,
+  color: C.ink,
+  fontFamily: text,
+};
 
-function titleSizeFor(title: string) {
-  if (title.length <= 24) return 56;
-  if (title.length <= 44) return 46;
-  return 38;
-}
-
-function Brand({
+/** Albums, folders, people and pages: a name next to a pile of its photos. */
+function Pile({
   logo,
   title,
   subtitle,
   images,
+  blank = false,
 }: {
   logo: string;
-  title: string;
-  subtitle: string;
-  images?: OgImage[];
+  /** Without one, it's the front page. */
+  title?: string;
+  subtitle?: string;
+  images: OgImage[];
+  blank?: boolean;
 }) {
-  const hasStrip = !!images && images.length >= 2;
-  const isHome = title === "Hack Club Photos";
+  const spots = SPOTS[blank ? 3 : Math.min(images.length, 6)] ?? [];
+  const width = spots.length > 0 ? 470 : 1000;
   return (
-    <div
-      style={{
-        display: "flex",
-        width: OG_WIDTH,
-        height: OG_HEIGHT,
-        background: C.canvas,
-      }}
-    >
+    <div style={table}>
+      {spots.map(([x, y, size, turn], i) => (
+        <Print
+          key={`${x}-${y}`}
+          // The first photo is the one on top.
+          image={blank ? undefined : images[spots.length - 1 - i]}
+          x={x}
+          y={y}
+          size={size}
+          turn={turn}
+        />
+      ))}
       <div
         style={{
           display: "flex",
           flexDirection: "column",
-          justifyContent: "space-between",
-          width: hasStrip ? 600 : OG_WIDTH,
-          height: OG_HEIGHT,
-          padding: hasStrip ? "64px 56px 64px 64px" : "72px 80px",
-          alignItems: "flex-start",
+          justifyContent: title ? "space-between" : "center",
+          position: "absolute",
+          left: 60,
+          top: 56,
+          width,
+          height: OG_HEIGHT - 112,
         }}
       >
-        <Wordmark logo={logo} width={isHome ? (hasStrip ? 480 : 640) : 280} />
+        <Wordmark logo={logo} width={title ? 190 : 440} />
         <div style={{ display: "flex", flexDirection: "column" }}>
-          {!isHome ? (
+          {title ? (
             <div
               style={{
-                ...clamp(2),
-                fontSize: hasStrip ? 72 : 84,
-                lineHeight: 1.04,
-                letterSpacing: "-0.035em",
-                color: C.ink,
-                ...semibold(1.2),
+                ...clamp(3),
+                fontFamily: lettering,
+                fontSize: titleSize(title),
+                lineHeight: 1.2,
               }}
             >
               {title}
             </div>
           ) : null}
-          <div
-            style={{
-              ...clamp(2),
-              marginTop: 20,
-              fontSize: 28,
-              lineHeight: 1.35,
-              color: C.muted,
-              maxWidth: hasStrip ? 480 : 800,
-            }}
-          >
-            {subtitle}
-          </div>
-        </div>
-        <div style={{ display: "flex", fontSize: 22, color: C.muted }}>
-          photos.hackclub.com
+          {subtitle ? (
+            <div
+              style={{
+                ...clamp(2),
+                marginTop: title ? 12 : 34,
+                fontSize: 30,
+                lineHeight: 1.3,
+                color: C.muted,
+              }}
+            >
+              {subtitle}
+            </div>
+          ) : null}
         </div>
       </div>
-      {hasStrip && images ? <Strip images={images} /> : null}
     </div>
   );
 }
 
-function Locked({
+/** One photo, whole, with its words under it or next to it. */
+function OnePhoto({
   logo,
+  image,
   title,
   subtitle,
 }: {
   logo: string;
+  image: OgImage;
   title: string;
-  subtitle: string;
+  subtitle?: string;
 }) {
-  return (
+  const tall = image.aspect < 1.15;
+  const room = tall ? { w: 660, h: 566 } : { w: 1136, h: 474 };
+  const w = Math.round(Math.min(room.w, room.h * image.aspect));
+  const h = Math.round(w / image.aspect);
+  const words = (
     <div
       style={{
         display: "flex",
         flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        width: OG_WIDTH,
-        height: OG_HEIGHT,
-        background: C.canvas,
+        flex: 1,
+        minWidth: 0,
       }}
     >
+      <div
+        style={{
+          ...clamp(tall ? 4 : 1),
+          fontFamily: lettering,
+          fontSize: tall ? Math.min(60, titleSize(title)) : 42,
+          lineHeight: 1.2,
+        }}
+      >
+        {title}
+      </div>
+      {subtitle ? (
+        <div
+          style={{
+            ...clamp(tall ? 2 : 1),
+            marginTop: tall ? 16 : 4,
+            fontSize: 26,
+            lineHeight: 1.3,
+            color: C.muted,
+          }}
+        >
+          {subtitle}
+        </div>
+      ) : null}
+    </div>
+  );
+  const photo = (
+    <img
+      src={image.src}
+      alt=""
+      width={w}
+      height={h}
+      style={{ borderRadius: 12, transform: "rotate(-1.4deg)" }}
+    />
+  );
+  if (tall) {
+    return (
+      <div style={{ ...table, alignItems: "center", padding: "0 56px" }}>
+        {photo}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
+            flex: 1,
+            minWidth: 0,
+            height: 510,
+            marginLeft: 60,
+          }}
+        >
+          <Wordmark logo={logo} width={190} />
+          <div style={{ display: "flex" }}>{words}</div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div style={{ ...table, flexDirection: "column", alignItems: "center" }}>
       <div
         style={{
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          width: 168,
-          height: 168,
-          borderRadius: 84,
-          background: C.surface,
-          border: "2px solid #2a2a2e",
+          width: OG_WIDTH,
+          height: 516,
         }}
       >
-        <svg
-          width="84"
-          height="84"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke={C.ink}
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          role="img"
-        >
-          <title>Locked</title>
-          <rect x="5" y="11" width="14" height="10" rx="2" />
-          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-        </svg>
+        {photo}
       </div>
       <div
         style={{
           display: "flex",
-          marginTop: 40,
-          fontSize: 64,
-          color: C.ink,
-          letterSpacing: "-0.03em",
-          ...semibold(1.1),
+          alignItems: "center",
+          width: OG_WIDTH - 112,
+          height: 98,
         }}
       >
-        {title}
-      </div>
-      <div
-        style={{
-          ...clamp(1),
-          marginTop: 14,
-          maxWidth: 900,
-          fontSize: 30,
-          color: C.muted,
-        }}
-      >
-        {subtitle}
-      </div>
-      <div style={{ display: "flex", marginTop: 56 }}>
-        <Wordmark logo={logo} width={220} />
+        {words}
+        <div style={{ display: "flex", marginLeft: 40 }}>
+          <Wordmark logo={logo} width={150} />
+        </div>
       </div>
     </div>
   );
 }
 
 function renderScene(scene: OgScene, logo: string): ReactElement {
+  if (scene.kind === "photo") return <OnePhoto logo={logo} {...scene} />;
   if (scene.kind === "locked") {
-    return <Locked logo={logo} title={scene.title} subtitle={scene.subtitle} />;
-  }
-  if (scene.kind === "photo") {
     return (
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "flex-end",
-          width: OG_WIDTH,
-          height: OG_HEIGHT,
-          background: C.canvas,
-          position: "relative",
-        }}
-      >
-        <img
-          src={scene.image}
-          alt=""
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            width: OG_WIDTH,
-            height: OG_HEIGHT,
-            objectFit: "cover",
-          }}
-        />
-        <Bar
-          logo={logo}
-          title={scene.title}
-          subtitle={scene.subtitle}
-          height={104}
-          titleSize={30}
-          subtitleSize={22}
-          lines={1}
-        />
-      </div>
+      <Pile
+        logo={logo}
+        title={scene.title}
+        subtitle={scene.subtitle}
+        images={[]}
+        blank
+      />
     );
   }
-  if (scene.kind === "mosaic" && scene.images.length > 0) {
-    const barH = 156;
-    return (
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          width: OG_WIDTH,
-          height: OG_HEIGHT,
-          background: C.canvas,
-        }}
-      >
-        {mosaic(scene.images, OG_WIDTH, OG_HEIGHT - barH)}
-        <Bar
-          logo={logo}
-          title={scene.title}
-          subtitle={scene.subtitle}
-          height={barH}
-          titleSize={titleSizeFor(scene.title)}
-          subtitleSize={26}
-          lines={2}
-        />
-      </div>
-    );
-  }
-  return (
-    <Brand
-      logo={logo}
-      title={scene.title}
-      subtitle={
-        scene.kind === "brand" ? scene.subtitle : (scene.subtitle ?? "")
-      }
-      images={scene.kind === "brand" ? scene.images : undefined}
-    />
-  );
+  return <Pile logo={logo} {...scene} />;
 }
 
 export async function renderOg(
   scene: OgScene,
   options: { cache?: "success" | "short" | "private" } = {},
 ) {
-  const { font, logo } = await getAssets();
+  const { fonts, logo } = await getAssets();
   const cacheKind = options.cache ?? "success";
   return new ImageResponse(renderScene(scene, logo), {
     width: OG_WIDTH,
     height: OG_HEIGHT,
-    fonts: [{ name: "Geist", data: font, weight: 400, style: "normal" }],
+    fonts: fonts.map((font) => ({
+      ...font,
+      weight: 400 as const,
+      style: "normal" as const,
+    })),
     headers: {
       "Cache-Control":
         cacheKind === "private"
@@ -509,6 +422,7 @@ export async function renderOg(
 
 export const BRAND_TAGLINE = "Every photo from every Hack Club event.";
 
+/** The front page, or any page by its name. */
 export function brandScene(
   overrides: Partial<{
     title: string;
@@ -517,9 +431,9 @@ export function brandScene(
   }> = {},
 ): OgScene {
   return {
-    kind: "brand",
-    title: overrides.title ?? "Hack Club Photos",
+    kind: "pile",
+    title: overrides.title,
     subtitle: overrides.subtitle ?? BRAND_TAGLINE,
-    images: overrides.images,
+    images: overrides.images ?? [],
   };
 }

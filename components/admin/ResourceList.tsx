@@ -12,6 +12,7 @@ import { buttonClass } from "@/components/ui/button-class";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { Button, EmptyState } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { notify } from "@/components/ui/notify";
 import { logger } from "@/lib/client-logger";
 
 export interface ResourceRow {
@@ -82,7 +83,7 @@ export function ResourceList({
       router.refresh();
     } catch (error) {
       logger.error(`Error deleting ${nounPlural}:`, error);
-      alert(`Failed to delete some ${nounPlural}. Please try again.`);
+      notify(`Couldn't delete all of them. Try again.`);
     } finally {
       setDeleting(false);
       setPendingDelete(null);
@@ -129,7 +130,7 @@ export function ResourceList({
       </AdminToolbar>
 
       {shown.length === 0 ? (
-        <div className="rounded-panel border border-line">
+        <div className="rounded-panel bg-surface">
           <EmptyState
             title={
               rows.length === 0
@@ -155,8 +156,8 @@ export function ResourceList({
           />
         </div>
       ) : (
-        <div className="rounded-panel border border-line text-sm">
-          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+        <div className="rounded-panel bg-surface text-sm">
+          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-[13px] text-ink-2">
             <input
               type="checkbox"
               aria-label="Select all"
@@ -208,7 +209,9 @@ export function ResourceList({
                   <div className="min-w-0">
                     <p className="truncate font-medium text-ink">{row.name}</p>
                     {row.meta ? (
-                      <p className="truncate text-xs text-ink-3">{row.meta}</p>
+                      <p className="truncate text-[13px] text-ink-2">
+                        {row.meta}
+                      </p>
                     ) : null}
                   </div>
                 </Link>

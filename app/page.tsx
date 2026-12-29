@@ -1,14 +1,13 @@
+import { eq } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getLibraryPage } from "@/app/actions/library";
 import { PhotoLibrary } from "@/components/photos/PhotoLibrary";
 import { buttonClass } from "@/components/ui/button-class";
-import {
-  deleteSession,
-  getOnboardingSession,
-  getSession,
-  refreshUser,
-} from "@/lib/auth";
+import { getOnboardingSession, getSession, refreshUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { users } from "@/lib/db/schema";
 import { photoOgMetadata } from "@/lib/og-metadata";
 
 export async function generateMetadata({
@@ -23,7 +22,7 @@ export async function generateMetadata({
       photoId: photo,
       path: `/?photo=${photo}`,
       context: "Hack Club Photos",
-      description: "A place for all Hack Club photos and videos from events",
+      description: "Photos and videos from Hack Club events",
     })) ?? {}
   );
 }
@@ -39,14 +38,25 @@ export default async function PhotosPage({
   if (!session) {
     if (await getOnboardingSession()) redirect("/onboarding");
   } else {
-    const user = await refreshUser(session.id);
-    if (user?.isBanned) {
-      await deleteSession();
-      redirect("/banned");
-    }
+    // Syncing the profile with Hack Club is a network call; nobody should wait
+    // for it to see their photos.
+    after(async () => {
+      try {
+        await refreshUser(session.id);
+      } catch {}
+    });
   }
 
-  const page = await getLibraryPage({ scope: { kind: "all" } });
+  const [page, user] = await Promise.all([
+    getLibraryPage({ scope: { kind: "all" } }),
+    session
+      ? db.query.users.findFirst({
+          where: eq(users.id, session.id),
+          columns: { isBanned: true },
+        })
+      : null,
+  ]);
+  if (user?.isBanned) redirect("/banned");
 
   return (
     <PhotoLibrary
@@ -61,12 +71,12 @@ export default async function PhotosPage({
       empty={{
         title: session ? "No photos yet" : "Nothing public yet",
         description: session
-          ? "Join an album and add photos — they'll all show up here, newest first."
-          : "Sign in to see photos from the albums you're part of.",
+          ? "Join an album and add some."
+          : "Sign in to see the ones from your albums.",
         action: (
           <Link
             href={session ? "/events" : "/auth/signin"}
-            className={buttonClass("primary")}
+            className={buttonClass("primary", "lg")}
           >
             {session ? "Browse albums" : "Sign in"}
           </Link>

@@ -14,32 +14,69 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
 import { getDownloadUrl } from "@/app/actions/media";
 import { createShareLink } from "@/app/actions/sharing";
-import { getMediaLikes, toggleMediaLike } from "@/app/actions/social";
+import { toggleMediaLike } from "@/app/actions/social";
+import { part, shock } from "@/components/motion/physics";
 import { useConstrainedImages } from "@/components/providers/ImageBudgetProvider";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { cn } from "@/lib/cn";
 import type { MediaItem } from "@/types/media";
-import { LightboxInfo, LightboxMenu } from "./LightboxInfo";
+import { LightboxMenu } from "./LightboxMenu";
 import { aspectOf, mediaDate } from "./layout";
 import {
   createLightboxNavigation,
   visibleLightboxIndices,
 } from "./lightbox-navigation";
 import { createLightboxTransition } from "./lightbox-transition";
+import { PhotoInfoPanel } from "./PhotoInfoPanel";
+import { loadPhotoInfo } from "./photo-info";
 import { useLightboxRail } from "./useLightboxRail";
 
 const TOP = 56;
 const BOTTOM = 8;
 const PANEL_W = 380;
-const SLIDE_MS = 260;
+/** How much of a phone the info sheet takes. The photo gets the rest. */
+const SHEET = 0.64;
+const SLIDE_MS = 340;
+const CLOSE_MS = 300;
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+/** The further you carry a photo, the more it shrinks into your hand. */
+const inHand = (x: number, y: number) =>
+  y ? Math.max(0.45, 1 - Math.hypot(x, y) / 520) : 1;
+/** Coming off the wall, a touch too far and back. */
+const LIFT = "cubic-bezier(0.22, 1.18, 0.36, 1)";
+/** Letting go of a photo: it drops back and settles. */
+const DROP = "cubic-bezier(0.22, 1.3, 0.36, 1)";
+
+/**
+ * Photos are a stack of prints. `d` is how far one is from being on top: the
+ * ones you've seen (below 0) are tossed off to the left, the next one waits
+ * underneath and grows as it's uncovered.
+ */
+function inStack(d: number, width: number) {
+  if (d <= 0) {
+    return { x: d * width * 1.12, y: d * d * 90, turn: d * 13, size: 1, on: 1 };
+  }
+  return {
+    x: d * width * 0.16,
+    y: d * 26,
+    turn: d * 4,
+    size: 1 - Math.min(d, 1) * 0.2,
+    on: Math.max(0, 1 - d),
+  };
+}
+
+const dayFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
 
 type Rect = { x: number; y: number; w: number; h: number };
 
@@ -77,6 +114,8 @@ type Props = {
 export function Lightbox({
   items,
   currentId,
+  origin,
+  getThumb,
   onChange,
   onClose,
   onNearEnd,
@@ -101,14 +140,30 @@ export function Lightbox({
     h: typeof window === "undefined" ? 800 : window.innerHeight,
   });
   const [panelOpen, setPanelOpen] = useState(false);
+  /** Kept around while it slides away. */
+  const [panelUsed, setPanelUsed] = useState(false);
+  useEffect(() => {
+    if (panelOpen) {
+      setPanelUsed(true);
+      return;
+    }
+    const timer = setTimeout(() => setPanelUsed(false), SLIDE_MS + 60);
+    return () => clearTimeout(timer);
+  }, [panelOpen]);
   const [offset, setOffset] = useState(0);
   const [dragY, setDragY] = useState(0);
+  /** A photo you've picked up also follows sideways, and swings a little. */
+  const [held, setHeld] = useState({ x: 0, turn: 0 });
   const [animating, setAnimating] = useState(false);
   const [zoom, setZoom] = useState({ s: 1, x: 0, y: 0 });
   const [likes, setLikes] = useState<
     Record<string, { liked: boolean; count: number }>
   >({});
   const [toast, setToast] = useState<string | null>(null);
+  /** Nothing but the photo once the mouse has been still for a moment. */
+  const [idle, setIdle] = useState(false);
+  const stage = useRef<HTMLDivElement | null>(null);
+  const entered = useRef(false);
 
   const [transition] = useState(createLightboxTransition);
   const [navigation] = useState(() => createLightboxNavigation(currentId));
@@ -133,9 +188,12 @@ export function Lightbox({
 
   const isMobile = viewport.w < 900;
   const stageW = panelOpen && !isMobile ? viewport.w - PANEL_W : viewport.w;
-  const boxH = viewport.h - TOP - BOTTOM;
+  const sheetH = isMobile ? Math.round(viewport.h * SHEET) : 0;
+  const boxH = viewport.h - TOP - BOTTOM - (panelOpen ? sheetH : 0);
   const slideMs = reducedMotion ? 0 : SLIDE_MS;
-  const position = useLightboxRail(index, currentId, reducedMotion);
+  /** Closing the photo sends the details away with it. */
+  const panelShown = panelOpen && phase === "open";
+  const panelMs = reducedMotion ? 0 : phase === "open" ? SLIDE_MS : CLOSE_MS;
   const resetGestures = useCallback(() => {
     pointers.current.clear();
     gesture.current.mode = "none";
@@ -143,6 +201,7 @@ export function Lightbox({
     lastTap.current = { t: 0, x: 0, y: 0 };
     setOffset(0);
     setDragY(0);
+    setHeld({ x: 0, turn: 0 });
   }, []);
 
   // ---- viewport / scroll lock ------------------------------------------
@@ -187,6 +246,135 @@ export function Lightbox({
     return () => query.removeEventListener("change", update);
   }, []);
 
+  // The photo grows out of the tile you pressed and shrinks back into it. It is
+  // one animation on the stage itself: input works throughout, and nothing is
+  // cloned or left behind.
+  const rectToStage = useCallback(
+    (rect: DOMRect) => {
+      if (!item) return "none";
+      const fit = fitRect(trueAspect(item), {
+        x: 0,
+        y: TOP,
+        w: stageW,
+        h: boxH,
+      });
+      const scale = Math.max(rect.width / fit.w, rect.height / fit.h);
+      const dx = rect.left + rect.width / 2 - (fit.x + fit.w / 2);
+      const dy = rect.top + rect.height / 2 - (fit.y + fit.h / 2);
+      // The stage scales around its own centre, not the photo's.
+      const ox = (fit.x + fit.w / 2 - stageW / 2) * (1 - scale);
+      const oy = (fit.y + fit.h / 2 - viewport.h / 2) * (1 - scale);
+      return `translate(${dx + ox}px, ${dy + oy}px) scale(${scale})`;
+    },
+    [item, stageW, boxH, viewport.h],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, on open
+  useLayoutEffect(() => {
+    if (entered.current || !origin || !stage.current) return;
+    entered.current = true;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    stage.current.animate(
+      [
+        { transform: `${rectToStage(origin)} rotate(0deg)` },
+        { transform: `${rectToStage(origin)} rotate(-5deg)`, offset: 0.12 },
+        { transform: "none" },
+      ],
+      { duration: 460, easing: LIFT },
+    );
+  }, []);
+  // Opening the info gives the photo less room. It takes its new place at once
+  // and only looks like it's still on the way, so nothing has to be laid out
+  // twice.
+  const fitted = item
+    ? fitRect(trueAspect(item), { x: 0, y: TOP, w: stageW, h: boxH })
+    : null;
+  const lastFit = useRef({ open: panelOpen, fit: fitted });
+  useLayoutEffect(() => {
+    const before = lastFit.current;
+    lastFit.current = { open: panelOpen, fit: fitted };
+    if (before.open === panelOpen || !before.fit || reducedMotion) return;
+    const { x, y, w, h } = before.fit;
+    stage.current?.animate(
+      [
+        { transform: rectToStage(new DOMRect(x, y, w, h)) },
+        { transform: "none" },
+      ],
+      { duration: SLIDE_MS, easing: EASE },
+    );
+  });
+  const togglePanel = useCallback((open?: boolean) => {
+    setZoom({ s: 1, x: 0, y: 0 });
+    setPanelOpen((now) => open ?? !now);
+  }, []);
+
+  // A phone keyboard covers the bottom of the page; sit on top of it.
+  const [keyboard, setKeyboard] = useState(0);
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!view || !panelOpen) return;
+    const measure = () =>
+      setKeyboard(
+        Math.max(
+          0,
+          Math.round(window.innerHeight - view.height - view.offsetTop),
+        ),
+      );
+    measure();
+    view.addEventListener("resize", measure);
+    view.addEventListener("scroll", measure);
+    return () => {
+      view.removeEventListener("resize", measure);
+      view.removeEventListener("scroll", measure);
+      setKeyboard(0);
+    };
+  }, [panelOpen]);
+
+  // Pull the sheet down by its top to put it away.
+  const sheet = useRef<HTMLElement | null>(null);
+  const pull = useRef<{ y: number; t: number } | null>(null);
+  const sheetDrag: React.HTMLAttributes<HTMLElement> = {
+    onPointerDown: (event) => {
+      if (!isMobile || (event.target as Element).closest("a, button")) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      pull.current = { y: event.clientY, t: performance.now() };
+    },
+    onPointerMove: (event) => {
+      if (!pull.current || !sheet.current) return;
+      const dy = Math.max(-12, event.clientY - pull.current.y);
+      sheet.current.style.transition = "none";
+      sheet.current.style.transform = `translateY(${dy}px)`;
+    },
+    onPointerUp: (event) => {
+      const from = pull.current;
+      pull.current = null;
+      if (!from || !sheet.current) return;
+      const dy = event.clientY - from.y;
+      const fast = dy / Math.max(1, performance.now() - from.t) > 0.5;
+      sheet.current.style.transition = `transform ${SLIDE_MS}ms ${EASE}`;
+      sheet.current.style.transform =
+        dy > 90 || fast ? "translateY(100%)" : "none";
+      if (dy > 90 || fast) togglePanel(false);
+    },
+    onPointerCancel: () => {
+      pull.current = null;
+      if (sheet.current) sheet.current.style.transform = "none";
+    },
+  };
+
+  // The rest of the wall gets out of its way, until this closes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, on open
+  useLayoutEffect(() => {
+    part(
+      origin
+        ? {
+            x: origin.left + origin.width / 2,
+            y: origin.top + origin.height / 2,
+          }
+        : { x: viewport.w / 2, y: viewport.h / 2 },
+    );
+    return () => part(null);
+  }, []);
+
   // ---- helpers -----------------------------------------------------------
   const resetZoom = useCallback(() => setZoom({ s: 1, x: 0, y: 0 }), []);
 
@@ -212,6 +400,11 @@ export function Lightbox({
   const requestClose = useCallback(() => {
     const token = transition.begin("closing");
     if (token === null) return;
+    // Let go, and it carries on from your hand to its place on the wall.
+    const hand =
+      dragY || held.x
+        ? `translate(${held.x}px, ${dragY}px) rotate(${held.turn}deg) scale(${inHand(held.x, dragY)})`
+        : "none";
     resetGestures();
     resetZoom();
     setAnimating(false);
@@ -219,8 +412,56 @@ export function Lightbox({
     setBackdrop(0);
     if (toastTimer.current !== null) clearTimeout(toastTimer.current);
     onGhost(null);
-    transition.schedule(token, reducedMotion ? 0 : 200, onClose);
-  }, [transition, resetGestures, resetZoom, onClose, onGhost, reducedMotion]);
+    const thumb = getThumb(currentId);
+    part(null, thumb);
+    const rect = thumb?.getBoundingClientRect();
+    const onScreen =
+      rect &&
+      rect.width > 0 &&
+      rect.bottom > 0 &&
+      rect.top < window.innerHeight;
+    let flight: Animation | undefined;
+    if (!reducedMotion) {
+      flight = stage.current?.animate(
+        onScreen
+          ? [{ transform: hand }, { transform: rectToStage(rect) }]
+          : [
+              { transform: hand, opacity: 1 },
+              {
+                transform: `${hand === "none" ? "translateY(24px)" : hand} scale(0.9)`,
+                opacity: 0,
+              },
+            ],
+        { duration: CLOSE_MS, easing: EASE, fill: "forwards" },
+      );
+    }
+    let done = false;
+    const land = () => {
+      if (done || transition.phase !== "closing") return;
+      done = true;
+      onClose();
+      // It lands, and the photos around it feel it.
+      if (rect && onScreen) {
+        shock({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }, 0.9);
+      }
+    };
+    // When it has really landed. A clock would cut it short on a slow phone,
+    // so that's only there in case the browser never says so.
+    if (flight) flight.onfinish = land;
+    transition.schedule(token, flight ? CLOSE_MS + 700 : 0, land);
+  }, [
+    transition,
+    resetGestures,
+    resetZoom,
+    onClose,
+    onGhost,
+    reducedMotion,
+    getThumb,
+    currentId,
+    rectToStage,
+    dragY,
+    held,
+  ]);
 
   const settle = useCallback(() => {
     const token = transition.begin("settling");
@@ -265,6 +506,25 @@ export function Lightbox({
     ],
   );
 
+  useEffect(() => {
+    if (!window.matchMedia("(hover: hover)").matches) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const wake = () => {
+      setIdle(false);
+      clearTimeout(timer);
+      timer = setTimeout(() => setIdle(true), 2000);
+    };
+    wake();
+    window.addEventListener("pointermove", wake);
+    window.addEventListener("focusin", wake);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pointermove", wake);
+      window.removeEventListener("focusin", wake);
+    };
+  }, []);
+
+  const likeRef = useRef<() => void>(() => {});
   // keyboard
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -280,11 +540,13 @@ export function Lightbox({
         !event.repeat &&
         transition.phase === "open"
       )
-        setPanelOpen((open) => !open);
+        togglePanel();
+      else if (event.key === "l" && !event.repeat && !event.metaKey)
+        likeRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [commit, requestClose, transition]);
+  }, [commit, requestClose, transition, togglePanel]);
 
   // preload neighbours' display images + ask for more near the end
   useEffect(() => {
@@ -299,24 +561,43 @@ export function Lightbox({
     if (index >= items.length - 6) onNearEnd?.();
   }, [index, items, onNearEnd, constrained]);
 
+  // With the info open, the next photo's is ready too.
+  useEffect(() => {
+    if (!panelOpen) return;
+    const timer = setTimeout(() => {
+      for (const near of [items[index + 1], items[index - 1]]) {
+        if (near) void loadPhotoInfo(near.id);
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [panelOpen, index, items]);
+
   // like state
   const currentLike = item ? likes[item.id] : undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: fetch once per photo
   useEffect(() => {
     if (!item || likes[item.id]) return;
     let cancelled = false;
-    void getMediaLikes(item.id).then((result) => {
-      if (cancelled || !result.success) return;
-      setLikes((prev) => ({
-        ...prev,
-        [item.id]: {
-          liked: Boolean(result.hasLiked),
-          count: result.likeCount ?? 0,
-        },
-      }));
-    });
+    // Racing past photos shouldn't ask about every one of them.
+    const timer = setTimeout(async () => {
+      const response = await fetch(`/api/photo/${item.id}?likes`).catch(
+        () => null,
+      );
+      if (cancelled || !response?.ok) return;
+      const like: { liked: boolean; likeCount: number } = await response.json();
+      setLikes((prev) =>
+        // You were faster.
+        prev[item.id]
+          ? prev
+          : {
+              ...prev,
+              [item.id]: { liked: like.liked, count: like.likeCount },
+            },
+      );
+    }, 120);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [item?.id]);
 
@@ -326,6 +607,17 @@ export function Lightbox({
       return;
     }
     const before = currentLike ?? { liked: false, count: item.likeCount ?? 0 };
+    if (!before.liked && !reducedMotion) {
+      stage.current?.animate(
+        [
+          { scale: 1 },
+          { scale: 1.045, offset: 0.25 },
+          { scale: 0.985, offset: 0.55 },
+          { scale: 1 },
+        ],
+        { duration: 420, easing: "ease-out" },
+      );
+    }
     setLikes((prev) => ({
       ...prev,
       [item.id]: {
@@ -338,6 +630,10 @@ export function Lightbox({
       setLikes((prev) => ({ ...prev, [item.id]: before }));
     }
   };
+
+  useEffect(() => {
+    likeRef.current = () => void toggleLike();
+  });
 
   const download = async () => {
     if (!item) return;
@@ -493,6 +789,9 @@ export function Lightbox({
       setOffset(atEdge ? dx * 0.3 : dx);
     } else if (g.mode === "close") {
       setDragY(dy);
+      // Held by its left half it swings one way, by its right half the other.
+      const grip = (g.startX - stageW / 2) / (stageW / 2);
+      setHeld({ x: dx, turn: (dx / stageW) * 16 + (dy / boxH) * grip * 14 });
       setBackdrop(Math.max(0.25, 1 - Math.abs(dy) / 420));
     }
   };
@@ -557,30 +856,14 @@ export function Lightbox({
     zoomAt(zoom.s * factor, event.clientX, event.clientY);
   };
 
-  const slides = useMemo(
-    () =>
-      visibleLightboxIndices(position, index, items.length).map(
-        (slideIndex) => ({ slideIndex, item: items[slideIndex] }),
-      ),
-    [items, index, position],
-  );
-
   if (!item || typeof document === "undefined") return null;
 
   const like = currentLike ?? { liked: false, count: item.likeCount ?? 0 };
-  const chromeVisible = phase === "open" && zoom.s === 1 && dragY === 0;
+  const chromeVisible =
+    phase === "open" && zoom.s === 1 && dragY === 0 && (!idle || panelOpen);
   const date = mediaDate(item);
-  const subtitle = [
-    item.event?.name,
-    new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      timeZone: "UTC",
-    }).format(date),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const day = dayFormat.format(date);
+  const subtitle = [item.event?.name, day].filter(Boolean).join(" · ");
 
   return createPortal(
     <div
@@ -590,20 +873,23 @@ export function Lightbox({
       aria-label={item.caption || item.filename}
     >
       <div
-        className="absolute inset-0 bg-black"
+        className="scrim slow absolute inset-0"
         style={{
+          backgroundColor: "#000",
           opacity: backdrop,
-          transition: dragY || reducedMotion ? "none" : `opacity 200ms ${EASE}`,
+          transition: dragY || reducedMotion ? "none" : `opacity 260ms ${EASE}`,
         }}
       />
 
       {/* stage */}
       <div
-        className="absolute inset-y-0 left-0 touch-none overflow-hidden"
+        ref={stage}
+        className="absolute inset-y-0 left-0 isolate touch-none overflow-hidden"
         style={{
           width: stageW,
-          transition: `width ${slideMs}ms ${EASE}`,
-          cursor: zoom.s > 1 ? "grab" : "default",
+          // Its place on the wall can be where the details were: fly over them.
+          ...(phase === "closing" ? { overflow: "visible", zIndex: 50 } : null),
+          cursor: zoom.s > 1 ? "grab" : idle && !panelOpen ? "none" : "default",
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -619,33 +905,28 @@ export function Lightbox({
           zoomAt(zoom.s > 1 ? 1 : 2.5, event.clientX, event.clientY);
         }}
       >
-        {slides.map(({ slideIndex, item: slideItem }) => (
-          <Slide
-            key={slideItem.id}
-            item={slideItem}
-            active={slideIndex === index}
-            x={(slideIndex - position) * stageW + offset}
-            y={slideIndex === index ? dragY : 0}
-            width={stageW}
-            top={TOP}
-            height={boxH}
-            hidden={phase !== "open"}
-            animating={animating}
-            duration={slideMs}
-            loadDisplay={
-              constrained
-                ? slideIndex === index
-                : Math.abs(slideIndex - index) <= 1
-            }
-            zoom={slideIndex === index ? zoom : undefined}
-          />
-        ))}
+        <Slides
+          items={items}
+          index={index}
+          currentId={currentId}
+          alone={phase === "closing"}
+          reducedMotion={reducedMotion}
+          constrained={constrained}
+          offset={offset}
+          held={held}
+          dragY={dragY}
+          zoom={zoom}
+          width={stageW}
+          height={boxH}
+          animating={animating}
+          duration={slideMs}
+        />
       </div>
 
       {/* top bar */}
       <div
         data-no-gesture
-        className="absolute left-0 top-0 z-30 flex h-14 items-center gap-1 px-2 text-white transition-opacity duration-200 sm:px-3"
+        className="viewer-bar absolute left-0 top-0 z-30 flex h-14 items-center gap-1 px-2 text-white transition-opacity duration-200 sm:px-3"
         style={{
           width: stageW,
           opacity: chromeVisible ? 1 : 0,
@@ -653,23 +934,18 @@ export function Lightbox({
         }}
       >
         <ChromeButton label="Close" onClick={() => void requestClose()}>
-          <IconX size={22} stroke={1.75} />
+          <IconX size={23} stroke={2.25} />
         </ChromeButton>
         <div className="ml-1 min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">
+          <p className="truncate text-[15px] font-semibold leading-tight text-ink">
             {item.caption || item.event?.name || item.filename}
           </p>
           {item.caption ? (
-            <p className="truncate text-xs text-white/60">{subtitle}</p>
-          ) : (
-            <p className="truncate text-xs text-white/60">
-              {new Intl.DateTimeFormat("en-US", {
-                month: "short",
-                day: "numeric",
-                year: "numeric",
-                timeZone: "UTC",
-              }).format(date)}
+            <p className="truncate text-[13px] font-medium text-ink-2">
+              {subtitle}
             </p>
+          ) : (
+            <p className="truncate text-[13px] font-medium text-ink-2">{day}</p>
           )}
         </div>
         <ChromeButton
@@ -678,26 +954,31 @@ export function Lightbox({
           wide={like.count > 0}
         >
           {like.liked ? (
-            <IconHeartFilled size={21} className="text-accent" />
+            <span className="heart-pop">
+              <IconHeartFilled size={22} className="text-hc-red" />
+            </span>
           ) : (
-            <IconHeart size={21} stroke={1.75} />
+            <IconHeart size={22} stroke={2.25} />
           )}
           {like.count > 0 ? (
-            <span className="text-[13px] tabular-nums">{like.count}</span>
+            <span className="text-[15px] font-bold tabular-nums">
+              {like.count}
+            </span>
           ) : null}
         </ChromeButton>
         <ChromeButton label="Share link" onClick={share}>
-          <IconShare3 size={21} stroke={1.75} />
+          <IconShare3 size={22} stroke={2.25} />
         </ChromeButton>
         <ChromeButton label="Download" onClick={download}>
-          <IconDownload size={21} stroke={1.75} />
+          <IconDownload size={22} stroke={2.25} />
         </ChromeButton>
         <ChromeButton
           label="Info"
           active={panelOpen}
-          onClick={() => setPanelOpen((open) => !open)}
+          onIntent={() => void loadPhotoInfo(item.id)}
+          onClick={() => togglePanel()}
         >
-          <IconInfoCircle size={21} stroke={1.75} />
+          <IconInfoCircle size={22} stroke={2.25} />
         </ChromeButton>
         <LightboxMenu
           item={item}
@@ -720,7 +1001,7 @@ export function Lightbox({
           visible={chromeVisible}
           onClick={() => commit(-1)}
         >
-          <IconChevronLeft size={26} stroke={1.75} />
+          <IconChevronLeft size={26} stroke={2.25} />
         </NavArrow>
       ) : null}
       {index < items.length - 1 ? (
@@ -730,44 +1011,51 @@ export function Lightbox({
           stageW={stageW}
           onClick={() => commit(1)}
         >
-          <IconChevronRight size={26} stroke={1.75} />
+          <IconChevronRight size={26} stroke={2.25} />
         </NavArrow>
       ) : null}
 
       {/* info panel */}
       <aside
+        ref={sheet}
         data-no-gesture
-        aria-hidden={!panelOpen}
+        aria-label="About this photo"
+        aria-hidden={!panelShown}
         className={cn(
-          "absolute z-40 overflow-y-auto bg-surface text-ink",
+          "absolute z-40 select-text bg-surface text-ink",
           isMobile
-            ? "inset-x-0 bottom-0 max-h-[78dvh] rounded-t-2xl border-t border-line"
-            : "inset-y-0 right-0 border-l border-line",
+            ? "inset-x-0 rounded-t-[28px]"
+            : "inset-y-0 right-0 will-change-transform",
         )}
         style={{
           width: isMobile ? undefined : PANEL_W,
-          transform: panelOpen
+          height: isMobile
+            ? Math.min(sheetH, viewport.h - keyboard - TOP)
+            : undefined,
+          bottom: isMobile ? keyboard : undefined,
+          transform: panelShown
             ? "none"
             : isMobile
               ? "translateY(100%)"
               : `translateX(${PANEL_W}px)`,
-          transition: `transform ${slideMs}ms ${EASE}`,
-          visibility: panelOpen ? "visible" : "hidden",
+          // Leaves first, disappears after.
+          transition: `transform ${panelMs}ms ${EASE}, visibility 0s ${panelShown ? 0 : panelMs}ms`,
+          visibility: panelShown ? "visible" : "hidden",
         }}
       >
-        {panelOpen ? (
-          <LightboxInfo
-            key={item.id}
+        {panelOpen || panelUsed ? (
+          <PhotoInfoPanel
             item={item}
             viewer={viewer}
-            onClose={() => setPanelOpen(false)}
+            onClose={() => togglePanel(false)}
             onPatched={(patch) => onPatched(item.id, patch)}
+            drag={sheetDrag}
           />
         ) : null}
       </aside>
 
       {toast ? (
-        <div className="pointer-events-none absolute bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-raised px-4 py-2 text-sm text-ink shadow-lg">
+        <div className="pointer-events-none absolute bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-raised px-5 py-2.5 text-[15px] font-semibold text-ink shadow-xl">
           {toast}
         </div>
       ) : null}
@@ -776,13 +1064,88 @@ export function Lightbox({
   );
 }
 
+/** The photos themselves. While they slide, only this is drawn again. */
+function Slides({
+  items,
+  index,
+  currentId,
+  alone,
+  reducedMotion,
+  constrained,
+  offset,
+  held,
+  dragY,
+  zoom,
+  width,
+  height,
+  animating,
+  duration,
+}: {
+  items: MediaItem[];
+  index: number;
+  currentId: string;
+  /** Without its neighbours. */
+  alone: boolean;
+  reducedMotion: boolean;
+  constrained: boolean;
+  offset: number;
+  held: { x: number; turn: number };
+  dragY: number;
+  zoom: { s: number; x: number; y: number };
+  width: number;
+  height: number;
+  animating: boolean;
+  duration: number;
+}) {
+  const position = useLightboxRail(index, currentId, reducedMotion);
+  const shown = alone
+    ? [index]
+    : visibleLightboxIndices(position, index, items.length);
+  return shown.map((at) => {
+    const active = at === index;
+    return (
+      <Slide
+        key={items[at].id}
+        item={items[at]}
+        active={active}
+        order={items.length - at}
+        place={
+          reducedMotion
+            ? {
+                x: (at - position) * width + offset,
+                y: 0,
+                turn: 0,
+                size: 1,
+                on: 1,
+              }
+            : inStack(at - position + offset / width, width)
+        }
+        x={active ? held.x : 0}
+        y={active ? dragY : 0}
+        turn={active ? held.turn : 0}
+        lift={active ? inHand(held.x, dragY) : 1}
+        width={width}
+        top={TOP}
+        height={height}
+        animating={animating}
+        duration={duration}
+        loadDisplay={constrained ? active : Math.abs(at - index) <= 1}
+        zoom={active ? zoom : undefined}
+      />
+    );
+  });
+}
+
 function ChromeButton({
   label,
   onClick,
   children,
   active,
   wide,
+  onIntent,
 }: {
+  /** You're about to press it. */
+  onIntent?: () => void;
   label: string;
   onClick: () => void;
   children: React.ReactNode;
@@ -795,10 +1158,12 @@ function ChromeButton({
       aria-label={label}
       title={label}
       onClick={onClick}
+      onPointerEnter={onIntent}
+      onPointerDown={onIntent}
       className={cn(
-        "inline-flex h-10 items-center justify-center gap-1.5 rounded-full text-white/90 transition-colors hover:bg-white/12 hover:text-white",
+        "inline-flex h-10 items-center justify-center gap-1.5 rounded-full text-ink transition-[transform,background-color] duration-200 ease-snap hover:bg-white/15 active:scale-90",
         wide ? "px-3" : "w-10",
-        active && "bg-white/15 text-white",
+        active && "bg-white/15",
       )}
     >
       {children}
@@ -825,9 +1190,9 @@ function NavArrow({
       data-no-gesture
       aria-label={side === "left" ? "Previous" : "Next"}
       onClick={onClick}
-      className="absolute top-1/2 z-30 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white transition-opacity hover:bg-black/70 md:flex"
+      className="viewer-bar absolute top-1/2 z-30 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white transition-[opacity,background-color] duration-200 hover:bg-black/75 md:flex"
       style={{
-        left: side === "left" ? 12 : (stageW ?? 0) - 56,
+        left: side === "left" ? 12 : (stageW ?? 0) - 60,
         opacity: visible ? 1 : 0,
         pointerEvents: visible ? "auto" : "none",
       }}
@@ -840,12 +1205,15 @@ function NavArrow({
 function Slide({
   item,
   active,
+  order,
+  place,
   x,
   y,
+  turn,
+  lift,
   width,
   top,
   height,
-  hidden,
   animating,
   duration,
   loadDisplay,
@@ -853,12 +1221,15 @@ function Slide({
 }: {
   item: MediaItem;
   active: boolean;
+  order: number;
+  place: ReturnType<typeof inStack>;
   x: number;
   y: number;
+  turn: number;
+  lift: number;
   width: number;
   top: number;
   height: number;
-  hidden: boolean;
   animating: boolean;
   duration: number;
   loadDisplay: boolean;
@@ -917,9 +1288,12 @@ function Slide({
         top,
         width,
         height,
-        transform: `translate3d(${x}px, ${y}px, 0)`,
-        transition: animating ? `transform ${duration}ms ${EASE}` : "none",
-        visibility: hidden && active ? "hidden" : "visible",
+        zIndex: order,
+        opacity: place.on,
+        transform: `translate3d(${x + place.x}px, ${y + place.y}px, 0) rotate(${turn + place.turn}deg) scale(${lift * place.size})`,
+        transition: animating
+          ? `transform ${duration}ms ${DROP}, opacity ${duration}ms`
+          : "none",
         willChange: "transform",
       }}
     >

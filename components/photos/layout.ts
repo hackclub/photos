@@ -2,10 +2,17 @@ import type { MediaItem } from "@/types/media";
 
 export type Tile = { item: MediaItem; x: number; w: number };
 export type Block =
-  | { type: "header"; y: number; h: number; label: string; key: string }
+  | {
+      type: "header";
+      y: number;
+      h: number;
+      key: string;
+      label: string;
+      album?: { name: string; slug: string };
+    }
   | { type: "row"; y: number; h: number; tiles: Tile[] };
 
-export const HEADER_HEIGHT = 32;
+export const HEADER_HEIGHT = 40;
 
 export function mediaDate(
   item: MediaItem,
@@ -53,16 +60,53 @@ export function aspectOf(item: MediaItem) {
 }
 
 export function targetRowHeight(width: number) {
-  if (width < 520) return 112;
-  if (width < 900) return 160;
-  if (width < 1500) return 200;
-  return 232;
+  if (width < 520) return 124;
+  if (width < 900) return 190;
+  if (width < 1500) return 248;
+  return 290;
+}
+
+/**
+ * Keeps each album's photos from one day together. Two events on the same
+ * weekend would otherwise shuffle into each other photo by photo.
+ */
+export function clusterByAlbum(
+  items: MediaItem[],
+  dateSource: "taken" | "uploaded" = "taken",
+) {
+  const result: MediaItem[] = [];
+  let day = "";
+  let groups = new Map<string, MediaItem[]>();
+  const flush = () => {
+    for (const group of groups.values()) result.push(...group);
+    groups = new Map();
+  };
+  for (const item of items) {
+    const key = dayKey(mediaDate(item, dateSource));
+    if (key !== day) flush();
+    day = key;
+    const album = item.event?.id ?? "";
+    const group = groups.get(album);
+    if (group) group.push(item);
+    else groups.set(album, [item]);
+  }
+  flush();
+  return result;
+}
+
+/** What sits under one heading: a day, or an album's part of it. */
+export function clusterKey(
+  item: MediaItem,
+  options: { showAlbum?: boolean; dateSource?: "taken" | "uploaded" },
+) {
+  const album = options.showAlbum ? item.event?.id : undefined;
+  return `${dayKey(mediaDate(item, options.dateSource))}-${album ?? ""}`;
 }
 
 /**
  * Google-Photos-style justified rows, grouped by day. Every row is scaled so
  * the tiles exactly fill the container width; the last row of a day keeps its
- * natural height instead of stretching.
+ * natural height, unless it is nearly full anyway.
  */
 export function layoutBlocks(
   items: MediaItem[],
@@ -70,20 +114,24 @@ export function layoutBlocks(
   options: {
     gap: number;
     grouped: boolean;
-    hideFirstHeader?: boolean;
+    /** Name the album next to the date; off inside an album. */
+    showAlbum?: boolean;
     dateSource?: "taken" | "uploaded";
+    /** Bigger or smaller photos than usual. */
+    scale?: number;
   },
 ): { blocks: Block[]; height: number } {
   const { gap, grouped } = options;
-  const target = targetRowHeight(width);
+  const target = targetRowHeight(width) * (options.scale ?? 1);
   const blocks: Block[] = [];
   let y = 0;
   let row: MediaItem[] = [];
   let aspectSum = 0;
 
-  const flush = (justify: boolean) => {
+  const flush = (full: boolean) => {
     if (row.length === 0) return;
     const gaps = gap * (row.length - 1);
+    const justify = full || aspectSum * target + gaps >= width * 0.8;
     let h = justify ? (width - gaps) / aspectSum : target;
     if (!justify) h = Math.min(target, (width - gaps) / aspectSum);
     const tiles: Tile[] = [];
@@ -99,25 +147,24 @@ export function layoutBlocks(
     aspectSum = 0;
   };
 
-  let currentDay = "";
+  let current = "";
   for (const item of items) {
     if (grouped) {
       const date = mediaDate(item, options.dateSource);
-      const key = dayKey(date);
-      if (key !== currentDay) {
+      const album = options.showAlbum ? item.event : undefined;
+      const key = clusterKey(item, options);
+      if (key !== current) {
         flush(false);
-        const omitHeader = options.hideFirstHeader && !currentDay;
-        currentDay = key;
-        if (!omitHeader) {
-          blocks.push({
-            type: "header",
-            y,
-            h: HEADER_HEIGHT,
-            label: dayLabel(date),
-            key,
-          });
-          y += HEADER_HEIGHT;
-        }
+        current = key;
+        blocks.push({
+          type: "header",
+          y,
+          h: HEADER_HEIGHT,
+          key,
+          label: dayLabel(date),
+          album: album ? { name: album.name, slug: album.slug } : undefined,
+        });
+        y += HEADER_HEIGHT;
       }
     }
     row.push(item);

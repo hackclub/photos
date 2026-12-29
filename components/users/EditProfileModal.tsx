@@ -20,6 +20,7 @@ import { updateUserProfile } from "@/app/actions/users";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
+import { plainError } from "@/lib/plain-error";
 
 interface EditProfileModalProps {
   user: {
@@ -71,7 +72,7 @@ export default function EditProfileModal({
     const result = await checkHandleAvailability(handle);
     setCheckingHandle(false);
     if (!result.available) {
-      setHandleError(result.error || "Handle is unavailable");
+      setHandleError(result.error || "Someone already has that one.");
     } else {
       setHandleError(null);
     }
@@ -94,7 +95,7 @@ export default function EditProfileModal({
       if (formData.handle !== user.handle) {
         const result = await checkHandleAvailability(formData.handle);
         if (!result.available) {
-          setHandleError(result.error || "Handle is unavailable");
+          setHandleError(result.error || "Someone already has that one.");
           setSaving(false);
           return;
         }
@@ -115,20 +116,22 @@ export default function EditProfileModal({
         onSave();
         onClose();
       } else {
-        setError(result.error || "Failed to update profile");
+        setError(plainError(result.error));
       }
     } catch (err) {
       logger.error("Error updating profile:", err);
-      setError("An unexpected error occurred");
+      setError("That didn't save. Try again?");
     } finally {
       setSaving(false);
     }
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4">
-      <div className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col rounded-2xl border border-line-strong bg-surface">
+    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto scrim bg-black/75 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4">
+      <div className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col sheet rounded-[28px] bg-surface shadow-2xl">
         <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-3">
-          <h2 className="text-base font-semibold text-ink">Edit profile</h2>
+          <h2 className="lettering text-2xl leading-tight text-ink">
+            Edit profile
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -146,18 +149,18 @@ export default function EditProfileModal({
             className="space-y-6"
           >
             {error && (
-              <div className="rounded-ctl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+              <div className="rounded-ctl border border-accent bg-accent/20 px-3 py-2 text-sm text-danger">
                 {error}
               </div>
             )}
 
             <div className="space-y-4">
-              <h3 className="text-sm font-medium text-ink">Basic Info</h3>
+              <h3 className="text-sm font-medium text-ink">You</h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="mb-1.5 block text-[13px] font-medium text-ink-2">
-                    Preferred Name
+                    Name
                   </label>
                   <input
                     type="text"
@@ -169,16 +172,16 @@ export default function EditProfileModal({
                       })
                     }
                     placeholder={user.name}
-                    className="h-9 w-full rounded-ctl border border-line bg-canvas px-3 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong"
+                    className="h-9 w-full rounded-ctl border-2 border-transparent bg-raised px-3 text-sm text-ink placeholder:text-ink-3 "
                   />
-                  <p className="mt-1 text-xs text-ink-3">
-                    Overrides your Hack Club directory name.
+                  <p className="mt-1 text-[13px] text-ink-2">
+                    What people see on your photos.
                   </p>
                 </div>
 
                 <div>
                   <label className="mb-1.5 block text-[13px] font-medium text-ink-2">
-                    Handle
+                    Username
                   </label>
                   <div className="relative">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3">
@@ -193,8 +196,8 @@ export default function EditProfileModal({
                         checkHandle(val);
                       }}
                       placeholder="username"
-                      className={`h-9 w-full rounded-ctl border bg-canvas pl-7 pr-3 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong ${
-                        handleError ? "border-red-500/60" : "border-line"
+                      className={`h-9 w-full rounded-ctl border-2 bg-raised pl-7 pr-3 text-sm text-ink placeholder:text-ink-3 ${
+                        handleError ? "border-accent" : "border-transparent"
                       }`}
                     />
                     {checkingHandle && (
@@ -204,10 +207,10 @@ export default function EditProfileModal({
                     )}
                   </div>
                   {handleError ? (
-                    <p className="mt-1 text-xs text-red-400">{handleError}</p>
+                    <p className="mt-1 text-xs text-danger">{handleError}</p>
                   ) : (
-                    <p className="mt-1 text-xs text-ink-3">
-                      Unique identifier for your profile URL.
+                    <p className="mt-1 text-[13px] text-ink-2">
+                      It's in the link to your profile.
                     </p>
                   )}
                 </div>
@@ -222,16 +225,16 @@ export default function EditProfileModal({
                   onChange={(e) =>
                     setFormData({ ...formData, bio: e.target.value })
                   }
-                  placeholder="Tell us about yourself..."
+                  placeholder="Say something about yourself"
                   rows={3}
-                  className="min-h-24 w-full resize-none rounded-ctl border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong"
+                  className="min-h-24 w-full resize-none rounded-ctl border-2 border-transparent bg-raised px-3 py-2 text-sm text-ink placeholder:text-ink-3 "
                   maxLength={500}
                 />
               </div>
             </div>
 
             <div className="space-y-4">
-              <h3 className="text-sm font-medium text-ink">Social Links</h3>
+              <h3 className="text-sm font-medium text-ink">Find me on</h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <SocialInput
@@ -334,7 +337,7 @@ export default function EditProfileModal({
             disabled={saving || !!handleError || checkingHandle}
           >
             {saving && <LoadingSpinner size="sm" />}
-            Save changes
+            Save
           </Button>
         </div>
       </div>
@@ -368,7 +371,7 @@ function SocialInput({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="h-9 w-full rounded-ctl border border-line bg-canvas pl-9 pr-3 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong"
+          className="h-9 w-full rounded-ctl border-2 border-transparent bg-raised pl-9 pr-3 text-sm text-ink placeholder:text-ink-3 "
         />
       </div>
     </div>

@@ -16,12 +16,12 @@ import {
   ensureDerivative,
 } from "@/lib/media/derivatives";
 import {
+  getSignedDerivativeUrl,
   getSignedOriginalUrl,
   getSignedUploadUrl,
   S3_BUCKET_NAME,
   s3Client,
 } from "@/lib/media/s3";
-import { isMissingObject } from "@/lib/media/storage-errors";
 import {
   getDerivativeSourceTag,
   getThumbnailS3Key,
@@ -111,39 +111,22 @@ const BROWSER_SAFE_IMAGE_TYPES = new Set([
   "image/gif",
   "image/avif",
 ]);
-const MAX_FALLBACK_BYTES = 30 * 1024 * 1024;
 
-function imageHeaders(
-  s3Response: GetObjectCommandOutput,
-  cache: string,
-  contentType: string,
-) {
-  const headers = new Headers();
-  headers.set("Content-Type", contentType);
-  headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Cache-Control", cache);
-  headers.set(
-    "CDN-Cache-Control",
-    cache.startsWith("public") ? cache : "no-store",
-  );
-  if (s3Response.ContentLength) {
-    headers.set("Content-Length", String(s3Response.ContentLength));
-  }
-  if (s3Response.ETag) headers.set("ETag", s3Response.ETag);
-  if (s3Response.LastModified) {
-    headers.set("Last-Modified", s3Response.LastModified.toUTCString());
-  }
-  headers.set("Content-Disposition", "inline");
-  return headers;
-}
-
-// Image thumbnails/display sizes. A derivative that does not exist yet is
-// generated before responding. Temporary failures remain retryable.
+// Image thumbnails and the lightbox size. The bytes live in storage. This
+// route only checks access, builds a missing size, and redirects. Public photos
+// keep that redirect for a minute, so a full page of them doesn't have to come
+// past here each time. The signed URL is good for at least two, and the file
+// behind it is gone the moment a photo is blurred or deleted.
+//
+// `direct` sends the bytes from here instead. Drawing a photo on a canvas needs
+// that: after a redirect it belongs to another site, and storage may say no.
 async function serveDerivative({
+  direct,
   request,
   kind,
   mediaItem,
 }: {
+  direct: boolean;
   request: NextRequest;
   kind: DerivativeKind;
   mediaItem: {
@@ -156,81 +139,75 @@ async function serveDerivative({
 }) {
   const tag = getDerivativeSourceTag(mediaItem.blurStatus);
   const key = derivativeKey(mediaItem.id, tag, kind);
-  // A signature authorizes this request; it does not make private media public.
-  // Keep moderation/privacy changes revalidatable rather than immutable for a year.
-  const cache = mediaCachePolicy(
-    mediaItem.event.visibility,
-    mediaItem.blurStatus,
-  );
-  const notModified = () =>
-    new NextResponse(null, {
-      status: 304,
+  const redirect = async () => {
+    const url = await getSignedDerivativeUrl(key);
+    const shared = mediaCachePolicy(
+      mediaItem.event.visibility,
+      mediaItem.blurStatus,
+    ).startsWith("public");
+    return NextResponse.redirect(url, {
+      status: 307,
       headers: {
-        "Cache-Control": cache,
-        "CDN-Cache-Control": cache.startsWith("public") ? cache : "no-store",
+        "Cache-Control": shared ? "public, max-age=60" : "private, no-store",
+        "CDN-Cache-Control": shared ? "public, max-age=60" : "no-store",
+        "Referrer-Policy": "no-referrer",
       },
     });
-  let response: GetObjectCommandOutput | null = null;
-  let fetchError: unknown = null;
+  };
   try {
-    response = await fetchMediaObject(key, request);
-  } catch (error: any) {
-    if (error?.$metadata?.httpStatusCode === 304) {
-      return notModified();
-    }
-    fetchError = error;
-  }
-  // Regeneration cannot fix an outage or permission error; it only adds a
-  // full-size download and decode in front of the same failure.
-  if (!response && (!fetchError || isMissingObject(fetchError))) {
-    try {
-      await ensureDerivative({
-        mediaId: mediaItem.id,
-        // Small thumbnails can be made from the stored 720px derivative, avoiding
-        // another full original download/decode on a cold request.
-        sourceKey:
-          kind === "s"
-            ? await ensureDerivative({
+    await ensureDerivative({
+      mediaId: mediaItem.id,
+      // Small thumbnails can be made from the stored 720px derivative, avoiding
+      // another full original download/decode on a cold request.
+      sourceKey:
+        kind === "s"
+          ? () =>
+              ensureDerivative({
                 mediaId: mediaItem.id,
                 sourceKey: mediaItem.s3Key,
                 tag,
                 kind: "t",
               })
-            : mediaItem.s3Key,
-        tag,
-        kind,
-      });
-      response = await fetchMediaObject(key, request);
-    } catch (error: any) {
-      if (error?.$metadata?.httpStatusCode === 304) {
-        return notModified();
-      }
-      logger.error(
-        { mediaId: mediaItem.id, kind, error },
-        "derivative unavailable; falling back to original",
-      );
-    }
-  }
-  if (response) {
-    return new NextResponse(response.Body as ReadableStream, {
-      status: 200,
-      headers: imageHeaders(response, cache, "image/jpeg"),
+          : mediaItem.s3Key,
+      tag,
+      kind,
     });
+    if (direct) {
+      const file = await fetchMediaObject(key, request);
+      return new NextResponse(file.Body as ReadableStream, {
+        headers: {
+          "Content-Type": "image/jpeg",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "private, no-store",
+          "CDN-Cache-Control": "no-store",
+        },
+      });
+    }
+    return await redirect();
+  } catch (error) {
+    logger.error(
+      { mediaId: mediaItem.id, kind, error },
+      "derivative unavailable; falling back to original",
+    );
   }
-  // Last resort: stream the original when the browser can render it as-is.
+  // Last resort: the browser fetches the current file from storage. After a
+  // blur, that key is already the blurred photo.
   if (kind === "d" && BROWSER_SAFE_IMAGE_TYPES.has(mediaItem.mimeType)) {
     try {
-      const original = await fetchMediaObject(mediaItem.s3Key, request);
-      if ((original.ContentLength ?? 0) <= MAX_FALLBACK_BYTES) {
-        return new NextResponse(original.Body as ReadableStream, {
-          status: 200,
-          headers: imageHeaders(
-            original,
-            "private, no-store",
-            original.ContentType || mediaItem.mimeType,
-          ),
-        });
-      }
+      const url = await getSignedOriginalUrl(mediaItem.s3Key, {
+        contentType: mediaItem.mimeType,
+        disposition: "inline",
+        expiresIn: 120,
+        cacheControl: "private, max-age=120",
+      });
+      return NextResponse.redirect(url, {
+        status: 307,
+        headers: {
+          "Cache-Control": "private, no-store",
+          "CDN-Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+        },
+      });
     } catch {}
   }
   return new NextResponse("Image temporarily unavailable", {
@@ -433,6 +410,7 @@ export async function GET(
           : null;
     if (kind) {
       return await serveDerivative({
+        direct: request.nextUrl.searchParams.get("direct") === "1",
         request,
         kind,
         mediaItem,

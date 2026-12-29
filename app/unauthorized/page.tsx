@@ -5,15 +5,16 @@ import { StatusCard } from "@/components/ui/StatusCard";
 export default function UnauthorizedPage() {
   return (
     <StatusCard
-      title="Access denied"
-      description="You don't have permission to view this page."
+      art="lost"
+      title="You can't go in here"
+      description="Ask whoever sent you the link to let you in."
       actions={
         <Link
           prefetch={false}
           href="/"
-          className={buttonClass("secondary", "md", "w-full")}
+          className={buttonClass("secondary", "lg")}
         >
-          Go home
+          Back to photos
         </Link>
       }
     />

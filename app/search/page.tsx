@@ -1,5 +1,6 @@
+import { Suspense } from "react";
 import { getLibraryPage } from "@/app/actions/library";
-import { globalSearch } from "@/app/actions/search";
+import { searchPeople } from "@/app/actions/search";
 import SearchClient from "@/app/search/SearchClient";
 import { getAlbumsAndFolders } from "@/lib/albums";
 import { getSession } from "@/lib/auth";
@@ -7,6 +8,69 @@ import { createPageOgMetadata } from "@/lib/metadata";
 import { parseQuery, queryToFilters } from "@/lib/search/query";
 
 export const metadata = createPageOgMetadata("search");
+
+function SearchFallback() {
+  return (
+    <div className="mx-auto max-w-3xl px-4 pt-4 sm:px-6">
+      <div className="h-11 w-full animate-pulse rounded-xl bg-surface" />
+      <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+        {["a", "b", "c", "d", "e", "f", "g", "h"].map((id) => (
+          <div
+            key={id}
+            className="aspect-[4/3] animate-pulse rounded-lg bg-surface"
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+async function SearchResultsLoader({
+  q,
+  viewer,
+}: {
+  q: string;
+  viewer: { id: string; isAdmin: boolean } | null;
+}) {
+  const parsed = parseQuery(q);
+  const filters = queryToFilters(parsed);
+  const needle = parsed.text.toLowerCase();
+
+  const [catalog, library, people] = await Promise.all([
+    getAlbumsAndFolders(),
+    getLibraryPage({ scope: { kind: "all" }, filters }),
+    needle.length >= 2 ? searchPeople(parsed.text) : Promise.resolve([]),
+  ]);
+
+  // Albums and folders match on the words only; operators narrow photos.
+  const albums =
+    needle.length >= 2
+      ? catalog.albums
+          .filter((album) =>
+            `${album.name} ${album.location ?? ""}`
+              .toLowerCase()
+              .includes(needle),
+          )
+          .slice(0, 12)
+      : [];
+  const folders =
+    needle.length >= 2
+      ? catalog.folders
+          .filter((folder) => folder.name.toLowerCase().includes(needle))
+          .slice(0, 6)
+      : [];
+
+  return (
+    <SearchClient
+      q={q}
+      viewer={viewer}
+      photos={{ items: library.items, cursor: library.nextCursor }}
+      albums={albums}
+      folders={folders}
+      people={people}
+    />
+  );
+}
 
 export default async function SearchPage({
   searchParams,
@@ -32,43 +96,9 @@ export default async function SearchPage({
     );
   }
 
-  const parsed = parseQuery(q);
-  const filters = queryToFilters(parsed);
-  const needle = parsed.text.toLowerCase();
-
-  const [catalog, library, entities] = await Promise.all([
-    getAlbumsAndFolders(),
-    getLibraryPage({ scope: { kind: "all" }, filters }),
-    needle.length >= 2 ? globalSearch(parsed.text) : Promise.resolve(null),
-  ]);
-
-  // Albums and folders match on the words only; operators narrow photos.
-  const albums =
-    needle.length >= 2
-      ? catalog.albums
-          .filter((album) =>
-            `${album.name} ${album.location ?? ""}`
-              .toLowerCase()
-              .includes(needle),
-          )
-          .slice(0, 12)
-      : [];
-  const folders =
-    needle.length >= 2
-      ? catalog.folders
-          .filter((folder) => folder.name.toLowerCase().includes(needle))
-          .slice(0, 6)
-      : [];
-  const people = entities?.results?.users.slice(0, 8) ?? [];
-
   return (
-    <SearchClient
-      q={q}
-      viewer={viewer}
-      photos={{ items: library.items, cursor: library.nextCursor }}
-      albums={albums}
-      folders={folders}
-      people={people}
-    />
+    <Suspense key={q} fallback={<SearchFallback />}>
+      <SearchResultsLoader q={q} viewer={viewer} />
+    </Suspense>
   );
 }

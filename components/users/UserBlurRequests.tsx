@@ -6,17 +6,24 @@ import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
 type Request = {
   id: string;
+  mediaId?: string | null;
   status: "pending" | "approved" | "rejected";
   source: "manual" | "face" | "automatic_face";
   createdAt: Date;
   media: { filename: string } | null;
 };
 
-const STATUS_LABEL: Record<string, { text: string; className: string }> = {
-  approved: { text: "Approved", className: "text-emerald-400" },
-  rejected: { text: "Rejected", className: "text-ink-3" },
-  pending: { text: "Pending", className: "text-amber-400" },
+const STATUS: Record<Request["status"], string> = {
+  approved: "Blurred",
+  rejected: "An admin said no",
+  pending: "Waiting for an admin",
 };
+
+export const shortDate = (date: Date) =>
+  new Date(date).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
 
 export default function UserBlurRequests() {
   const [requests, setRequests] = useState<Request[]>([]);
@@ -31,49 +38,47 @@ export default function UserBlurRequests() {
   if (loading)
     return (
       <div className="flex justify-center py-12">
-        <LoadingSpinner />
+        <LoadingSpinner size="lg" />
       </div>
     );
   if (requests.length === 0) {
     return (
       <EmptyState
-        title="No blur requests"
-        description="You haven't submitted any blur requests."
+        title="Nothing blurred"
+        description="Don't want to be in a photo? Open its album and press Blur me."
       />
     );
   }
   return (
-    <ul className="mx-auto max-w-3xl divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
-      {requests.map((request) => {
-        const status = STATUS_LABEL[request.status] ?? STATUS_LABEL.pending;
-        return (
-          <li
-            key={request.id}
-            className="flex items-start justify-between gap-3 px-4 py-3"
-          >
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-ink">
-                Blur request for {request.media?.filename || "deleted media"}
-              </p>
-              <p className="mt-0.5 text-xs text-ink-3">
-                {new Date(request.createdAt).toLocaleString()}
-                {request.source !== "manual"
-                  ? ` · ${
-                      request.source === "face"
-                        ? "Face-matched"
-                        : "Matched automatically"
-                    }`
-                  : ""}
-              </p>
-            </div>
-            <span
-              className={`shrink-0 text-xs font-medium ${status.className}`}
-            >
-              {status.text}
-            </span>
-          </li>
-        );
-      })}
+    <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+      {requests.map((request) => (
+        <li key={request.id} className="flex items-center gap-4">
+          <SmallPrint id={request.media ? request.mediaId : null} />
+          <div className="min-w-0">
+            <p className="text-[15px] font-semibold text-ink">
+              {request.media ? STATUS[request.status] : "That photo is gone"}
+            </p>
+            <p className="text-sm text-ink-2">
+              {shortDate(request.createdAt)}
+              {request.source === "automatic_face" ? ", found by itself" : ""}
+            </p>
+          </div>
+        </li>
+      ))}
     </ul>
+  );
+}
+
+/** The photo something is about, or the empty spot where it was. */
+export function SmallPrint({ id }: { id?: string | null }) {
+  return id ? (
+    <img
+      src={`/media/${id}/thumbnail?size=sm`}
+      alt=""
+      loading="lazy"
+      className="size-16 shrink-0 rounded-lg bg-raised object-cover"
+    />
+  ) : (
+    <span className="size-16 shrink-0 rounded-lg bg-raised" />
   );
 }

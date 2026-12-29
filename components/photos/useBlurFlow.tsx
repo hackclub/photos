@@ -1,21 +1,25 @@
 "use client";
 
 import { IconX } from "@tabler/icons-react";
+import dynamic from "next/dynamic";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
-import {
-  submitBlurRequests,
-  submitFaceBlurRequests,
-} from "@/app/actions/blur-requests";
+import { submitFaceBlurRequests } from "@/app/actions/blur-requests";
 import IncludesMeDrawer from "@/components/face/IncludesMeDrawer";
 import {
-  type BlurDraft,
-  BlurEditorModal,
+  type BlurDrafts,
   type BlurRect,
-} from "@/components/media/BlurEditorModal";
+  canBlur,
+  sendBlurs,
+} from "@/components/media/blur-drafts";
 import { Button, IconButton } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { notify } from "@/components/ui/notify";
 import { cn } from "@/lib/cn";
+import { plainError } from "@/lib/plain-error";
 import type { MediaItem } from "@/types/media";
+
+const loadEditor = () => import("@/components/media/BlurEditor");
+const BlurEditor = dynamic(loadEditor, { ssr: false });
 
 type FaceMatch = {
   detectionId: string;
@@ -24,11 +28,11 @@ type FaceMatch = {
   region: BlurRect;
 };
 
-type Step = "idle" | "scan" | "faces" | "manual" | "review";
+type Step = "idle" | "scan" | "faces" | "manual";
 
 /**
- * "Blur me": find yourself with face search (or pick photos by hand), choose
- * what to blur, and send a request. Replaces the old BlurMeGallery.
+ * "Blur me": find yourself with your face, or tap the photos you're in and
+ * blur them by hand. Either way an admin looks at it before it goes live.
  */
 export function useBlurFlow({
   eventId,
@@ -38,64 +42,43 @@ export function useBlurFlow({
   signedIn: boolean;
 }) {
   const [step, setStep] = useState<Step>("idle");
-  const [drafts, setDrafts] = useState<Record<string, BlurDraft>>({});
-  const [editing, setEditing] = useState<MediaItem | null>(null);
+  const [drafts, setDrafts] = useState<BlurDrafts>({});
+  const [editing, setEditing] = useState<{
+    items: MediaItem[];
+    id: string;
+  } | null>(null);
   const [matches, setMatches] = useState<FaceMatch[]>([]);
   const [scanId, setScanId] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
 
   const start = useCallback(() => {
     if (!signedIn) return;
-    setSent(false);
+    void loadEditor();
     setStep(Object.keys(drafts).length > 0 ? "manual" : "scan");
   }, [signedIn, drafts]);
 
-  const cancel = useCallback(() => {
-    setStep("idle");
-    setDrafts({});
-    setEditing(null);
-  }, []);
-
   const marked = useMemo(() => new Set(Object.keys(drafts)), [drafts]);
-  const draftList = Object.values(drafts);
+
+  const send = async (all: BlurDrafts) => {
+    setEditing(null);
+    setDrafts({});
+    setStep("idle");
+    if (await sendBlurs(all)) return;
+    // Nothing you did is lost.
+    setDrafts(all);
+    setStep("manual");
+  };
 
   const pickMode =
     step === "manual"
       ? {
           marked,
-          onPick: (item: MediaItem) => setEditing(item),
+          onPick: (item: MediaItem, all: MediaItem[]) => {
+            if (canBlur(item)) {
+              setEditing({ items: all.filter(canBlur), id: item.id });
+            } else notify("We can only blur photos, not videos.");
+          },
         }
       : undefined;
-
-  const bar =
-    step === "manual" ? (
-      <div className="sticky top-14 z-30 flex items-center gap-3 border-b border-line bg-canvas px-4 py-2.5 sm:px-6">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-ink">Choose photos to blur</p>
-          <p className="text-xs text-ink-3">
-            Tap a photo, then draw over what should be blurred.
-          </p>
-        </div>
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={draftList.length === 0}
-          onClick={() => setStep("review")}
-        >
-          Review {draftList.length > 0 ? `(${draftList.length})` : ""}
-        </Button>
-        <Button size="sm" variant="ghost" onClick={cancel}>
-          Cancel
-        </Button>
-      </div>
-    ) : sent ? (
-      <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-2.5 text-sm text-ink-2 sm:px-6">
-        Sent. We'll review it and let you know.
-        <IconButton label="Dismiss" onClick={() => setSent(false)}>
-          <IconX size={16} stroke={1.5} />
-        </IconButton>
-      </div>
-    ) : null;
 
   const overlays: ReactNode = (
     <>
@@ -123,47 +106,52 @@ export function useBlurFlow({
           onSent={() => {
             setStep("idle");
             setMatches([]);
-            setSent(true);
+            notify("Sent! An admin will look at it.");
           }}
         />
+      ) : null}
+
+      {step === "manual" && !editing ? (
+        <div
+          data-selection-dock
+          role="toolbar"
+          aria-label="Blur me"
+          className="fixed inset-x-0 bottom-[max(0.75rem,var(--safe-bottom))] z-40 flex justify-center px-3"
+        >
+          <div className="selection-dock flex h-16 items-center gap-2 rounded-full bg-raised pl-2 pr-3 text-ink shadow-[0_16px_40px_-6px_rgb(0_0_0/0.9)]">
+            <IconButton label="Stop" onClick={() => setStep("idle")}>
+              <IconX size={22} stroke={3} />
+            </IconButton>
+            <p className="lettering whitespace-nowrap pr-3 text-lg">
+              {marked.size === 0
+                ? "Tap a photo you're in"
+                : `${marked.size} blurred`}
+            </p>
+            {marked.size > 0 ? (
+              <Button variant="primary" onClick={() => void send(drafts)}>
+                Send
+              </Button>
+            ) : null}
+          </div>
+        </div>
       ) : null}
 
       {editing ? (
-        <BlurEditorModal
-          media={editing}
-          imageUrl={editing.displayUrl ?? editing.thumbnailUrl}
-          existing={drafts[editing.id]}
-          onRefresh={() => {}}
-          onClose={() => setEditing(null)}
-          onSave={(draft) => {
-            setDrafts((prev) => ({ ...prev, [draft.media.id]: draft }));
+        <BlurEditor
+          items={editing.items}
+          startId={editing.id}
+          drafts={drafts}
+          onClose={(all) => {
+            setDrafts(all);
             setEditing(null);
           }}
-        />
-      ) : null}
-
-      {step === "review" ? (
-        <ReviewDrafts
-          drafts={draftList}
-          onBack={() => setStep("manual")}
-          onRemove={(id) =>
-            setDrafts((prev) => {
-              const next = { ...prev };
-              delete next[id];
-              return next;
-            })
-          }
-          onSent={() => {
-            setDrafts({});
-            setStep("idle");
-            setSent(true);
-          }}
+          onSend={(all) => void send(all)}
         />
       ) : null}
     </>
   );
 
-  return { start, pickMode, bar, overlays, active: step !== "idle" };
+  return { start, pickMode, overlays };
 }
 
 function Sheet({
@@ -184,18 +172,20 @@ function Sheet({
       <button
         type="button"
         aria-label="Close"
-        className="absolute inset-0 bg-black/75"
+        className="scrim absolute inset-0 bg-black/75"
         onClick={onClose}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl border border-line-strong bg-surface sm:rounded-2xl"
+        className="relative flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-[28px] bg-surface sheet sm:rounded-[28px]"
       >
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-4">
+        <div className="flex shrink-0 items-start justify-between gap-4 px-5 pb-2 pt-4">
           <div>
-            <h2 className="text-base font-semibold text-ink">{title}</h2>
+            <h2 className="lettering text-2xl leading-tight text-ink">
+              {title}
+            </h2>
             {subtitle ? (
               <p className="mt-0.5 text-sm text-ink-2">{subtitle}</p>
             ) : null}
@@ -205,7 +195,7 @@ function Sheet({
           </IconButton>
         </div>
         <div className="overflow-y-auto p-5">{children}</div>
-        <div className="shrink-0 border-t border-line px-5 py-4">{footer}</div>
+        <div className="shrink-0 px-5 py-4">{footer}</div>
       </div>
     </div>
   );
@@ -252,9 +242,9 @@ function FaceReview({
         detectionIds: [...selected],
       });
       if (result.success) onSent();
-      else setError(result.error || "Couldn't send the request");
+      else setError(plainError(result.error));
     } catch {
-      setError("Couldn't send the request. Try again.");
+      setError("That didn't send. Try again?");
     } finally {
       setBusy(false);
     }
@@ -262,16 +252,16 @@ function FaceReview({
 
   return (
     <Sheet
-      title="Review possible matches"
-      subtitle="Face matching can be wrong. Keep only photos of you."
+      title="Is this you?"
+      subtitle="We get it wrong sometimes. Tap the ones that aren't you."
       onClose={onClose}
       footer={
         <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 text-xs text-ink-3">
+          <p className="min-w-0 text-[13px] text-ink-2">
             {error ? (
-              <span className="text-red-400">{error}</span>
+              <span className="text-danger">{error}</span>
             ) : (
-              "New matches in this album will be checked too."
+              "We'll ask about new photos of you in here too."
             )}
           </p>
           <Button
@@ -280,9 +270,9 @@ function FaceReview({
             onClick={submit}
           >
             {busy ? (
-              <LoadingSpinner size="sm" label="Sending…" />
+              <LoadingSpinner size="sm" label="Sending" />
             ) : (
-              `Request blur (${selected.size})`
+              `Blur me in ${selected.size}`
             )}
           </Button>
         </div>
@@ -290,14 +280,14 @@ function FaceReview({
     >
       {rows.length === 0 ? (
         <div className="py-16 text-center">
-          <p className="text-sm font-medium text-ink">No matches yet</p>
+          <p className="text-sm font-medium text-ink">Didn't find you</p>
           <p className="mt-1 text-sm text-ink-3">
-            Face matching may still be running. Try again later.
+            We might still be looking. Try again in a bit.
           </p>
         </div>
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-          {rows.map((match) => {
+          {rows.map((match, at) => {
             const checked = selected.has(match.detectionId);
             const multiple = (faceCount.get(match.mediaId) ?? 0) > 1;
             const cx = (match.region.x + match.region.width / 2) * 100;
@@ -306,7 +296,7 @@ function FaceReview({
               <li key={match.detectionId}>
                 <button
                   type="button"
-                  aria-label={`Select photo ${match.mediaId} for a blur request`}
+                  aria-label={`Photo ${at + 1}, blur me in it`}
                   aria-pressed={checked}
                   onClick={() =>
                     setSelected((current) => {
@@ -317,8 +307,8 @@ function FaceReview({
                     })
                   }
                   className={cn(
-                    "relative block aspect-square w-full overflow-hidden rounded-ctl border transition",
-                    checked ? "border-ink" : "border-line opacity-40",
+                    "relative block aspect-square w-full overflow-hidden rounded-lg transition-[transform,opacity] duration-300 ease-spring active:scale-95",
+                    checked ? "" : "rotate-3 scale-90 opacity-35",
                   )}
                 >
                   <span
@@ -329,104 +319,12 @@ function FaceReview({
                       backgroundSize: multiple ? "cover" : "240%",
                     }}
                   />
-                  {checked ? (
-                    <span className="absolute right-2 top-2 rounded-md bg-ink px-1.5 py-0.5 text-[11px] font-medium text-canvas">
-                      Selected
-                    </span>
-                  ) : null}
                 </button>
               </li>
             );
           })}
         </ul>
       )}
-    </Sheet>
-  );
-}
-
-function ReviewDrafts({
-  drafts,
-  onBack,
-  onRemove,
-  onSent,
-}: {
-  drafts: BlurDraft[];
-  onBack: () => void;
-  onRemove: (id: string) => void;
-  onSent: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await submitBlurRequests(
-        drafts.map((draft) => ({
-          mediaId: draft.media.id,
-          regions: draft.regions,
-        })),
-      );
-      if (result.success) onSent();
-      else setError(result.error || "Couldn't send the request");
-    } catch {
-      setError("Couldn't send the request. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Sheet
-      title="Check your photos"
-      subtitle="This is how they'll look once blurred."
-      onClose={onBack}
-      footer={
-        <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 text-xs text-red-400">{error}</p>
-          <div className="flex gap-2">
-            <Button variant="ghost" onClick={onBack}>
-              Back
-            </Button>
-            <Button
-              variant="primary"
-              disabled={busy || drafts.length === 0}
-              onClick={submit}
-            >
-              {busy ? (
-                <LoadingSpinner size="sm" label="Sending…" />
-              ) : (
-                "Send request"
-              )}
-            </Button>
-          </div>
-        </div>
-      }
-    >
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {drafts.map((draft) => (
-          <li key={draft.media.id}>
-            <img
-              src={draft.previewDataUrl}
-              alt={draft.media.filename}
-              className="aspect-square w-full rounded-ctl border border-line object-cover"
-            />
-            <div className="mt-1.5 flex items-center justify-between gap-2">
-              <p className="truncate text-xs text-ink-3">
-                {draft.media.filename}
-              </p>
-              <button
-                type="button"
-                onClick={() => onRemove(draft.media.id)}
-                className="text-xs font-medium text-ink-2 hover:text-red-400"
-              >
-                Remove
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
     </Sheet>
   );
 }

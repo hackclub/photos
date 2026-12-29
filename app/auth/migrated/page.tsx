@@ -10,17 +10,17 @@ export default async function MigratedPage({
   const params = await searchParams;
   const message = params.message
     ? decodeURIComponent(params.message)
-    : "Your account has been migrated. Please sign in with the new account.";
+    : "Your photos are on your other account now. Sign in with that one.";
 
   return (
     <StatusCard
-      title="Account migrated"
+      title="Your account moved"
       description={message}
       actions={
         <Link
           prefetch={false}
           href="/auth/signin"
-          className={buttonClass("primary", "md", "w-full")}
+          className={buttonClass("primary", "lg")}
         >
           Sign in
         </Link>

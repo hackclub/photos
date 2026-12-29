@@ -4,9 +4,7 @@ import type { NextRequest } from "next/server";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { faceScans, media, mediaFaceScans } from "@/lib/db/schema";
-import { faceSearchChannel } from "@/lib/face-search-stream";
 import { logger } from "@/lib/logger";
-import { getRedisClient } from "@/lib/rate-limit";
 
 const POLL_INTERVAL_MS = 1500;
 const MAX_CONNECTION_MS = 10 * 60 * 1000;
@@ -59,7 +57,6 @@ export async function GET(
   }
 
   return upgradeWebSocket((socket) => {
-    const channel = faceSearchChannel(eventId);
     let disposed = false;
     let pollTimer: ReturnType<typeof setInterval> | undefined;
     let expiresTimer: ReturnType<typeof setTimeout> | undefined;
@@ -78,60 +75,28 @@ export async function GET(
       disposed = true;
       if (pollTimer) clearInterval(pollTimer);
       if (expiresTimer) clearTimeout(expiresTimer);
-      subscriber?.off("message", onMessage);
-      if (subscriber && subscriber.status === "ready") {
-        subscriber.unsubscribe(channel).catch(() => undefined);
-      }
       if (socket.readyState === socket.OPEN) socket.close(1000);
     };
 
-    let subscriber: ReturnType<typeof getRedisClient> | null = null;
-    const onMessage = (_chan: string, message: string) => {
+    const poll = async () => {
+      if (disposed) return;
       try {
-        const data = JSON.parse(message) as { type: string };
-        if (data.type === "done") {
+        const progress = await getProgress(eventId);
+        send({ type: "progress", ...progress });
+        if (progress.total > 0 && progress.indexed >= progress.total) {
           send({ type: "done" });
           dispose();
         }
       } catch (error) {
-        logger.error("[face-search] invalid message", error);
+        logger.error("[face-search] progress poll failed", error);
       }
     };
 
-    void (async () => {
-      const redis = getRedisClient();
-      if (redis) {
-        subscriber = redis.duplicate();
-        subscriber.on("error", () => undefined);
-        try {
-          if (subscriber.status === "wait") await subscriber.connect();
-          await subscriber.subscribe(channel);
-          subscriber.on("message", onMessage);
-        } catch (error) {
-          logger.error("[face-search] redis subscriber unavailable", error);
-        }
-      }
+    void poll();
+    pollTimer = setInterval(poll, POLL_INTERVAL_MS);
+    expiresTimer = setTimeout(dispose, MAX_CONNECTION_MS);
 
-      const poll = async () => {
-        if (disposed) return;
-        try {
-          const progress = await getProgress(eventId);
-          send({ type: "progress", ...progress });
-          if (progress.total > 0 && progress.indexed >= progress.total) {
-            send({ type: "done" });
-            dispose();
-          }
-        } catch (error) {
-          logger.error("[face-search] progress poll failed", error);
-        }
-      };
-
-      await poll();
-      pollTimer = setInterval(poll, POLL_INTERVAL_MS);
-      expiresTimer = setTimeout(dispose, MAX_CONNECTION_MS);
-
-      socket.on("close", dispose);
-      socket.on("error", dispose);
-    })();
+    socket.on("close", dispose);
+    socket.on("error", dispose);
   });
 }

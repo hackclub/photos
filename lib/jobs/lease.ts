@@ -1,41 +1,39 @@
 import { randomUUID } from "node:crypto";
-
-type LockStore = {
-  set(
-    key: string,
-    value: string,
-    mode: "EX",
-    seconds: number,
-    condition: "NX",
-  ): Promise<unknown>;
-  eval(...args: any[]): Promise<unknown>;
-};
+import { and, eq, lte } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { jobLeases } from "@/lib/db/schema";
 
 export type JobLease = { release: () => Promise<void> };
 
 /**
- * Acquire a cross-instance lease. Returns null when another invocation holds it.
- * Store failures throw: scheduled and destructive jobs must fail closed.
+ * Acquire a cross-instance Postgres lease stored in `job_leases`.
+ * Returns null when another invocation currently holds the lease.
  */
 export async function acquireJobLease(
-  store: LockStore | null,
   name: string,
   seconds: number,
 ): Promise<JobLease | null> {
-  if (!store) throw new Error("REDIS_URL is required for scheduled jobs");
-  const key = `jobs:${name}`;
   const owner = randomUUID();
-  const acquired = await store.set(key, owner, "EX", seconds, "NX");
-  if (acquired !== "OK") return null;
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + seconds * 1000);
+
+  const acquired = await db
+    .insert(jobLeases)
+    .values({ name, owner, expiresAt })
+    .onConflictDoUpdate({
+      target: jobLeases.name,
+      set: { owner, expiresAt },
+      setWhere: lte(jobLeases.expiresAt, now),
+    })
+    .returning({ name: jobLeases.name });
+
+  if (acquired.length === 0) return null;
+
   return {
     release: async () => {
-      await store
-        .eval(
-          "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",
-          1,
-          key,
-          owner,
-        )
+      await db
+        .delete(jobLeases)
+        .where(and(eq(jobLeases.name, name), eq(jobLeases.owner, owner)))
         .catch(() => undefined);
     },
   };
@@ -47,12 +45,11 @@ export async function acquireJobLease(
  * after another invocation acquires it.
  */
 export async function withJobLease<T>(
-  store: LockStore | null,
   name: string,
   seconds: number,
   run: () => Promise<T>,
 ): Promise<{ acquired: true; value: T } | { acquired: false }> {
-  const lease = await acquireJobLease(store, name, seconds);
+  const lease = await acquireJobLease(name, seconds);
   if (!lease) return { acquired: false };
   try {
     return { acquired: true, value: await run() };

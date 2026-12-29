@@ -50,12 +50,17 @@ export function FaceFindTool() {
         body: form,
       });
       const body = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(body?.error || "Search failed");
+      if (!response.ok)
+        throw new Error(body?.error || "That didn't work. Try again?");
       setResults(body.photos ?? []);
       setFailures(body.failures ?? []);
       setSearched(true);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Search failed");
+      setError(
+        failure instanceof Error
+          ? failure.message
+          : "That didn't work. Try again?",
+      );
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -65,7 +70,7 @@ export function FaceFindTool() {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold tracking-tight text-ink">
+        <h1 className="lettering text-2xl leading-tight text-ink">
           Find a person
         </h1>
         <Button
@@ -91,7 +96,7 @@ export function FaceFindTool() {
       </p>
 
       {error ? (
-        <p role="alert" className="mt-4 text-sm text-red-400">
+        <p role="alert" className="mt-4 text-sm text-danger">
           {error}
         </p>
       ) : null}
@@ -120,7 +125,7 @@ export function FaceFindTool() {
                   <span className="mt-1 block truncate text-xs text-ink">
                     {result.filename}
                   </span>
-                  <span className="block truncate text-xs text-ink-3">
+                  <span className="block truncate text-[13px] text-ink-2">
                     {result.eventName} · {Math.round(result.similarity * 100)}%
                   </span>
                 </Link>
@@ -129,7 +134,7 @@ export function FaceFindTool() {
           </ul>
         </>
       ) : searched && !busy ? (
-        <p className="mt-8 text-sm text-ink-2">No matches found.</p>
+        <p className="mt-8 text-sm text-ink-2">Didn't find them.</p>
       ) : null}
     </main>
   );

@@ -70,6 +70,12 @@ export async function warmDerivatives(options: {
           tag,
           kind: "s",
         });
+        await ensureDerivative({
+          mediaId: row.id,
+          sourceKey: row.s3Key,
+          tag,
+          kind: "d",
+        });
         summary.built++;
       } catch (error) {
         summary.failed++;

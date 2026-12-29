@@ -21,6 +21,7 @@ export default function ClientLayout({
     pathname?.startsWith("/sign") ||
     pathname?.startsWith("/auth") ||
     pathname?.startsWith("/face-capture") ||
+    pathname?.startsWith("/onboarding") ||
     searchParams?.get("mobile") === "1";
 
   return (

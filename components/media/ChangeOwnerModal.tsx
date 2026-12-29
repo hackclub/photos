@@ -169,43 +169,43 @@ export default function ChangeOwnerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center scrim bg-black/75 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:p-4"
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
       role="presentation"
     >
-      <div className="max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-zinc-800 p-4 sm:p-6">
+      <div className="max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-panel bg-surface shadow-2xl">
+        <div className="flex items-center justify-between border-b border-line p-4 sm:p-6">
           <h2 className="text-lg font-semibold text-white">Change Owner</h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-800 hover:text-white transition"
+            className="rounded-lg p-2 text-ink-2 hover:bg-raised hover:text-white transition"
           >
             <HiXMark className="w-5 h-5" />
           </button>
         </div>
 
         <div className="p-4 sm:p-6 space-y-4">
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-ink-2">
             Changing owner for{" "}
             <span className="text-white font-semibold">{mediaIds.length}</span>{" "}
             {mediaIds.length === 1 ? "photo" : "photos"}
           </p>
 
           <div>
-            <label className="block text-sm font-medium text-zinc-300 mb-2">
+            <label className="block text-sm font-medium text-ink-2 mb-2">
               Search existing user
             </label>
             <div className="relative">
-              <HiUser className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+              <HiUser className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-ink" />
               <input
                 ref={inputRef}
                 type="text"
                 value={query}
                 onChange={(e) => handleQueryChange(e.target.value)}
                 placeholder="Search by name or handle..."
-                className="w-full rounded-xl border border-zinc-700 bg-zinc-800 pl-10 pr-4 py-3 text-white placeholder-zinc-500 focus:border-red-600 focus:outline-none"
+                className="w-full rounded-xl border border-line bg-raised pl-10 pr-4 py-3 text-white placeholder:text-ink-3 "
                 disabled={!!resolvedSlackIdOnly}
               />
             </div>
@@ -217,15 +217,15 @@ export default function ChangeOwnerModal({
             )}
 
             {searchResults.length > 0 && (
-              <div className="mt-2 border border-zinc-700 rounded-xl overflow-hidden">
+              <div className="mt-2 border border-line rounded-xl overflow-hidden">
                 {searchResults.map((u) => (
                   <button
                     key={u.id}
                     type="button"
                     onClick={() => handleSelectUser(u)}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-zinc-800 transition border-b border-zinc-800 last:border-b-0"
+                    className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-raised transition border-b border-line last:border-b-0"
                   >
-                    <div className="w-8 h-8 rounded-full bg-zinc-700 flex items-center justify-center text-white text-sm font-medium">
+                    <div className="w-8 h-8 rounded-full bg-hover flex items-center justify-center text-white text-sm font-medium">
                       {u.name.charAt(0)}
                     </div>
                     <div>
@@ -233,11 +233,11 @@ export default function ChangeOwnerModal({
                         {u.name}
                       </div>
                       {u.handle && (
-                        <div className="text-zinc-400 text-xs">@{u.handle}</div>
+                        <div className="text-ink-2 text-xs">@{u.handle}</div>
                       )}
                     </div>
                     {selectedUser?.id === u.id && (
-                      <HiCheck className="w-5 h-5 text-red-600 ml-auto" />
+                      <HiCheck className="w-5 h-5 text-danger ml-auto" />
                     )}
                   </button>
                 ))}
@@ -246,13 +246,13 @@ export default function ChangeOwnerModal({
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="flex-1 h-px bg-zinc-800" />
-            <span className="text-xs text-zinc-500">OR</span>
-            <div className="flex-1 h-px bg-zinc-800" />
+            <div className="flex-1 h-px bg-raised" />
+            <span className="text-xs text-ink">OR</span>
+            <div className="flex-1 h-px bg-raised" />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-zinc-300 mb-2">
+            <label className="block text-sm font-medium text-ink-2 mb-2">
               Enter Slack ID
             </label>
             <div className="flex gap-2">
@@ -265,14 +265,14 @@ export default function ChangeOwnerModal({
                   if (e.key === "Enter") handleResolveSlackId();
                 }}
                 placeholder="U01A2BC3DEF"
-                className="flex-1 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder-zinc-500 focus:border-red-600 focus:outline-none font-mono text-sm"
+                className="flex-1 rounded-xl border border-line bg-raised px-4 py-3 text-white placeholder:text-ink-3 font-mono text-sm"
                 disabled={!!selectedUser}
               />
               <button
                 type="button"
                 onClick={handleResolveSlackId}
                 disabled={!slackIdInput.trim() || resolvingSlackId}
-                className="rounded-xl bg-zinc-700 px-4 py-3 text-sm font-medium text-white hover:bg-zinc-600 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                className="rounded-xl bg-hover px-4 py-3 text-sm font-medium text-white hover:bg-hover disabled:opacity-50 disabled:cursor-not-allowed transition"
               >
                 {resolvingSlackId ? "..." : "Look up"}
               </button>
@@ -280,7 +280,7 @@ export default function ChangeOwnerModal({
 
             {resolvedSlackUser && (
               <div className="mt-2 px-4 py-3 border border-green-800 bg-green-900/30 rounded-xl">
-                <div className="text-sm text-green-400 font-medium">
+                <div className="text-sm text-hc-green font-medium">
                   User found: {resolvedSlackUser.name}
                   {resolvedSlackUser.handle &&
                     ` (@${resolvedSlackUser.handle})`}
@@ -294,7 +294,7 @@ export default function ChangeOwnerModal({
             {resolvedSlackIdOnly && (
               <div className="mt-2 space-y-3">
                 <div className="px-4 py-3 border border-yellow-800 bg-yellow-900/30 rounded-xl">
-                  <div className="text-sm text-yellow-400">
+                  <div className="text-sm text-hc-yellow">
                     No user found with Slack ID{" "}
                     <code className="bg-yellow-900/50 px-1 py-0.5 rounded text-xs">
                       {resolvedSlackIdOnly}
@@ -310,13 +310,13 @@ export default function ChangeOwnerModal({
                     type="checkbox"
                     checked={showPlaceholder}
                     onChange={(e) => setShowPlaceholder(e.target.checked)}
-                    className="mt-1 h-4 w-4 rounded border-zinc-600 bg-zinc-800 text-red-600 focus:ring-red-600"
+                    className="mt-1 h-4 w-4 rounded border-line bg-raised text-danger "
                   />
                   <div>
                     <div className="text-sm text-white font-medium">
                       Pending Registration
                     </div>
-                    <div className="text-xs text-zinc-400 mt-1">
+                    <div className="text-xs text-ink-2 mt-1">
                       When off, the current owner stays visible. When on, the
                       photos will immediately show as owned by "Pending
                       Registration" until the user signs up.
@@ -328,7 +328,7 @@ export default function ChangeOwnerModal({
           </div>
 
           {error && (
-            <div className="px-4 py-3 bg-red-900/30 border border-red-800 rounded-xl text-sm text-red-400">
+            <div className="px-4 py-3 bg-accent/20 border border-accent rounded-xl text-sm text-danger">
               {error}
             </div>
           )}
@@ -337,7 +337,7 @@ export default function ChangeOwnerModal({
             type="button"
             onClick={handleSubmit}
             disabled={!canSubmit || submitting}
-            className="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:bg-zinc-700 disabled:text-zinc-500 disabled:cursor-not-allowed transition"
+            className="w-full rounded-xl bg-ink px-4 py-3 text-sm font-semibold text-outline hover:bg-white disabled:bg-hover disabled:text-ink disabled:cursor-not-allowed transition"
           >
             {submitting ? (
               <LoadingSpinner size="sm" label="Processing…" />

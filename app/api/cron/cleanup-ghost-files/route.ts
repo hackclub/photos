@@ -14,10 +14,10 @@ import {
   series,
 } from "@/lib/db/schema";
 import { acquireJobLease } from "@/lib/jobs/lease";
+import { pruneExpired } from "@/lib/jobs/prune";
 import { logger, serializeError } from "@/lib/logger";
 import { isGhostKey } from "@/lib/media/ghost-files";
 import { deleteFromS3Batch, s3Client } from "@/lib/media/s3";
-import { getRedisClient } from "@/lib/rate-limit";
 export const maxDuration = 300;
 // Media and its generated images share a UUID path, so cleanup can tell a
 // deleted photo's leftovers from files still owned by a live row.
@@ -30,11 +30,7 @@ export async function GET(req: NextRequest) {
   ) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
-  const lease = await acquireJobLease(
-    getRedisClient(),
-    "ghost-file-cleanup",
-    300,
-  );
+  const lease = await acquireJobLease("ghost-file-cleanup", 300);
   if (!lease) {
     return NextResponse.json(
       { error: "Ghost file cleanup is already running" },
@@ -177,6 +173,7 @@ export async function GET(req: NextRequest) {
       totalChecked += contents.length;
       continuationToken = response.NextContinuationToken;
     } while (continuationToken);
+    await pruneExpired();
     logger.info(
       {
         checked: totalChecked,

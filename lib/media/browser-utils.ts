@@ -25,7 +25,8 @@ export interface UploadFile {
   /** Object URL for a local preview ("" when none is available). */
   preview: string;
   status: UploadStatus;
-  progress: number;
+  /** performance.now() when it was done. */
+  finishedAt?: number;
   error?: string;
   abortController?: AbortController;
   eventId: string;

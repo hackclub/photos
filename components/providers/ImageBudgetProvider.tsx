@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useState } from "react";
 
 // Start conservatively during server rendering and until capabilities are known.
 const ImageBudgetContext = createContext(true);
@@ -11,7 +11,8 @@ export function ImageBudgetProvider({
   children: React.ReactNode;
 }) {
   const [constrained, setConstrained] = useState(true);
-  useEffect(() => {
+  // Before anything asks for a picture, or it would ask for two sizes.
+  useLayoutEffect(() => {
     const nav = navigator as Navigator & {
       deviceMemory?: number;
       connection?: EventTarget & { saveData?: boolean };

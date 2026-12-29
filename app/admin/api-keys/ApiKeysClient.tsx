@@ -7,6 +7,7 @@ import { AdminSearch, AdminToolbar } from "@/components/ui/AdminPageLayout";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { EmptyState } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { notify } from "@/components/ui/notify";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { logger } from "@/lib/client-logger";
 
@@ -57,11 +58,11 @@ export default function ApiKeyList({ initialKeys }: { initialKeys: ApiKey[] }) {
         );
         setRevokingId(null);
       } else {
-        alert("Failed to revoke API key");
+        notify("Couldn't delete that key");
       }
     } catch (error) {
       logger.error("Error revoking key:", error);
-      alert("An error occurred");
+      notify("That didn't work. Try again.");
     } finally {
       setIsRevoking(false);
     }
@@ -77,7 +78,7 @@ export default function ApiKeyList({ initialKeys }: { initialKeys: ApiKey[] }) {
       </AdminToolbar>
 
       {filteredKeys.length === 0 ? (
-        <div className="rounded-panel border border-line">
+        <div className="rounded-panel bg-surface">
           <EmptyState
             title="No API keys found"
             description={
@@ -86,8 +87,8 @@ export default function ApiKeyList({ initialKeys }: { initialKeys: ApiKey[] }) {
           />
         </div>
       ) : (
-        <div className="rounded-panel border border-line text-sm">
-          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+        <div className="rounded-panel bg-surface text-sm">
+          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-[13px] text-ink-2">
             <span className="flex-1">Key</span>
             <span className="hidden w-40 md:block">User</span>
             <span className="hidden w-32 sm:block">Permissions</span>
@@ -106,12 +107,12 @@ export default function ApiKeyList({ initialKeys }: { initialKeys: ApiKey[] }) {
                   >
                     {key.name || "Unnamed key"}
                     {key.isRevoked ? (
-                      <span className="ml-2 text-xs no-underline text-red-400">
+                      <span className="ml-2 text-xs no-underline text-danger">
                         Revoked
                       </span>
                     ) : null}
                   </p>
-                  <p className="truncate font-mono text-xs text-ink-3">
+                  <p className="truncate font-mono text-[13px] text-ink-2">
                     {key.key}
                   </p>
                   {key.note ? (
@@ -123,7 +124,7 @@ export default function ApiKeyList({ initialKeys }: { initialKeys: ApiKey[] }) {
                   <div className="min-w-0">
                     <p className="truncate text-ink-2">{key.user.name}</p>
                     {key.user.handle ? (
-                      <p className="truncate text-xs text-ink-3">
+                      <p className="truncate text-[13px] text-ink-2">
                         @{key.user.handle}
                       </p>
                     ) : null}

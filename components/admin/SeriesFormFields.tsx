@@ -4,12 +4,11 @@ import { checkSeriesSlugAvailability } from "@/app/actions/series";
 import {
   FormSection,
   SlugField,
-  slugify,
+  TitleFields,
   type Visibility,
   VisibilityPicker,
 } from "@/components/admin/form";
-import FormInput from "@/components/ui/FormInput";
-import FormTextarea from "@/components/ui/FormTextarea";
+import { slugify } from "@/lib/slug";
 
 export interface SeriesFormData {
   name: string;
@@ -34,59 +33,46 @@ export function SeriesFormFields({
 }) {
   return (
     <>
-      <FormSection
-        title="Details"
-        description="A folder groups related albums together."
+      <TitleFields
+        name={data.name}
+        description={data.description}
+        placeholder="Folder name"
+        error={errors.name}
+        onName={(value) =>
+          setData((prev) => ({
+            ...prev,
+            name: value,
+            // Follows the name until you write your own.
+            slug:
+              autoSlug && prev.slug === slugify(prev.name)
+                ? slugify(value)
+                : prev.slug,
+          }))
+        }
+        onDescription={(description) =>
+          setData((prev) => ({ ...prev, description }))
+        }
       >
-        <FormInput
-          label="Name"
-          name="name"
-          value={data.name}
-          onChange={(e) => {
-            const value = e.target.value;
-            setData((prev) => ({
-              ...prev,
-              name: value,
-              slug: autoSlug ? slugify(value) : prev.slug,
-            }));
-          }}
-          required
-          placeholder="Daydream 2025"
-          error={errors.name}
-        />
         <SlugField
           prefix="/series/"
           value={data.slug}
-          onChange={(value) => setData((prev) => ({ ...prev, slug: value }))}
+          onChange={(slug) => setData((prev) => ({ ...prev, slug }))}
           error={errors.slug}
           currentSlug={currentSlug}
           check={checkSeriesSlugAvailability}
-          hint={
-            autoSlug ? "Generated from the name. You can change it." : undefined
-          }
         />
-        <FormTextarea
-          label="Description"
-          name="description"
-          value={data.description}
-          onChange={(e) =>
-            setData((prev) => ({ ...prev, description: e.target.value }))
-          }
-          rows={3}
-          placeholder="What is this folder about?"
-        />
-      </FormSection>
+      </TitleFields>
 
-      <FormSection
-        title="Access"
-        description="Who can see this folder. Each album sets its own access too."
-      >
+      <FormSection title="Who can see it?">
         <VisibilityPicker
           value={data.visibility}
           onChange={(visibility) =>
             setData((prev) => ({ ...prev, visibility }))
           }
         />
+        <p className="text-sm text-ink-2">
+          Every album has its own setting too.
+        </p>
       </FormSection>
     </>
   );

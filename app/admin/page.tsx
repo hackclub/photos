@@ -24,9 +24,9 @@ function Stat({
 }) {
   const inner = (
     <>
-      <dt className="text-xs text-ink-3">{label}</dt>
+      <dt className="text-sm font-semibold text-ink-2">{label}</dt>
       <dd
-        className={`mt-0.5 text-sm font-medium tabular-nums ${alert ? "text-accent" : "text-ink"}`}
+        className={`lettering text-xl leading-tight ${alert ? "text-danger" : "text-ink"}`}
       >
         {value}
       </dd>
@@ -128,7 +128,7 @@ export default async function AdminDashboard() {
         }
       />
       <div className="px-4 sm:px-6">
-        <dl className="flex flex-wrap gap-x-10 gap-y-4 rounded-panel border border-line px-5 py-4">
+        <dl className="flex flex-wrap gap-x-10 gap-y-3 rounded-panel bg-surface px-5 py-3">
           <Stat label="Users" value={usersCount.toLocaleString()} />
           <Stat label="Albums" value={eventsCount.toLocaleString()} />
           <Stat label="Folders" value={seriesCount.toLocaleString()} />
@@ -148,12 +148,14 @@ export default async function AdminDashboard() {
           />
         </dl>
 
-        <div className="mb-3 mt-8 flex items-center justify-between">
-          <h2 className="text-sm font-medium text-ink">Recent uploads</h2>
+        <div className="mb-2 mt-6 flex items-center justify-between">
+          <h2 className="lettering text-2xl leading-tight text-ink">
+            Recent uploads
+          </h2>
           <Link
             prefetch={false}
             href="/"
-            className="text-sm text-ink-2 hover:text-ink"
+            className="text-[15px] font-bold text-ink-2 hover:text-ink"
           >
             View all
           </Link>
@@ -166,7 +168,7 @@ export default async function AdminDashboard() {
                 key={item.id}
                 href={`/events/${item.event.slug}`}
                 title={`${item.event.name} · ${item.uploadedBy.name}`}
-                className="relative block aspect-square overflow-hidden rounded-md bg-surface"
+                className="relative photo-tile block aspect-square overflow-hidden rounded-lg bg-surface"
               >
                 <Photo
                   src={getMediaThumbnailUrl(item.id, "sm", null, "none")}
@@ -177,7 +179,7 @@ export default async function AdminDashboard() {
             ))}
           </div>
         ) : (
-          <p className="rounded-panel border border-line py-12 text-center text-sm text-ink-3">
+          <p className="rounded-panel bg-surface py-12 text-center text-sm text-ink-3">
             No uploads yet
           </p>
         )}

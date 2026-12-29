@@ -7,7 +7,7 @@ import { media } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
 import { type ExifData, extractExifData } from "./exif";
 import { createSharp, MAX_BUFFERED_IMAGE_BYTES } from "./image-processing";
-import { S3_BUCKET_NAME, s3Client, uploadToS3 } from "./s3";
+import { deleteFromS3Batch, S3_BUCKET_NAME, s3Client, uploadToS3 } from "./s3";
 import { isMissingObject } from "./storage-errors";
 
 /**
@@ -35,9 +35,22 @@ const withSlot = createLimiter(3, 64, "Derivative generation", "derivs-v2");
 
 const globalState = globalThis as typeof globalThis & {
   __photosDerivativeFlights?: Map<string, Promise<string>>;
+  __photosKnownDerivatives?: Map<string, number>;
 };
 globalState.__photosDerivativeFlights ??= new Map();
 const flights = globalState.__photosDerivativeFlights;
+
+// A gallery asks for the same thumbnails over and over. Remembering which ones
+// exist for a few minutes saves a storage round trip on each of them.
+const KNOWN_TTL_MS = 5 * 60_000;
+const KNOWN_MAX = 20_000;
+globalState.__photosKnownDerivatives ??= new Map();
+const known = globalState.__photosKnownDerivatives;
+
+function remember(key: string) {
+  if (known.size >= KNOWN_MAX) known.clear();
+  known.set(key, Date.now() + KNOWN_TTL_MS);
+}
 
 export function derivativeKey(
   mediaId: string,
@@ -114,7 +127,8 @@ export async function encodeDerivative(
 
 export async function ensureDerivative(options: {
   mediaId: string;
-  sourceKey: string;
+  /** A function is only called when the file has to be built. */
+  sourceKey: string | (() => Promise<string>);
   tag: string;
   kind: DerivativeKind;
   sourceBuffer?: Buffer;
@@ -122,17 +136,24 @@ export async function ensureDerivative(options: {
 }): Promise<string> {
   const { mediaId, sourceKey, tag, kind, sourceBuffer, force } = options;
   const key = derivativeKey(mediaId, tag, kind);
+  if (!force && (known.get(key) ?? 0) > Date.now()) return key;
   const inFlight = flights.get(key);
   if (inFlight) return await inFlight;
 
   const flight = (async () => {
-    if (!force && (await objectExists(key))) return key;
+    if (!force && (await objectExists(key))) {
+      remember(key);
+      return key;
+    }
+    // Resolved before taking a slot: building the source needs one too.
+    const from = typeof sourceKey === "string" ? sourceKey : await sourceKey();
     await withSlot(async () => {
-      const source = sourceBuffer ?? (await readObject(sourceKey));
+      const source = sourceBuffer ?? (await readObject(from));
       const { data } = await encodeDerivative(source, kind);
       await uploadToS3(data, key, "image/jpeg");
       if (kind === "t") await storeImagePlaceholder(mediaId, data, tag);
     });
+    remember(key);
     return key;
   })();
   flights.set(key, flight);
@@ -193,6 +214,52 @@ export async function storeImagePlaceholder(
 }
 
 const BLUR_TAGS = ["none", "pending", "approved", "rejected"];
+const SUPERSEDED_BLUR_TAGS = ["none", "pending", "rejected"];
+
+/**
+ * Drops every derivative from before a blur was applied. The visible photo is
+ * the approved copy; a signed URL for the unblurred file must 404 immediately,
+ * not keep working until it expires.
+ */
+export async function dropSupersededDerivatives(mediaId: string) {
+  const keys = SUPERSEDED_BLUR_TAGS.flatMap((tag) =>
+    (["s", "t", "d"] as const).map((kind) => derivativeKey(mediaId, tag, kind)),
+  );
+  for (const key of keys) known.delete(key);
+  await deleteFromS3Batch(keys);
+}
+
+/** Builds the grid and lightbox sizes of a photo that was just blurred. */
+export async function publishApprovedDerivatives(
+  mediaId: string,
+  sourceKey: string,
+  sourceBuffer?: Buffer,
+) {
+  await dropSupersededDerivatives(mediaId);
+  const source = sourceBuffer ?? (await readObject(sourceKey));
+  await ensureDerivative({
+    mediaId,
+    sourceKey,
+    tag: "approved",
+    kind: "t",
+    sourceBuffer: source,
+  });
+  await Promise.all([
+    ensureDerivative({
+      mediaId,
+      sourceKey,
+      tag: "approved",
+      kind: "d",
+      sourceBuffer: source,
+    }),
+    ensureDerivative({
+      mediaId,
+      sourceKey: derivativeKey(mediaId, "approved", "t"),
+      tag: "approved",
+      kind: "s",
+    }),
+  ]);
+}
 
 /** Every derivative object a media item can have (all blur states). */
 export function allDerivativeKeys(mediaId: string) {

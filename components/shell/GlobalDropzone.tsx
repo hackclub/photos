@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { shock } from "@/components/motion/physics";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useUpload } from "@/components/providers/UploadProvider";
+import { PICKED_EVENT } from "@/lib/media/pick-files";
 import { UploadDialog } from "./UploadDialog";
 
 const hasFiles = (event: DragEvent) =>
@@ -75,6 +77,14 @@ export function GlobalDropzone() {
     [addFiles],
   );
 
+  // "Upload" in the bar picks files; where they go is decided the same way.
+  useEffect(() => {
+    const onPicked = (event: Event) =>
+      handleFiles((event as CustomEvent<File[]>).detail);
+    window.addEventListener(PICKED_EVENT, onPicked);
+    return () => window.removeEventListener(PICKED_EVENT, onPicked);
+  }, [handleFiles]);
+
   useEffect(() => {
     if (!user) return;
     const reset = () => {
@@ -101,6 +111,7 @@ export function GlobalDropzone() {
       if (!hasFiles(event)) return;
       event.preventDefault();
       reset();
+      shock({ x: event.clientX, y: event.clientY }, 2.4);
       const dropped = Array.from(event.dataTransfer?.files ?? []);
       void filesFromDrop(event.dataTransfer?.items, dropped).then(handleFiles);
     };
@@ -121,20 +132,35 @@ export function GlobalDropzone() {
   if (!user) return null;
   return (
     <>
-      {dragging ? (
-        <div
-          aria-hidden
-          className="pointer-events-none fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4"
-        >
-          <div className="absolute inset-4 rounded-2xl border-2 border-dashed border-line-strong" />
-          <p className="relative text-lg font-medium text-ink">
-            Drop to upload
-          </p>
-        </div>
-      ) : null}
+      {dragging ? <DropPoster /> : null}
       {pending ? (
-        <UploadDialog initialFiles={pending} onClose={() => setPending(null)} />
+        <UploadDialog files={pending} onClose={() => setPending(null)} />
       ) : null}
     </>
+  );
+}
+
+/** The whole window is the target; the page stays visible behind it. */
+function DropPoster() {
+  const [album, setAlbum] = useState<string | null>(null);
+  useEffect(() => {
+    setAlbum(
+      document
+        .querySelector("[data-upload-album]")
+        ?.getAttribute("data-upload-album-name") ?? null,
+    );
+  }, []);
+  return (
+    <div
+      aria-hidden
+      className="scrim pointer-events-none fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/80 p-6 text-center"
+    >
+      <p className="lettering text-balance text-4xl text-ink sm:text-5xl">
+        Let go!
+      </p>
+      <p className="mt-2 text-balance text-lg text-ink-2">
+        {album ? `They'll go in ${album}` : "You can pick the album after"}
+      </p>
+    </div>
   );
 }

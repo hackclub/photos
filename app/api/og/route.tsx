@@ -54,7 +54,15 @@ function withTimeout<T>(promise: Promise<T>, ms = STEP_TIMEOUT_MS): Promise<T> {
   ]).finally(() => clearTimeout(timer));
 }
 
-/** Reads (generating if needed) a derivative and returns it as a JPEG data URL. */
+async function toImage(jpeg: Buffer): Promise<OgImage> {
+  const { width, height } = await createSharp(jpeg).metadata();
+  return {
+    src: `data:image/jpeg;base64,${jpeg.toString("base64")}`,
+    aspect: width && height ? width / height : 1.5,
+  };
+}
+
+/** Reads (generating if needed) a derivative and returns it ready to draw. */
 async function loadImage(
   row: MediaRow,
   kind: DerivativeKind,
@@ -77,21 +85,15 @@ async function loadImage(
         .jpeg({ quality: 76 })
         .toBuffer();
     }
-    return `data:image/jpeg;base64,${buf.toString("base64")}`;
+    return await toImage(buf);
   } catch (error) {
     logger.warn({ mediaId: row.id, error }, "og image load failed");
     return null;
   }
 }
 
-async function loadImages(
-  rows: MediaRow[],
-  kind: DerivativeKind,
-  leadKind: DerivativeKind = kind,
-) {
-  const loaded = await Promise.all(
-    rows.map((r, i) => loadImage(r, i === 0 ? leadKind : kind)),
-  );
+async function loadImages(rows: MediaRow[], kind: DerivativeKind) {
+  const loaded = await Promise.all(rows.map((row) => loadImage(row, kind)));
   return loaded.filter((x): x is OgImage => !!x);
 }
 
@@ -128,15 +130,16 @@ function formatDate(date: Date | null | undefined) {
   });
 }
 
-const GATED: OgScene = brandScene({
-  title: "Hack Club Photos",
-  subtitle: "Sign in to view",
-});
+const GATED: OgScene = {
+  kind: "locked",
+  title: "Just for members",
+  subtitle: "Sign in to see it.",
+};
 
 async function sceneDefault(): Promise<OgScene> {
   const rows = await recentPublic(undefined, 6);
   const images = await loadImages(rows, "t");
-  return brandScene({ images: images.length >= 2 ? images : undefined });
+  return brandScene({ images });
 }
 
 async function sceneEvent(slug: string): Promise<OgScene> {
@@ -144,15 +147,15 @@ async function sceneEvent(slug: string): Promise<OgScene> {
     where: eq(events.slug, slug),
   });
   if (event?.visibility !== "public") return GATED;
-  const rows = await recentPublic(eq(media.eventId, event.id), 3);
-  const images = await loadImages(rows, "t", "d");
+  const rows = await recentPublic(eq(media.eventId, event.id), 4);
+  const images = await loadImages(rows, "t");
   const place =
     event.location ||
     [event.locationCity, event.locationCountry].filter(Boolean).join(", ");
   const subtitle =
-    [formatDate(event.eventDate), place].filter(Boolean).join(" · ") ||
-    "Photo album";
-  return { kind: "mosaic", images, title: event.name, subtitle };
+    [formatDate(event.eventDate), place].filter(Boolean).join(", ") ||
+    undefined;
+  return { kind: "pile", images, title: event.name, subtitle };
 }
 
 async function sceneSeries(slug: string): Promise<OgScene> {
@@ -168,12 +171,12 @@ async function sceneSeries(slug: string): Promise<OgScene> {
     );
   const ids = albums.map((a) => a.id);
   const rows = ids.length
-    ? await recentPublic(inArray(media.eventId, ids), 3)
+    ? await recentPublic(inArray(media.eventId, ids), 4)
     : [];
-  const images = await loadImages(rows, "t", "d");
+  const images = await loadImages(rows, "t");
   const n = albums.length;
   return {
-    kind: "mosaic",
+    kind: "pile",
     images,
     title: folder.name,
     subtitle: `${n} ${n === 1 ? "album" : "albums"}`,
@@ -204,14 +207,15 @@ async function scenePhoto(id: string): Promise<OgScene> {
     return {
       kind: "locked",
       title: "Private photo",
-      subtitle: "Sign in to view",
+      subtitle: "Sign in to see it.",
     };
   }
   const image = await loadMediaPreview(row);
   const date = formatDate(row.takenAt ?? row.uploadedAt);
+  const caption = row.caption?.trim();
   const details = {
-    title: row.caption?.trim() || row.filename,
-    subtitle: [row.eventName, date].filter(Boolean).join(" · "),
+    title: caption || row.eventName,
+    subtitle: [caption ? row.eventName : null, date].filter(Boolean).join(", "),
   };
   if (!image) return brandScene(details);
   return {
@@ -235,7 +239,7 @@ async function loadMediaPreview(row: MediaRow): Promise<OgImage | null> {
       })
       .jpeg({ quality: 76 })
       .toBuffer();
-    return `data:image/jpeg;base64,${image.toString("base64")}`;
+    return await toImage(image);
   } catch {
     return null;
   }
@@ -262,8 +266,8 @@ async function sceneShare(token: string): Promise<OgScene> {
     return GATED;
   const image = await loadMediaPreview(link.media);
   const details = {
-    title: link.media.caption?.trim() || link.media.filename,
-    subtitle: `Shared by ${getUserDisplayName(link.createdBy)} · ${link.media.event.name}`,
+    title: link.media.caption?.trim() || link.media.event.name,
+    subtitle: `${getUserDisplayName(link.createdBy)} sent you this`,
   };
   return image ? { kind: "photo", image, ...details } : brandScene(details);
 }
@@ -295,8 +299,8 @@ async function sceneUser(idOrHandle: string): Promise<OgScene> {
   const images = await loadImages(rows, "t");
   return brandScene({
     title: getUserDisplayName(user),
-    subtitle: user.bio || `@${user.handle || "user"} on Hack Club Photos`,
-    images: images.length >= 2 ? images : undefined,
+    subtitle: user.bio || (user.handle ? `@${user.handle}` : ""),
+    images,
   });
 }
 
@@ -327,9 +331,10 @@ async function buildScene(type?: string, id?: string): Promise<OgScene> {
   if (Object.hasOwn(OG_PAGES, type)) {
     const page = OG_PAGES[type as OgPage];
     if (type === "private") return GATED;
-    const images = ["albums", "folders", "map", "search"].includes(type)
-      ? await loadImages(await recentPublic(undefined, 6), "t")
-      : undefined;
+    const images =
+      type !== "admin"
+        ? await loadImages(await recentPublic(undefined, 6), "t")
+        : undefined;
     return brandScene({
       title: page.title,
       subtitle: page.description,

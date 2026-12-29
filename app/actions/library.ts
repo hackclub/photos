@@ -2,6 +2,7 @@
 
 import {
   and,
+  count,
   eq,
   exists,
   ilike,
@@ -13,6 +14,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { latestPhotosByEvent } from "@/lib/albums";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { leanMediaColumns } from "@/lib/db/lean-columns";
@@ -306,8 +308,9 @@ export async function getLibraryPage(
     }
   }
   if (filters.camera?.trim()) {
+    const camPattern = `%${filters.camera.trim().replace(/[%_]/g, "\\$&")}%`;
     conditions.push(
-      sql`concat_ws(' ', ${media.exifData}->>'Make', ${media.exifData}->>'make', ${media.exifData}->>'Model', ${media.exifData}->>'model') ilike ${`%${filters.camera.trim()}%`}`,
+      sql`(coalesce(${media.exifData}->>'Make', '') || ' ' || coalesce(${media.exifData}->>'make', '') || ' ' || coalesce(${media.exifData}->>'Model', '') || ' ' || coalesce(${media.exifData}->>'model', '')) ilike ${camPattern}`,
     );
   }
   if (filters.orientation === "portrait") {
@@ -457,6 +460,8 @@ export type UploadTarget = {
   name: string;
   slug: string;
   eventDate: string | null;
+  /** Its newest photo. */
+  cover: string | null;
 };
 
 export type LibraryLivePage = LibraryPage & {
@@ -540,22 +545,93 @@ export async function getUploadTargets(): Promise<UploadTarget[]> {
             (b.eventDate?.getTime() ?? 0) - (a.eventDate?.getTime() ?? 0),
         );
 
+  const latest = await latestPhotosByEvent(
+    rows.map((event) => event.id),
+    1,
+  );
   return rows.map((event) => ({
     id: event.id,
     name: event.name,
     slug: event.slug,
     eventDate: event.eventDate ? event.eventDate.toISOString() : null,
+    cover: latest.get(event.id)?.[0]?.src ?? null,
   }));
 }
 
 /** A single photo, for deep links to photos outside the loaded page. */
-export async function getLibraryItem(id: string): Promise<MediaItem | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+export type TimelineMonth = {
+  /** YYYY-MM */
+  month: string;
+  count: number;
+};
+
+/** How many photos each month holds, newest first, for "jump to date". */
+export async function getTimeline(
+  scope: LibraryScope,
+  source: "taken" | "uploaded" = "taken",
+): Promise<TimelineMonth[]> {
   const session = await getSession();
   const ctx = await getUserContext(session?.id);
-  if (ctx?.isBanned) return null;
-  const row = await db.query.media.findFirst({
-    where: eq(media.id, id),
+  if (ctx?.isBanned) return [];
+  const all = await db.query.events.findMany({
+    columns: { id: true, visibility: true, seriesId: true },
+    where:
+      scope.kind === "event"
+        ? eq(events.id, scope.eventId)
+        : scope.kind === "series"
+          ? eq(events.seriesId, scope.seriesId)
+          : undefined,
+  });
+  const eventIds =
+    scope.kind === "event"
+      ? all[0] && (await can(ctx, "view", "event", all[0]))
+        ? [all[0].id]
+        : []
+      : [...(await getAccessibleEventIds(ctx?.id, all))];
+  if (eventIds.length === 0) return [];
+
+  const date = source === "uploaded" ? sql`${media.uploadedAt}` : sortKey;
+  const month = sql<string>`to_char(${date}, 'YYYY-MM')`;
+  const conditions = [
+    inArray(media.eventId, eventIds),
+    or(isNull(media.blurStatus), ne(media.blurStatus, "pending")),
+  ];
+  if (scope.kind === "uploads") {
+    conditions.push(eq(media.uploadedById, scope.userId));
+  } else if (scope.kind === "likes") {
+    conditions.push(
+      inArray(
+        media.id,
+        db
+          .select({ id: mediaLikes.mediaId })
+          .from(mediaLikes)
+          .where(eq(mediaLikes.userId, scope.userId)),
+      ),
+    );
+  } else if (scope.kind === "mentions") {
+    conditions.push(inArray(media.id, taggedMediaIds([scope.userId])));
+  }
+  return db
+    .select({ month, count: sql<number>`count(*)::int` })
+    .from(media)
+    .where(and(...conditions))
+    .groupBy(sql`1`)
+    .orderBy(sql`1 desc`);
+}
+
+export async function getLibraryItem(id: string): Promise<MediaItem | null> {
+  return (await getLibraryItems([id]))[0] ?? null;
+}
+
+/** These photos, in this order, minus any you're not allowed to see. */
+export async function getLibraryItems(ids: string[]): Promise<MediaItem[]> {
+  const wanted = ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 60);
+  if (wanted.length === 0) return [];
+  const session = await getSession();
+  const ctx = await getUserContext(session?.id);
+  if (ctx?.isBanned) return [];
+  const rows = await db.query.media.findMany({
+    where: inArray(media.id, wanted),
     columns: leanMediaColumns,
     extras: {
       blurDataURL: sql<string | null>`${media.metadata}->>'blurDataURL'`.as(
@@ -586,14 +662,33 @@ export async function getLibraryItem(id: string): Promise<MediaItem | null> {
       },
     },
   });
-  if (!row?.event || row.blurStatus === "pending") return null;
-  const accessible = await getAccessibleEventIds(ctx?.id, [row.event]);
-  if (!accessible.has(row.event.id)) return null;
-  const [withPermissions] = await augmentMediaWithPermissions(session?.id, [
-    row,
+  const found = rows.filter((row) => row.event && row.blurStatus !== "pending");
+  const accessible = await getAccessibleEventIds(ctx?.id, [
+    ...new Map(found.map((row) => [row.event.id, row.event])).values(),
   ]);
-  const likeCount = await db.$count(mediaLikes, eq(mediaLikes.mediaId, id));
-  return toClientMedia({ ...withPermissions, likeCount });
+  const visible = found.filter((row) => accessible.has(row.event.id));
+  if (visible.length === 0) return [];
+  const [withPermissions, likes] = await Promise.all([
+    augmentMediaWithPermissions(session?.id, visible),
+    db
+      .select({ id: mediaLikes.mediaId, n: count() })
+      .from(mediaLikes)
+      .where(
+        inArray(
+          mediaLikes.mediaId,
+          visible.map((row) => row.id),
+        ),
+      )
+      .groupBy(mediaLikes.mediaId),
+  ]);
+  const likeCounts = new Map(likes.map((row) => [row.id, row.n]));
+  const byId = new Map(
+    withPermissions.map((row) => [
+      row.id,
+      toClientMedia({ ...row, likeCount: likeCounts.get(row.id) ?? 0 }),
+    ]),
+  );
+  return wanted.flatMap((id) => byId.get(id) ?? []);
 }
 
 export type Suggestion = {

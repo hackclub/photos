@@ -125,6 +125,7 @@ export async function getSharedMedia(
                 id: true,
                 name: true,
                 slug: true,
+                visibility: true,
                 allowPublicSharing: true,
               },
             },

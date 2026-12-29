@@ -31,7 +31,7 @@ function resourceLabel(type: string) {
   return RESOURCE_LABELS[type] ?? type;
 }
 function actionTone(action: string) {
-  return action === "delete" || action === "ban" ? "text-red-400" : "text-ink";
+  return action === "delete" || action === "ban" ? "text-danger" : "text-ink";
 }
 function JsonViewer({ data }: { data: any }) {
   if (!data) return <span className="text-ink-3">null</span>;
@@ -128,15 +128,15 @@ export function AuditClient({
       </AdminToolbar>
 
       {logs.length === 0 ? (
-        <div className="rounded-panel border border-line">
+        <div className="rounded-panel bg-surface">
           <EmptyState
             title="No logs found"
             description="Nothing matches your search."
           />
         </div>
       ) : (
-        <div className="rounded-panel border border-line text-sm">
-          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+        <div className="rounded-panel bg-surface text-sm">
+          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-[13px] text-ink-2">
             <span className="w-36">Time</span>
             <span className="w-40 sm:w-52">User</span>
             <span className="w-24">Action</span>
@@ -150,7 +150,7 @@ export function AuditClient({
                 onClick={() => setSelectedLog(log)}
                 className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface"
               >
-                <span className="w-36 shrink-0 font-mono text-xs text-ink-3">
+                <span className="w-36 shrink-0 font-mono text-[13px] text-ink-2">
                   {format(new Date(log.createdAt), "yyyy-MM-dd HH:mm:ss")}
                 </span>
                 <span className="w-40 shrink-0 truncate text-ink-2 sm:w-52">
@@ -162,7 +162,7 @@ export function AuditClient({
                   {log.action}
                   {log.details?.viaApiKey ? (
                     <span
-                      className="ml-1 text-xs text-ink-3"
+                      className="ml-1 text-[13px] text-ink-2"
                       title={`Via API key: ${log.details.apiKeyName || "Unnamed"}`}
                     >
                       API
@@ -172,7 +172,7 @@ export function AuditClient({
                 <span className="min-w-0 flex-1 truncate text-ink-2">
                   {resourceLabel(log.resourceType)}
                   {log.resourceId ? (
-                    <span className="ml-1.5 font-mono text-xs text-ink-3">
+                    <span className="ml-1.5 font-mono text-[13px] text-ink-2">
                       {log.resourceId.substring(0, 8)}
                     </span>
                   ) : null}
@@ -181,7 +181,7 @@ export function AuditClient({
             ))}
           </div>
           <div className="flex items-center justify-between border-t border-line px-4 py-3">
-            <p className="text-xs text-ink-3">
+            <p className="text-[13px] text-ink-2">
               Showing {logs.length} of {totalCount}
             </p>
             {logs.length < totalCount ? (
@@ -202,10 +202,10 @@ export function AuditClient({
       )}
 
       {selectedLog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface">
+        <div className="fixed inset-0 z-50 flex items-center justify-center scrim bg-black/75 p-4">
+          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden sheet rounded-[28px] bg-surface shadow-2xl">
             <div className="flex items-center justify-between border-b border-line px-5 py-4">
-              <h3 className="text-base font-semibold text-ink">
+              <h3 className="lettering text-2xl leading-tight text-ink">
                 Audit log entry
                 <span
                   className={`ml-2 text-sm font-normal ${actionTone(selectedLog.action)}`}
@@ -228,7 +228,7 @@ export function AuditClient({
                   <p className="text-sm text-ink">
                     {selectedLog.details.apiKeyName || "Unnamed key"}
                   </p>
-                  <p className="font-mono text-xs text-ink-3">
+                  <p className="font-mono text-[13px] text-ink-2">
                     ID: {selectedLog.details.apiKeyId}
                   </p>
                 </DetailBlock>
@@ -237,7 +237,7 @@ export function AuditClient({
                 <DetailBlock title="User">
                   <p className="text-sm text-ink">{selectedLog.user.name}</p>
                   <p className="text-xs text-ink-2">{selectedLog.user.email}</p>
-                  <p className="mt-1 font-mono text-xs text-ink-3">
+                  <p className="mt-1 font-mono text-[13px] text-ink-2">
                     ID: {selectedLog.user.id}
                   </p>
                 </DetailBlock>
@@ -263,7 +263,7 @@ export function AuditClient({
                 <p className="text-sm text-ink">
                   {resourceLabel(selectedLog.resourceType)}
                   {selectedLog.resourceId ? (
-                    <span className="ml-2 font-mono text-xs text-ink-3">
+                    <span className="ml-2 font-mono text-[13px] text-ink-2">
                       {selectedLog.resourceId}
                     </span>
                   ) : null}
@@ -294,8 +294,8 @@ function DetailBlock({
 }) {
   return (
     <div>
-      <h4 className="mb-1.5 text-xs text-ink-3">{title}</h4>
-      <div className="rounded-ctl border border-line bg-canvas p-3">
+      <h4 className="mb-1.5 text-[13px] text-ink-2">{title}</h4>
+      <div className="rounded-ctl border-2 border-transparent bg-raised p-3">
         {children}
       </div>
     </div>

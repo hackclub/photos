@@ -2,11 +2,14 @@
 
 import { format } from "date-fns";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createApiKey, revokeApiKey } from "@/app/actions/api-keys";
-import FormInput from "@/components/ui/FormInput";
+import { HangingKey } from "@/components/developer/HangingKey";
+import { TryIt } from "@/components/developer/TryIt";
+import { still } from "@/components/motion/flights";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 import { Button } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { Switch } from "@/components/ui/Switch";
 
 interface ApiKey {
   id: string;
@@ -22,240 +25,222 @@ export default function DeveloperDashboard({
   initialKeys,
   isGlobalAdmin,
   loadError,
+  album,
 }: {
   initialKeys: ApiKey[];
   isGlobalAdmin: boolean;
   loadError?: string;
+  /** A public album to use in examples. */
+  album: string | null;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [note, setNote] = useState("");
   const [canUpload, setCanUpload] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [createdKey, setCreatedKey] = useState<string | null>(null);
-  const [pending, setPending] = useState<string | null>(null);
+  const [secret, setSecret] = useState<string | null>(null);
+  const [hidden, setHidden] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [doomed, setDoomed] = useState<ApiKey | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const wall = useRef<HTMLUListElement>(null);
 
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
+  async function create(event: React.FormEvent) {
+    event.preventDefault();
     if (!name.trim() || pending) return;
-    if (
-      (canUpload || isAdmin) &&
-      !window.confirm(
-        isAdmin
-          ? "This key can access private content, upload, edit and delete media as a global admin. Keep it secret. Create key?"
-          : "This key can upload to albums you can upload to. You are responsible for its uploads. Keep it secret. Create key?",
-      )
-    )
-      return;
-    setPending("create");
+    setPending(true);
     setError("");
     try {
       const result = await createApiKey(
         name.trim(),
         canUpload || isAdmin,
-        note.trim(),
+        "",
         isAdmin,
       );
       if (!result.success || !result.key) {
-        setError(result.error || "Could not create the key. Try again.");
+        setError("Couldn't make the key. Try again?");
         return;
       }
-      setCreatedKey(result.key);
+      setSecret(result.key);
+      setHidden(false);
       setCopied(false);
       setName("");
-      setNote("");
       setCanUpload(false);
       setIsAdmin(false);
       router.refresh();
     } catch {
-      setError(
-        "Could not create the key. Check your connection and try again.",
-      );
+      setError("Couldn't make the key. Try again?");
     } finally {
-      setPending(null);
+      setPending(false);
     }
   }
 
-  async function revoke(key: ApiKey) {
-    if (
-      pending ||
-      !window.confirm(
-        `Revoke “${key.name || "Untitled key"}”? Apps using it will stop working. This cannot be undone.`,
-      )
-    )
-      return;
-    setPending(key.id);
+  async function remove(key: ApiKey) {
+    setDoomed(null);
     setError("");
+    const node = wall.current?.querySelector<HTMLElement>(
+      `[data-key="${key.id}"]`,
+    );
+    // Off the hook and down behind everything.
+    const fall =
+      node && !still()
+        ? node.animate(
+            [
+              { translate: "0 0", rotate: "0deg", opacity: 1 },
+              { translate: "0 -14px", rotate: "-9deg", offset: 0.2 },
+              { translate: "24px 70vh", rotate: "75deg", opacity: 0 },
+            ],
+            { duration: 560, easing: "ease-in", fill: "forwards" },
+          )
+        : null;
+    const back = () => {
+      fall?.cancel();
+      setError("Couldn't delete that key. Try again?");
+    };
     try {
-      const result = await revokeApiKey(key.id);
-      if (!result.success)
-        setError(result.error || "Could not revoke the key. Try again.");
+      const [result] = await Promise.all([
+        revokeApiKey(key.id),
+        fall?.finished,
+      ]);
+      if (!result.success) back();
       else router.refresh();
     } catch {
-      setError(
-        "Could not revoke the key. Check your connection and try again.",
-      );
-    } finally {
-      setPending(null);
+      back();
     }
   }
 
   async function copy() {
-    if (!createdKey) return;
+    if (!secret) return;
     try {
-      await navigator.clipboard.writeText(createdKey);
+      await navigator.clipboard.writeText(secret);
       setCopied(true);
     } catch {
-      setError("Clipboard unavailable. Select the key and copy it manually.");
+      setError("Couldn't copy it. Select it and copy it yourself.");
     }
   }
 
   return (
-    <section aria-labelledby="api-keys-title" className="space-y-4">
-      <div>
-        <h2 id="api-keys-title" className="text-base font-semibold text-ink">
-          API keys
-        </h2>
-        <p className="mt-1 text-sm text-ink-2">
-          Keep keys server-side. Never put them in a public repo or browser app.
-        </p>
-      </div>
-      {(error || loadError) && (
-        <p role="alert" className="text-sm text-red-400">
-          {error || loadError}
-        </p>
-      )}
-      {createdKey && (
-        <div className="rounded-panel border border-line-strong bg-raised p-4">
-          <p className="text-sm font-medium text-ink">Copy your new key now</p>
-          <p className="mt-1 text-sm text-ink-2">
-            This is the only time it will be shown.
+    <div className="space-y-12">
+      <section aria-label="Your keys">
+        {error || loadError ? (
+          <p role="alert" className="mb-3 text-sm text-danger">
+            {error || loadError}
           </p>
-          <code className="mt-3 block select-all break-all font-mono text-sm text-ink">
-            {createdKey}
-          </code>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={copy}>{copied ? "Copied" : "Copy key"}</Button>
+        ) : null}
+        {initialKeys.length ? (
+          <ul ref={wall} className="-mx-2 mb-6 flex flex-wrap gap-y-5">
+            {initialKeys.map((key) => (
+              <li
+                key={key.id}
+                data-key={key.id}
+                className="key-hook flex w-1/2 flex-col items-center px-2 text-center sm:w-44"
+              >
+                <HangingKey id={key.id} />
+                <p className="mt-1 max-w-full truncate text-[15px] font-semibold text-ink">
+                  {key.name || "No name"}
+                </p>
+                {key.note ? (
+                  <p className="max-w-full truncate text-[13px] text-ink-2">
+                    {key.note}
+                  </p>
+                ) : null}
+                <p className="text-[13px] text-ink-2">
+                  {key.isAdmin
+                    ? "Can do everything"
+                    : key.canUpload
+                      ? "Looks and uploads"
+                      : "Only looks"}
+                </p>
+                <p className="text-[13px] text-ink-3">
+                  {key.lastUsedAt
+                    ? `Used ${format(new Date(key.lastUsedAt), "MMM d")}`
+                    : `Made ${format(new Date(key.createdAt), "MMM d")}`}
+                </p>
+                <button
+                  type="button"
+                  aria-label={`Delete ${key.name || "this key"}`}
+                  onClick={() => setDoomed(key)}
+                  className="mt-1 h-9 rounded-full px-3 text-[13px] font-semibold text-ink-3 hover:text-danger"
+                >
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {secret && !hidden ? (
+          <div className="animate-pop mb-6 rounded-panel bg-ink p-5 text-outline">
+            <p className="lettering text-2xl leading-tight">Copy it now</p>
+            <p className="mt-1 text-sm opacity-70">You only see it once.</p>
+            <code className="mt-4 block select-all break-all font-mono text-[15px] font-semibold">
+              {secret}
+            </code>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button onClick={copy}>{copied ? "Copied!" : "Copy"}</Button>
+              <button
+                type="button"
+                onClick={() => setHidden(true)}
+                className="h-10 rounded-full px-4 text-sm font-semibold"
+              >
+                Hide it
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        <form onSubmit={create} className="max-w-xl">
+          <div className="flex gap-2">
+            <input
+              aria-label="What's the key for?"
+              placeholder="What's the key for?"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              className="h-12 min-w-0 flex-1 rounded-full bg-raised px-5 text-[15px] text-ink placeholder:text-ink-3"
+            />
             <Button
-              onClick={() => {
-                setCreatedKey(null);
-                setCopied(false);
-              }}
+              type="submit"
+              variant="primary"
+              className="h-12 px-6"
+              disabled={pending || !name.trim()}
             >
-              Done, hide key
+              Make a key
             </Button>
           </div>
-          <output className="sr-only">
-            {copied ? "Key copied to clipboard" : ""}
-          </output>
-        </div>
-      )}
-      {initialKeys.length ? (
-        <ul className="divide-y divide-line border-y border-line">
-          {initialKeys.map((key) => (
-            <li
-              key={key.id}
-              className="flex items-start justify-between gap-4 py-4"
-            >
-              <div className="min-w-0 text-sm">
-                <p className="break-words font-medium text-ink">
-                  {key.name || "Untitled key"}
-                </p>
-                {key.note && (
-                  <p className="mt-0.5 break-words text-ink-2">{key.note}</p>
-                )}
-                <p className="mt-1 text-xs text-ink-2">
-                  {key.isAdmin
-                    ? "Global admin · Read + upload"
-                    : key.canUpload
-                      ? "Read + upload"
-                      : "Read only"}
-                </p>
-                <p className="mt-1 text-xs tabular-nums text-ink-3">
-                  Created {format(new Date(key.createdAt), "MMM d, yyyy")} ·{" "}
-                  {key.lastUsedAt
-                    ? `Last used ${format(new Date(key.lastUsedAt), "MMM d, yyyy")}`
-                    : "Never used"}
-                </p>
-              </div>
-              <Button
-                size="sm"
-                disabled={!!pending}
-                aria-label={`Revoke ${key.name || "untitled key"}`}
-                onClick={() => revoke(key)}
-              >
-                {pending === key.id ? (
-                  <LoadingSpinner size="sm" label="Revoking…" />
-                ) : (
-                  "Revoke"
-                )}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        !loadError && (
-          <p className="py-3 text-sm text-ink-3">
-            No keys yet. Create one to make your first request.
-          </p>
-        )
-      )}
-      <details className="rounded-panel border border-line bg-surface">
-        <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink">
-          Create a key
-        </summary>
-        <form onSubmit={create} className="space-y-4 px-4 pb-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormInput
-              label="Key name"
-              placeholder="Portfolio"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-            <FormInput
-              label="Note (optional)"
-              placeholder="Where will you use it?"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </div>
-          <label className="flex items-center gap-2 text-sm text-ink-2">
-            <input
-              type="checkbox"
-              className="size-4 accent-accent"
-              checked={canUpload || isAdmin}
-              disabled={isAdmin}
-              onChange={(e) => setCanUpload(e.target.checked)}
-            />
-            Allow uploads to albums you can upload to
-          </label>
-          {isGlobalAdmin && (
-            <label className="flex items-center gap-2 text-sm text-ink-2">
-              <input
-                type="checkbox"
-                className="size-4 accent-accent"
-                checked={isAdmin}
-                onChange={(e) => setIsAdmin(e.target.checked)}
+          {name.trim() ? (
+            <div className="animate-rise px-2 pt-2">
+              <Switch
+                label="Let it upload"
+                checked={canUpload || isAdmin}
+                disabled={isAdmin}
+                onChange={setCanUpload}
               />
-              Global admin access, including private content and deletion
-            </label>
-          )}
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={!!pending || !name.trim()}
-          >
-            {pending === "create" ? (
-              <LoadingSpinner size="sm" label="Creating…" />
-            ) : (
-              "Create key"
-            )}
-          </Button>
+              {isGlobalAdmin ? (
+                <Switch
+                  label="Let it do everything"
+                  hint="Private albums and deleting too."
+                  checked={isAdmin}
+                  onChange={setIsAdmin}
+                />
+              ) : null}
+            </div>
+          ) : null}
         </form>
-      </details>
-    </section>
+      </section>
+
+      <TryIt secret={secret} album={album} isAdmin={isGlobalAdmin} />
+
+      <ConfirmModal
+        isOpen={doomed !== null}
+        onClose={() => setDoomed(null)}
+        onConfirm={() => doomed && void remove(doomed)}
+        title="Delete this key?"
+        message={`Anything using "${doomed?.name || "it"}" stops working right away.`}
+        confirmText="Delete it"
+        cancelText="Keep it"
+        timerSeconds={0}
+        danger
+      />
+    </div>
   );
 }

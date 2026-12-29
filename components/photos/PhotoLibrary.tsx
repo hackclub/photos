@@ -7,6 +7,7 @@ import {
   IconUserEdit,
   IconX,
 } from "@tabler/icons-react";
+import dynamic from "next/dynamic";
 import {
   type ReactNode,
   useCallback,
@@ -15,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { bulkDeleteMedia } from "@/app/actions/bulk";
 import {
   getLibraryItem,
@@ -22,17 +24,25 @@ import {
   type LibraryScope,
 } from "@/app/actions/library";
 import { getDownloadUrl } from "@/app/actions/media";
-import IncludesMeDrawer from "@/components/face/IncludesMeDrawer";
 import ChangeOwnerModal from "@/components/media/ChangeOwnerModal";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 import { Button, EmptyState, IconButton } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { cn } from "@/lib/cn";
 import type { LibraryFilters, SortKey } from "@/lib/search/filters";
 import type { MediaItem } from "@/types/media";
 import { JustifiedGrid, type JustifiedGridHandle } from "./JustifiedGrid";
 import { Lightbox } from "./Lightbox";
-import { dayLabel, mediaDate } from "./layout";
-import { SortMenu } from "./SortMenu";
+import { clusterByAlbum } from "./layout";
+import { PickedStack } from "./PickedStack";
 import { useLiveLibrary } from "./useLiveLibrary";
+import { VIEW_TOOLS_ID, ViewMenu } from "./ViewMenu";
+
+// Camera, QR codes and all: only for people who press "Includes me".
+const IncludesMeDrawer = dynamic(
+  () => import("@/components/face/IncludesMeDrawer"),
+  { ssr: false },
+);
 
 type View = {
   filters: LibraryFilters;
@@ -54,14 +64,14 @@ export type PhotoLibraryProps = {
   initialPhotoId?: string | null;
   grouped?: boolean;
   empty?: { title: string; description?: string; action?: ReactNode };
-  /** Content rendered in the sticky toolbar's left slot. */
-  leading?: ReactNode;
+  /** The page's name and buttons, above the photos. */
+  lead?: ReactNode;
   /** Starting filters (e.g. from a search query). */
   filters?: LibraryFilters;
   /** Tapping a photo picks it (e.g. "Blur me") instead of opening it. */
   pickMode?: {
     marked: ReadonlySet<string>;
-    onPick: (item: MediaItem) => void;
+    onPick: (item: MediaItem, all: MediaItem[]) => void;
   };
 };
 
@@ -76,7 +86,7 @@ export function PhotoLibrary({
   initialPhotoId,
   grouped = true,
   empty,
-  leading,
+  lead,
   pickMode,
   filters: initialFilters,
 }: PhotoLibraryProps) {
@@ -88,16 +98,22 @@ export function PhotoLibrary({
     order: "desc",
   });
   const [loading, setLoading] = useState(false);
+  /** The list starts at a chosen month instead of the newest photo. */
+  const [jumped, setJumped] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openId, setOpenId] = useState<string | null>(null);
   const [origin, setOrigin] = useState<DOMRect | null>(null);
   const [ghostId, setGhostId] = useState<string | null>(null);
   const [extra, setExtra] = useState<MediaItem | null>(null);
   const [faceOpen, setFaceOpen] = useState(false);
+  /** Stays once opened, so a running search isn't thrown away. */
+  const [faceUsed, setFaceUsed] = useState(false);
   const [faceIds, setFaceIds] = useState<Set<string> | null>(null);
   const [ownerOpen, setOwnerOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [visibleDay, setVisibleDay] = useState<string | null>(null);
+  /** The top bar's place for this gallery's tools. */
+  const [toolSlot, setToolSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setToolSlot(document.getElementById(VIEW_TOOLS_ID)), []);
 
   const grid = useRef<JustifiedGridHandle | null>(null);
   const loadingRef = useRef(false);
@@ -105,10 +121,13 @@ export function PhotoLibrary({
   const generation = useRef(0);
   const scopeKey = JSON.stringify(scope);
 
-  const shown = useMemo(
-    () => (faceIds ? items.filter((item) => faceIds.has(item.id)) : items),
-    [items, faceIds],
-  );
+  const showGroups = grouped && view.sort !== "likes";
+  const showAlbum = scope.kind !== "event";
+  const dateSource = view.sort === "uploaded" ? "uploaded" : "taken";
+  const shown = useMemo(() => {
+    const list = faceIds ? items.filter((item) => faceIds.has(item.id)) : items;
+    return showGroups && showAlbum ? clusterByAlbum(list, dateSource) : list;
+  }, [items, faceIds, showGroups, showAlbum, dateSource]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scope is tracked through scopeKey
   const fetchPage = useCallback(
@@ -143,15 +162,16 @@ export function PhotoLibrary({
   }, [cursor, fetchPage, view]);
 
   const reload = useCallback(
-    async (next: View) => {
+    async (next: View, from: string | null = null) => {
       generation.current += 1;
       const mine = generation.current;
       loadingRef.current = true;
       setLoading(true);
       setFaceIds(null);
       try {
-        const page = await fetchPage(null, next);
+        const page = await fetchPage(from, next);
         if (mine !== generation.current) return;
+        grid.current?.willMove();
         setItems(page.items);
         setCursor(page.nextCursor);
         window.scrollTo({ top: 0 });
@@ -163,9 +183,22 @@ export function PhotoLibrary({
     [fetchPage],
   );
 
+  /** Restart the list at the end of a month (YYYY-MM), or at the newest. */
+  const jumpTo = useCallback(
+    async (month: string | null) => {
+      setJumped(month !== null);
+      if (!month) return reload(view);
+      const [year, index] = month.split("-").map(Number);
+      const end = Date.UTC(year, index, 1) - 1;
+      return reload(view, `${end}_ffffffff-ffff-ffff-ffff-ffffffffffff`);
+    },
+    [reload, view],
+  );
+
   const applyView = useCallback(
     (next: View) => {
       setView(next);
+      setJumped(false);
       void reload(next);
     },
     [reload],
@@ -179,6 +212,7 @@ export function PhotoLibrary({
     setCursor(initialCursor);
     setSelected(new Set());
     setFaceIds(null);
+    setJumped(false);
   }, [scopeKey, initialItems, initialCursor]);
 
   // ---- lightbox ------------------------------------------------------
@@ -215,7 +249,11 @@ export function PhotoLibrary({
   // a brief pause; the photo and lightbox controls update on every input.
   useEffect(() => {
     if (!openId) return;
-    const timer = setTimeout(() => syncUrl(openId), 150);
+    const timer = setTimeout(() => {
+      syncUrl(openId);
+      // Keep its place on the wall on screen, so it can fly back there.
+      grid.current?.reveal(openId);
+    }, 150);
     return () => clearTimeout(timer);
   }, [openId, syncUrl]);
 
@@ -274,6 +312,7 @@ export function PhotoLibrary({
 
   const removeIds = useCallback((ids: string[]) => {
     const gone = new Set(ids);
+    grid.current?.willMove();
     setItems((prev) => prev.filter((item) => !gone.has(item.id)));
     setExtra((prev) => (prev && gone.has(prev.id) ? null : prev));
     setSelected(new Set());
@@ -286,21 +325,18 @@ export function PhotoLibrary({
     setExtra((prev) => (prev?.id === id ? { ...prev, ...patch } : prev));
   }, []);
 
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const deleteSelected = async () => {
-    if (
-      !window.confirm(`Delete ${selected.size} item(s)? This can't be undone.`)
-    ) {
-      return;
-    }
+    setConfirmDelete(false);
     const ids = selectedItems.map((item) => item.id);
     const result = await bulkDeleteMedia(ids);
     if (result.success) removeIds(ids);
-    else setNotice(result.error ?? "Couldn't delete those items");
+    else setNotice(result.error ?? "Couldn't delete those");
   };
 
   const downloadSelected = async () => {
     if (selectedItems.length > 25) {
-      setNotice("Select up to 25 items to download at once.");
+      setNotice("25 at a time, please.");
       return;
     }
     for (const item of selectedItems) {
@@ -338,9 +374,12 @@ export function PhotoLibrary({
     order: view.order,
     viewerId: viewer?.id ?? null,
     currentIds: items.map((item) => item.id),
-    onItems: setItems,
+    onItems: (update) => {
+      grid.current?.willMove();
+      setItems(update);
+    },
     onResync: resyncLive,
-    enabled: !pickMode,
+    enabled: !pickMode && !jumped,
   });
 
   useEffect(() => {
@@ -360,86 +399,116 @@ export function PhotoLibrary({
   }, [selected.size, openId]);
 
   const selecting = pickMode ? true : selected.size > 0;
-  const showToolbar = !pickMode && (controls || leading);
-  const showGroups = grouped && view.sort !== "likes";
-  const dateSource = view.sort === "uploaded" ? "uploaded" : "taken";
-  const firstDay =
-    showGroups && shown[0] ? dayLabel(mediaDate(shown[0], dateSource)) : null;
+  // Months only line up with an unfiltered, newest-first list.
+  const canJump =
+    !faceIds &&
+    view.order === "desc" &&
+    view.sort !== "likes" &&
+    Object.keys(view.filters).length === 0;
 
   return (
-    <div className="px-1 sm:px-3">
-      {showToolbar || (selecting && !pickMode) ? (
-        <div className="sticky top-14 z-20 -mx-1 flex min-h-10 items-center gap-2 bg-canvas/95 px-3 py-1 sm:-mx-3 sm:px-6">
-          {selecting ? (
+    <div className="px-1 sm:px-2">
+      {lead}
+      {toolSlot && controls && !pickMode && (shown.length > 0 || faceIds)
+        ? createPortal(
             <>
-              <IconButton
-                label="Clear selection"
-                onClick={() => setSelected(new Set())}
-              >
-                <IconX size={19} stroke={1.75} />
-              </IconButton>
-              <p className="text-sm font-medium text-ink">
-                {selected.size} selected
-              </p>
-              <div className="ml-auto flex items-center gap-1.5">
-                <Button size="sm" variant="ghost" onClick={downloadSelected}>
-                  <IconDownload size={16} stroke={1.75} />
-                  <span className="hidden sm:inline">Download</span>
-                </Button>
-                {viewer?.isAdmin ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setOwnerOpen(true)}
-                  >
-                    <IconUserEdit size={16} stroke={1.75} />
-                    <span className="hidden sm:inline">Change owner</span>
-                  </Button>
-                ) : null}
-                {canDeleteAll ? (
-                  <Button size="sm" variant="danger" onClick={deleteSelected}>
-                    <IconTrash size={16} stroke={1.75} />
-                    <span className="hidden sm:inline">Delete</span>
-                  </Button>
-                ) : null}
-              </div>
-            </>
-          ) : (
-            <>
-              {leading ??
-                (firstDay ? (
-                  <h2 className="text-[13px] font-medium text-ink-2">
-                    {visibleDay ?? firstDay}
-                  </h2>
-                ) : null)}
-              {controls ? (
-                <div className="ml-auto flex items-center gap-2">
-                  {(faceEventId || faceAll) && viewer ? (
-                    <Button
-                      size="sm"
-                      variant={faceIds ? "primary" : "secondary"}
-                      onClick={() => {
-                        if (!faceIds) setFaceOpen(true);
-                        // Global search swapped the items out, so reload them.
-                        else if (faceEventId) setFaceIds(null);
-                        else void reload(view);
-                      }}
-                    >
-                      <IconFaceId size={16} stroke={1.75} />
-                      {faceIds ? "Showing you" : "Includes me"}
-                    </Button>
-                  ) : null}
-                  <SortMenu
-                    sort={view.sort}
-                    order={view.order}
-                    onChange={(sort, nextOrder) =>
-                      applyView({ ...view, sort, order: nextOrder })
+              {(faceEventId || faceAll) && viewer ? (
+                <button
+                  type="button"
+                  title={faceIds ? "Show all photos" : "Photos that include me"}
+                  aria-pressed={Boolean(faceIds)}
+                  onClick={() => {
+                    if (!faceIds) {
+                      setFaceUsed(true);
+                      setFaceOpen(true);
                     }
-                  />
-                </div>
+                    // Global search swapped the items out, so reload them.
+                    else if (faceEventId) {
+                      grid.current?.willMove();
+                      setFaceIds(null);
+                    } else void reload(view);
+                  }}
+                  className={cn(
+                    "flex h-10 min-w-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-sm font-semibold transition-colors xl:px-3",
+                    faceIds
+                      ? "bg-ink text-outline"
+                      : "text-ink-2 hover:bg-raised hover:text-ink",
+                  )}
+                >
+                  <IconFaceId size={21} stroke={2} />
+                  <span className="max-xl:sr-only">Includes me</span>
+                </button>
               ) : null}
-            </>
-          )}
+              <ViewMenu
+                sort={view.sort}
+                order={view.order}
+                onChange={(sort, nextOrder) =>
+                  applyView({ ...view, sort, order: nextOrder })
+                }
+                scope={scope}
+                source={dateSource}
+                canJump={canJump}
+                jumped={jumped}
+                onJump={jumpTo}
+                onResize={(step) => grid.current?.resize(step)}
+              />
+            </>,
+            toolSlot,
+          )
+        : null}
+
+      {selecting && !pickMode && !openId ? (
+        <div
+          data-selection-dock
+          role="toolbar"
+          aria-label="Selected photos"
+          className="fixed inset-x-0 bottom-[max(0.75rem,var(--safe-bottom))] z-40 flex justify-center px-3"
+        >
+          <div className="selection-dock flex h-16 items-center gap-1 rounded-full bg-raised pl-2 pr-2.5 text-ink shadow-[0_16px_40px_-6px_rgb(0_0_0/0.9)] sm:gap-2">
+            <IconButton
+              label="Clear selection"
+              onClick={() => setSelected(new Set())}
+            >
+              <IconX size={22} stroke={3} />
+            </IconButton>
+            <PickedStack
+              items={selectedItems}
+              order={selected}
+              getThumb={(id) => grid.current?.element(id) ?? null}
+            />
+            <p className="whitespace-nowrap pr-2 text-[15px] font-semibold sm:pr-4">
+              <span
+                key={selected.size}
+                className="animate-roll inline-block tabular-nums"
+              >
+                {selected.size}
+              </span>{" "}
+              selected
+            </p>
+            <Button onClick={downloadSelected} aria-label="Download">
+              <IconDownload size={18} stroke={2.5} />
+              <span className="hidden sm:inline">Download</span>
+            </Button>
+            {viewer?.isAdmin ? (
+              <Button
+                onClick={() => setOwnerOpen(true)}
+                aria-label="Change owner"
+              >
+                <IconUserEdit size={18} stroke={2.5} />
+                <span className="hidden sm:inline">Change owner</span>
+              </Button>
+            ) : null}
+            {canDeleteAll ? (
+              <Button
+                variant="danger"
+                onClick={() => setConfirmDelete(true)}
+                aria-label="Delete"
+              >
+                <IconTrash size={18} stroke={2.5} />
+                <span className="hidden sm:inline">Delete</span>
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -455,20 +524,19 @@ export function PhotoLibrary({
           items={shown}
           grouped={showGroups}
           dateSource={dateSource}
-          hideFirstHeader={Boolean(showToolbar && !leading && firstDay)}
-          onDayChange={setVisibleDay}
+          showAlbum={showAlbum}
           selecting={selecting}
           selected={pickMode ? pickMode.marked : selected}
-          activeId={ghostId}
-          onOpen={pickMode ? pickMode.onPick : open}
-          onToggle={pickMode ? (item) => pickMode.onPick(item) : toggle}
+          activeId={openId ?? ghostId}
+          onOpen={pickMode ? (item) => pickMode.onPick(item, shown) : open}
+          onToggle={pickMode ? (item) => pickMode.onPick(item, shown) : toggle}
           onNearEnd={loadMore}
         />
       )}
 
       {loading ? (
         <div className="flex justify-center py-8">
-          <LoadingSpinner label="Loading photos…" />
+          <LoadingSpinner size="lg" />
         </div>
       ) : null}
 
@@ -488,7 +556,7 @@ export function PhotoLibrary({
         />
       ) : null}
 
-      {(faceEventId || faceAll) && viewer ? (
+      {faceUsed && (faceEventId || faceAll) && viewer ? (
         <IncludesMeDrawer
           eventId={faceEventId}
           open={faceOpen}
@@ -503,9 +571,10 @@ export function PhotoLibrary({
                 )
               ).filter((item): item is MediaItem => Boolean(item));
               if (found.length === 0) {
-                setNotice("We couldn't find any photos of you.");
+                setNotice("Couldn't find you in here.");
                 return;
               }
+              grid.current?.willMove();
               setItems(found);
               setCursor(null);
               setFaceIds(new Set(found.map((item) => item.id)));
@@ -519,6 +588,7 @@ export function PhotoLibrary({
               all = [...all, ...page.items];
               next = page.nextCursor;
             }
+            grid.current?.willMove();
             setItems(all);
             setCursor(null);
             setFaceIds(new Set(matches.map((match) => match.mediaId)));
@@ -539,10 +609,26 @@ export function PhotoLibrary({
         />
       ) : null}
 
+      <ConfirmModal
+        isOpen={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={() => void deleteSelected()}
+        title={
+          selected.size === 1
+            ? "Delete this photo?"
+            : `Delete ${selected.size} photos?`
+        }
+        message="You can't get it back."
+        confirmText="Delete"
+        timerSeconds={0}
+      />
+
       {notice ? (
-        <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-raised px-4 py-2 text-sm text-ink shadow-lg">
-          {notice}
-        </div>
+        <output className="fixed inset-x-0 bottom-24 z-50 flex justify-center px-4">
+          <span className="animate-pop rounded-full bg-ink px-5 py-2.5 text-[15px] font-bold text-outline shadow-xl">
+            {notice}
+          </span>
+        </output>
       ) : null}
     </div>
   );

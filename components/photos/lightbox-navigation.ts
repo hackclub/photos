@@ -22,7 +22,7 @@ export function stepLightboxPosition(
   target: number,
   elapsed: number,
 ) {
-  const next = target + (position - target) * Math.exp(-elapsed / 55);
+  const next = target + (position - target) * Math.exp(-elapsed / 78);
   return Math.abs(next - target) < 0.001 ? target : next;
 }
 

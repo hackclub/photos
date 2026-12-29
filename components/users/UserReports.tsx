@@ -4,6 +4,7 @@ import { getUserReports } from "@/app/actions/reports";
 import { EmptyState } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
+import { SmallPrint, shortDate } from "./UserBlurRequests";
 
 interface Report {
   id: string;
@@ -11,90 +12,62 @@ interface Report {
   status: "pending" | "resolved" | "ignored";
   createdAt: Date;
   resolutionNotes?: string | null;
-  media: {
-    id: string;
-    filename: string;
-  };
+  media: { id: string; filename: string } | null;
 }
+
+const STATUS: Record<Report["status"], string> = {
+  resolved: "Sorted out",
+  ignored: "An admin left it up",
+  pending: "Waiting for an admin",
+};
+
 export default function UserReports() {
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
-    const fetchReports = async () => {
-      try {
-        const result = await getUserReports();
-        if (result.success && result.reports) {
-          setReports(result.reports as any);
-        }
-      } catch (error) {
-        logger.error("Error fetching reports:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchReports();
+    getUserReports()
+      .then((result) => {
+        if (result.success && result.reports)
+          setReports(result.reports as unknown as Report[]);
+      })
+      .catch((error) => logger.error("Error fetching reports:", error))
+      .finally(() => setLoading(false));
   }, []);
   if (loading) {
     return (
       <div className="flex justify-center py-12">
-        <LoadingSpinner />
+        <LoadingSpinner size="lg" />
       </div>
     );
   }
   if (reports.length === 0) {
     return (
       <EmptyState
-        title="No reports"
-        description="You haven't submitted any reports."
+        title="Nothing reported"
+        description="If a photo shouldn't be here, open it and press Report."
       />
     );
   }
   return (
-    <ul className="mx-auto max-w-3xl divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+    <ul className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
       {reports.map((report) => (
-        <li key={report.id} className="px-4 py-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-ink">
-                Report on{" "}
-                {report.media ? report.media.filename : "deleted media"}
-              </p>
-              <p className="mt-0.5 text-xs text-ink-3">
-                {new Date(report.createdAt).toLocaleDateString("en-US", {
-                  year: "numeric",
-                  month: "short",
-                  day: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </p>
-            </div>
-            <StatusLabel status={report.status} />
-          </div>
-          <p className="mt-2 text-sm text-ink-2">
-            <span className="mr-2 text-xs text-ink-3">Reason</span>
-            {report.reason}
-          </p>
-          {report.resolutionNotes && (
-            <p className="mt-1.5 text-sm text-ink-2">
-              <span className="mr-2 text-xs text-ink-3">Admin note</span>
-              {report.resolutionNotes}
+        <li key={report.id} className="flex gap-4">
+          <SmallPrint id={report.media?.id} />
+          <div className="min-w-0">
+            <p className="text-[15px] font-semibold text-ink">
+              {STATUS[report.status]}
             </p>
-          )}
+            <p className="break-words text-sm text-ink-2">
+              You said "{report.reason}" on {shortDate(report.createdAt)}
+            </p>
+            {report.resolutionNotes ? (
+              <p className="break-words text-sm text-ink">
+                Admin: {report.resolutionNotes}
+              </p>
+            ) : null}
+          </div>
         </li>
       ))}
     </ul>
-  );
-}
-
-function StatusLabel({ status }: { status: string }) {
-  const map: Record<string, { text: string; className: string }> = {
-    resolved: { text: "Resolved", className: "text-emerald-400" },
-    ignored: { text: "Ignored", className: "text-ink-3" },
-    pending: { text: "Pending", className: "text-amber-400" },
-  };
-  const { text, className } = map[status] ?? map.pending;
-  return (
-    <span className={`shrink-0 text-xs font-medium ${className}`}>{text}</span>
   );
 }

@@ -12,15 +12,15 @@ export default async function AccountDeletedPage() {
   }
   return (
     <StatusCard
-      title="Account deleted"
-      description="Your account and all associated data have been permanently deleted."
+      title="Bye!"
+      description="Your account and everything in it is gone. Come back whenever you like."
       actions={
         <Link
           prefetch={false}
           href="/"
-          className={buttonClass("secondary", "md", "w-full")}
+          className={buttonClass("secondary", "lg")}
         >
-          Return home
+          Back to photos
         </Link>
       }
     />

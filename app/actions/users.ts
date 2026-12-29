@@ -47,12 +47,16 @@ export async function searchUsers(query: string) {
     const searchResults = await db.query.users.findMany({
       where: and(
         sql`${users.migrationMode} IS NULL`,
-        or(ilike(users.handle, `%${query}%`)),
+        or(
+          ilike(users.handle, `%${query}%`),
+          ilike(users.preferredName, `%${query}%`),
+        ),
       ),
       limit: 10,
       columns: {
         id: true,
         handle: true,
+        preferredName: true,
         slackId: true,
       },
     });

@@ -199,15 +199,15 @@ export default function ReportsClient() {
   return (
     <div>
       {sortedReports.length === 0 ? (
-        <div className="rounded-panel border border-line">
+        <div className="rounded-panel bg-surface">
           <EmptyState
             title="No reports"
             description="Nothing has been reported. Check back later."
           />
         </div>
       ) : (
-        <div className="rounded-panel border border-line text-sm">
-          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+        <div className="rounded-panel bg-surface text-sm">
+          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-[13px] text-ink-2">
             <span className="w-20">Content</span>
             <span className="flex-1">Reason</span>
             <span className="hidden w-36 md:block">Reporter</span>
@@ -270,7 +270,7 @@ export default function ReportsClient() {
                     <p className="truncate text-ink" title={report.reason}>
                       {report.reason}
                     </p>
-                    <p className="truncate text-xs text-ink-3">
+                    <p className="truncate text-[13px] text-ink-2">
                       {new Date(report.createdAt).toLocaleDateString()}
                     </p>
                   </div>
@@ -280,7 +280,7 @@ export default function ReportsClient() {
                       <p className="truncate text-ink-2">
                         {report.reporter.name}
                       </p>
-                      <p className="truncate text-xs text-ink-3">
+                      <p className="truncate text-[13px] text-ink-2">
                         @{report.reporter.handle || "user"}
                       </p>
                     </div>
@@ -293,7 +293,7 @@ export default function ReportsClient() {
                           <p className="truncate text-ink-2">
                             {report.media.uploadedBy.name}
                           </p>
-                          <p className="truncate text-xs text-ink-3">
+                          <p className="truncate text-[13px] text-ink-2">
                             @{report.media.uploadedBy.handle || "user"}
                           </p>
                         </div>
@@ -304,9 +304,7 @@ export default function ReportsClient() {
                   </div>
                   <span
                     className={`hidden w-24 text-xs capitalize sm:block ${
-                      report.status === "pending"
-                        ? "text-red-400"
-                        : "text-ink-3"
+                      report.status === "pending" ? "text-danger" : "text-ink-3"
                     }`}
                   >
                     {report.status}

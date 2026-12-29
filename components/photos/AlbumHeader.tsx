@@ -1,24 +1,19 @@
 "use client";
 
-import {
-  IconChevronRight,
-  IconLock,
-  IconPencil,
-  IconUpload,
-} from "@tabler/icons-react";
+import { IconPencil, IconPlus } from "@tabler/icons-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import DownloadAllButton from "@/components/events/DownloadAllButton";
 import JoinEventButton from "@/components/events/JoinEventButton";
 import LeaveEventButton from "@/components/events/LeaveEventButton";
 import ParticipantsList from "@/components/events/ParticipantsList";
 import BlurMeButton from "@/components/media/BlurMeButton";
-import { UploadDialog } from "@/components/shell/UploadDialog";
-import { buttonClass } from "@/components/ui/button-class";
+import { buttonClass, COMPACT } from "@/components/ui/button-class";
 import { Button } from "@/components/ui/kit";
+import { pickAndUpload } from "@/lib/media/pick-files";
 import type { PublicUser } from "@/lib/user-display";
 import type { MediaItem } from "@/types/media";
-import { BannerBackdrop } from "./BannerBackdrop";
+import { Lead } from "./Lead";
 import { PhotoLibrary } from "./PhotoLibrary";
 import { useBlurFlow } from "./useBlurFlow";
 
@@ -70,7 +65,6 @@ export default function AlbumHeader({
   initialCursor,
   initialPhotoId,
 }: Props) {
-  const [uploadOpen, setUploadOpen] = useState(false);
   const blur = useBlurFlow({ eventId: event.id, signedIn });
 
   // The "Blur me" button lives in its own component and announces itself.
@@ -79,107 +73,96 @@ export default function AlbumHeader({
     return () => window.removeEventListener("blur-me-toggle", blur.start);
   }, [blur.start]);
 
-  return (
-    <div data-upload-album={isParticipant ? event.id : undefined}>
-      <header className="relative isolate px-4 pb-2 pt-4 sm:px-6">
-        <BannerBackdrop url={event.bannerUrl} seed={event.id} />
-        <nav
-          className="flex items-center gap-1.5 text-[13px] text-ink-2"
-          aria-label="Breadcrumb"
-        >
-          <Link href="/events" className="hover:text-ink">
-            Albums
-          </Link>
-          {event.folder ? (
-            <>
-              <IconChevronRight size={13} />
-              <Link
-                href={`/series/${event.folder.slug}`}
-                className="hover:text-ink"
-              >
-                {event.folder.name}
-              </Link>
-            </>
+  const lead = (
+    <Lead
+      title={event.name}
+      self={`/events/${event.slug}`}
+      banner={event.bannerUrl}
+      locked={event.visibility !== "public"}
+      back={
+        event.folder
+          ? { href: `/series/${event.folder.slug}`, label: event.folder.name }
+          : { href: "/events", label: "Albums" }
+      }
+      description={event.description}
+      meta={
+        <>
+          {event.eventDate ? (
+            <span>{dateFormat.format(new Date(event.eventDate))}</span>
           ) : null}
-        </nav>
-
-        <div className="mt-2 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-          <div className="min-w-0">
-            <h1 className="flex items-center gap-2.5 text-3xl font-semibold tracking-tight text-ink">
-              {event.name}
-              {event.visibility !== "public" ? (
-                <span title="Not public" className="text-ink-3">
-                  <IconLock size={18} />
-                </span>
-              ) : null}
-            </h1>
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-2">
-              {event.eventDate ? (
-                <span>{dateFormat.format(new Date(event.eventDate))}</span>
-              ) : null}
-              {event.location ? (
-                <Link
-                  href={`/map?album=${encodeURIComponent(event.slug)}`}
-                  className="hover:text-ink"
-                >
-                  {event.location}
-                </Link>
-              ) : null}
-              <ParticipantsList
-                participants={participants}
-                count={participantCount}
-              />
-            </p>
-            {event.description ? (
-              <p className="mt-2 max-w-2xl text-sm text-ink-2">
-                {event.description}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {!signedIn ? (
-              <Link href="/auth/signin" className={buttonClass("primary")}>
-                Sign in to join
-              </Link>
-            ) : isParticipant ? (
-              <>
-                <Button variant="primary" onClick={() => setUploadOpen(true)}>
-                  <IconUpload size={16} stroke={2} />
-                  Add photos
-                </Button>
-                <BlurMeButton />
-                <LeaveEventButton
-                  eventId={event.id}
-                  photoCount={userPhotoCount}
-                />
-              </>
-            ) : (
-              <JoinEventButton
-                eventId={event.id}
-                requiresInvite={event.requiresInvite}
-              />
-            )}
+          {event.location ? (
+            <Link
+              href={`/map?album=${encodeURIComponent(event.slug)}`}
+              className="hover:underline hover:decoration-2 hover:underline-offset-4"
+            >
+              {event.location}
+            </Link>
+          ) : null}
+          {participantCount > 0 ? (
+            <ParticipantsList
+              participants={participants}
+              count={participantCount}
+            />
+          ) : null}
+        </>
+      }
+      actions={
+        <>
+          {!signedIn ? (
+            <Link
+              href={`/auth/signin?callbackUrl=${encodeURIComponent(`/events/${event.slug}`)}`}
+              className={buttonClass("primary")}
+            >
+              Sign in to join
+            </Link>
+          ) : isParticipant ? (
+            <Button onClick={() => void pickAndUpload()}>
+              <IconPlus size={18} stroke={2.5} className="max-sm:hidden" />
+              Add photos
+            </Button>
+          ) : (
+            <JoinEventButton
+              eventId={event.id}
+              requiresInvite={event.requiresInvite}
+            />
+          )}
+          {isParticipant ? <BlurMeButton /> : null}
+          {photoCount > 0 ? (
             <DownloadAllButton
               eventId={event.id}
               eventName={event.name}
               mediaCount={photoCount}
               isAdmin={canEdit}
             />
-            {canEdit ? (
-              <Link
-                href={`/admin/events/${event.id}/edit`}
-                className={buttonClass("secondary")}
-              >
-                <IconPencil size={16} stroke={1.75} />
-                Edit
-              </Link>
-            ) : null}
-          </div>
-        </div>
-      </header>
+          ) : null}
+          {canEdit ? (
+            <Link
+              href={`/admin/events/${event.id}/edit`}
+              title="Edit"
+              className={buttonClass("secondary", "md", COMPACT)}
+            >
+              <IconPencil size={18} stroke={2.5} />
+              <span className="max-sm:sr-only">Edit</span>
+            </Link>
+          ) : null}
+          {isParticipant && viewer ? (
+            <LeaveEventButton
+              eventId={event.id}
+              eventName={event.name}
+              userId={viewer.id}
+              photoCount={userPhotoCount}
+            />
+          ) : null}
+        </>
+      }
+    />
+  );
 
-      {blur.bar}
+  return (
+    <div
+      data-upload-album={isParticipant ? event.id : undefined}
+      data-upload-album-name={isParticipant ? event.name : undefined}
+    >
       <PhotoLibrary
         initialItems={initialItems}
         initialCursor={initialCursor}
@@ -188,23 +171,24 @@ export default function AlbumHeader({
         faceEventId={event.id}
         initialPhotoId={initialPhotoId}
         pickMode={blur.pickMode}
+        lead={lead}
         empty={{
           title: "No photos yet",
           description: isParticipant
-            ? "Be the first to add photos to this album."
-            : "Join the album to start adding photos.",
+            ? "Got any? Add them."
+            : "Join the album to add some.",
           action: isParticipant ? (
-            <Button variant="primary" onClick={() => setUploadOpen(true)}>
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => void pickAndUpload()}
+            >
               Add photos
             </Button>
           ) : undefined,
         }}
       />
       {blur.overlays}
-
-      {uploadOpen ? (
-        <UploadDialog eventId={event.id} onClose={() => setUploadOpen(false)} />
-      ) : null}
     </div>
   );
 }

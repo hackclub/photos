@@ -21,21 +21,20 @@ export default function FormTextarea({
     <div className={className}>
       <label
         htmlFor={inputId}
-        className="mb-1.5 flex items-center gap-2 text-[13px] font-medium text-ink-2"
+        className="mb-1.5 flex items-center gap-2 text-[15px] font-bold text-ink"
       >
         {icon}
         {label}
-        {props.required && <span className="text-red-400">*</span>}
       </label>
       <textarea
         id={inputId}
-        className={`min-h-24 w-full resize-none rounded-ctl border bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-line-strong ${error ? "border-red-500/60" : "border-line"} ${props.disabled ? "cursor-not-allowed opacity-50" : ""}`}
+        className={`min-h-24 w-full resize-none rounded-ctl border-2 bg-raised px-3.5 py-3 text-base font-medium text-ink transition-colors [field-sizing:content] placeholder:text-ink-3 sm:text-[15px] ${error ? "border-accent" : "border-transparent"} ${props.disabled ? "cursor-not-allowed opacity-50" : ""}`}
         {...props}
       />
       {error ? (
-        <p className="mt-1.5 text-xs text-red-400">{error}</p>
+        <p className="mt-1.5 text-xs text-danger">{error}</p>
       ) : helperText ? (
-        <p className="mt-1.5 text-xs text-ink-3">{helperText}</p>
+        <p className="mt-1.5 text-[13px] text-ink-2">{helperText}</p>
       ) : null}
     </div>
   );

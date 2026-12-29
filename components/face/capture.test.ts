@@ -26,10 +26,10 @@ test("a tracker with no usable readings falls back without long pose waits", asy
       { videoWidth: 1280, videoHeight: 720 } as HTMLVideoElement,
       (state) => states.push(state.message),
       () => false,
-      { available: true, latest: () => null, stop() {} },
+      { available: true, latest: () => null, ink: 0, stop() {} },
     );
     assert.equal(frames.length, 7);
-    assert.match(states[0], /Centre/);
+    assert.match(states[0], /face in the picture/);
     assert.ok(elapsed <= 11_000, `Capture stalled for ${elapsed}ms`);
   } finally {
     globalThis.setTimeout = originalTimeout;

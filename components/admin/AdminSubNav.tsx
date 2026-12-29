@@ -24,11 +24,8 @@ export function AdminSubNav() {
   const tabs = user?.isGlobalAdmin ? TABS : TABS.filter((tab) => !tab.global);
 
   return (
-    <nav
-      aria-label="Admin"
-      className="sticky top-0 z-20 border-b border-line bg-canvas"
-    >
-      <div className="flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
+    <nav aria-label="Admin" className="sub-bar">
+      <div className="no-scrollbar flex gap-1 overflow-x-auto px-1 pb-2 pt-0.5 sm:px-3">
         {tabs.map((tab) => {
           const active =
             tab.href === "/admin"
@@ -41,14 +38,11 @@ export function AdminSubNav() {
               prefetch={false}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative shrink-0 whitespace-nowrap px-2.5 py-3 text-sm transition-colors",
-                active ? "text-ink" : "text-ink-3 hover:text-ink-2",
+                "shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-bold transition-[transform,background-color,color] duration-200 active:scale-90",
+                active ? "bg-raised text-ink" : "text-ink-2 hover:text-ink",
               )}
             >
               {tab.label}
-              {active ? (
-                <span className="absolute inset-x-2.5 bottom-0 h-px bg-ink" />
-              ) : null}
             </Link>
           );
         })}

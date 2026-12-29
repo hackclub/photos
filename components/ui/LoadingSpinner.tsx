@@ -7,10 +7,10 @@ interface LoadingSpinnerProps {
   center?: boolean;
 }
 const sizeClasses = {
-  sm: 32,
-  md: 56,
-  lg: 80,
-  xl: 112,
+  sm: 44,
+  md: 80,
+  lg: 120,
+  xl: 176,
 };
 export default function LoadingSpinner({
   size = "md",
@@ -34,11 +34,11 @@ export default function LoadingSpinner({
         alt=""
         aria-hidden="true"
         width={px}
-        height={px}
+        height={Math.round((px * 444) / 796)}
         className={`inline-block shrink-0 object-contain ${className}`}
       />
       {label ? (
-        <span className="text-sm text-ink-2">{label}</span>
+        <span className="text-sm font-semibold">{label}</span>
       ) : (
         <span className="sr-only">Loading</span>
       )}

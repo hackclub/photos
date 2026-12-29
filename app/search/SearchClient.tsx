@@ -4,9 +4,10 @@ import { IconX } from "@tabler/icons-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Cover } from "@/components/photos/Cover";
+import { AlbumPocket, PocketGrid } from "@/components/photos/AlbumPocket";
+import { albumMeta } from "@/components/photos/AlbumsView";
 import { PhotoLibrary } from "@/components/photos/PhotoLibrary";
-import { SearchBox } from "@/components/search/SearchBox";
+import { Button } from "@/components/ui/kit";
 import UserAvatar from "@/components/ui/UserAvatar";
 import type { AlbumCard, FolderCard } from "@/lib/albums";
 import {
@@ -19,28 +20,8 @@ import {
 import type { PublicUser } from "@/lib/user-display";
 import type { MediaItem } from "@/types/media";
 
-const monthYear = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="mt-5">
-      <h2 className="px-4 pb-2 text-sm font-medium text-ink sm:px-6">
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
+/** About a row and a half: the photos below are usually the point. */
+const MAX_PLACES = 12;
 
 export default function SearchClient({
   q,
@@ -58,7 +39,6 @@ export default function SearchClient({
   people: PublicUser[];
 }) {
   const router = useRouter();
-  const [value, setValue] = useState(q);
   const parsed = useMemo(() => parseQuery(q), [q]);
   const filters = useMemo(() => queryToFilters(parsed), [parsed]);
 
@@ -69,6 +49,35 @@ export default function SearchClient({
     );
   };
 
+  const [allPlaces, setAllPlaces] = useState(false);
+  const places = [
+    ...folders.map((folder) => (
+      <li key={folder.id}>
+        <AlbumPocket
+          folder
+          href={`/series/${folder.slug}`}
+          name={folder.name}
+          meta={`${folder.albumCount} ${folder.albumCount === 1 ? "album" : "albums"}`}
+          previews={folder.previews}
+        />
+      </li>
+    )),
+    ...[...albums]
+      .sort((a, b) => Number(b.photoCount > 0) - Number(a.photoCount > 0))
+      .map((album) => (
+        <li key={album.id}>
+          <AlbumPocket
+            href={`/events/${album.slug}`}
+            name={album.name}
+            meta={albumMeta(album)}
+            previews={album.previews}
+            locked={album.visibility !== "public"}
+            joined={album.isMember}
+          />
+        </li>
+      )),
+  ];
+
   const nothing =
     q &&
     photos.items.length === 0 &&
@@ -78,165 +87,95 @@ export default function SearchClient({
 
   return (
     <div className="pb-8">
-      <div className="mx-auto max-w-3xl px-4 pt-4 sm:px-6">
-        <SearchBox
-          size="md"
-          autoFocus={!q}
-          value={value}
-          onChange={setValue}
-          onSubmit={run}
-        />
-        {parsed.terms.length > 0 ? (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {parsed.terms.map((term) => (
-              <span
-                key={term.raw}
-                className="inline-flex h-7 items-center gap-1 rounded-full border border-line bg-surface pl-3 pr-1.5 text-[13px] text-ink"
+      {parsed.terms.length > 0 ? (
+        <div className="sub-bar flex flex-wrap gap-1.5 px-2 pb-2 pt-0.5 sm:px-4">
+          {parsed.terms.map((term) => (
+            <span
+              key={term.raw}
+              className="animate-pop inline-flex h-9 items-center gap-1 rounded-full bg-raised pl-4 pr-2 text-sm font-bold text-ink"
+            >
+              {describeTerm(term)}
+              <button
+                type="button"
+                aria-label={`Remove ${term.raw}`}
+                onClick={() => {
+                  const next = removeTerm(q, term);
+                  run(next);
+                }}
+                className="rounded-full p-1 hover:bg-hover"
               >
-                {describeTerm(term)}
-                <button
-                  type="button"
-                  aria-label={`Remove ${term.raw}`}
-                  onClick={() => {
-                    const next = removeTerm(q, term);
-                    setValue(next);
-                    run(next);
-                  }}
-                  className="rounded-full p-0.5 text-ink-3 hover:bg-hover hover:text-ink"
-                >
-                  <IconX size={13} />
-                </button>
-              </span>
-            ))}
-          </div>
-        ) : null}
-      </div>
+                <IconX size={15} stroke={3.5} />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       {!q ? (
-        <div className="mx-auto mt-6 max-w-3xl px-4 sm:px-6">
-          <h2 className="text-sm font-medium text-ink">Search like Slack</h2>
-          <p className="mt-1 text-sm text-ink-2">
-            Type words to search captions, filenames, albums and people. Add
-            filters to narrow it down, and combine as many as you like.
+        <div className="px-4 pt-4 sm:px-6">
+          <h1 className="lettering text-3xl leading-tight text-ink">
+            Search filters
+          </h1>
+          <p className="mt-1 text-[15px] text-ink-2">
+            Add these to a search to narrow it down. Use as many as you like.
           </p>
-          <ul className="mt-4 divide-y divide-line overflow-hidden rounded-panel border border-line">
+          <ul className="mt-4 grid gap-x-8 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
             {OPERATORS.map((operator) => (
-              <li key={operator.key}>
+              <li key={operator.key} className="flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setValue(`${operator.example} `)}
-                  className="flex w-full items-center gap-4 px-4 py-2.5 text-left hover:bg-surface"
+                  onClick={() => run(operator.example)}
+                  className="shrink-0 rounded-ctl bg-raised px-3 py-1.5 font-mono text-sm text-ink hover:bg-hover"
                 >
-                  <code className="w-44 shrink-0 font-mono text-[13px] text-ink">
-                    {operator.example}
-                  </code>
-                  <span className="text-sm text-ink-2">
-                    {operator.description}
-                  </span>
+                  {operator.example}
                 </button>
+                <span className="text-[15px] text-ink-2">
+                  {operator.description}
+                </span>
               </li>
             ))}
           </ul>
-          <p className="mt-4 text-xs text-ink-3">
-            Example:{" "}
-            <code className="font-mono">
-              sunset from:@maya during:2025 has:location
-            </code>
-          </p>
         </div>
       ) : null}
 
       {people.length > 0 ? (
-        <Section title="People">
-          <ul className="flex gap-2 overflow-x-auto px-4 pb-1 sm:px-6">
-            {people.map((person) => (
-              <li key={person.id} className="shrink-0">
-                <Link
-                  href={`/users/${person.handle || person.id}`}
-                  className="flex items-center gap-2.5 rounded-full border border-line bg-surface py-1.5 pl-1.5 pr-4 hover:bg-raised"
-                >
-                  <UserAvatar user={person} size="sm" />
-                  <span className="text-sm text-ink">{person.name}</span>
-                  {person.handle ? (
-                    <span className="text-xs text-ink-3">@{person.handle}</span>
-                  ) : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Section>
+        <ul
+          aria-label="People"
+          className="no-scrollbar flex gap-2.5 overflow-x-auto px-3 pt-4 sm:px-5"
+        >
+          {people.map((person) => (
+            <li key={person.id} className="shrink-0">
+              <Link
+                href={`/users/${person.handle || person.id}`}
+                className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-4 text-ink hover:bg-raised"
+              >
+                <UserAvatar user={person} size="md" className="text-ink" />
+                <span className="text-[15px] font-semibold">{person.name}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       ) : null}
 
-      {albums.length > 0 ? (
-        <Section title="Albums">
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-5 px-4 sm:grid-cols-3 sm:px-6 lg:grid-cols-5 2xl:grid-cols-6">
-            {albums.map((album) => (
-              <li key={album.id}>
-                <Link href={`/events/${album.slug}`} className="group block">
-                  <div className="aspect-[4/3] overflow-hidden rounded-panel bg-surface">
-                    <Cover
-                      seed={album.id}
-                      src={album.cover}
-                      blurDataURL={album.coverBlurDataURL}
-                      alt={album.name}
-                    />
-                  </div>
-                  <p className="mt-2 truncate text-sm font-medium text-ink">
-                    {album.name}
-                  </p>
-                  <p className="truncate text-xs text-ink-3">
-                    {[
-                      album.eventDate
-                        ? monthYear.format(new Date(album.eventDate))
-                        : null,
-                      album.location,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      ) : null}
-
-      {folders.length > 0 ? (
-        <Section title="Folders">
-          <ul className="grid grid-cols-1 gap-3 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
-            {folders.map((folder) => (
-              <li key={folder.id}>
-                <Link
-                  href={`/series/${folder.slug}`}
-                  className="flex items-center gap-3 rounded-panel border border-line bg-surface p-2 hover:bg-raised"
-                >
-                  <div className="size-14 shrink-0 overflow-hidden rounded-ctl bg-raised">
-                    <Cover
-                      compact
-                      seed={folder.id}
-                      src={folder.cover}
-                      blurDataURL={folder.coverBlurDataURL}
-                      alt={folder.name}
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-ink">
-                      {folder.name}
-                    </p>
-                    <p className="text-xs text-ink-3">
-                      {folder.albumCount}{" "}
-                      {folder.albumCount === 1 ? "album" : "albums"}
-                    </p>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Section>
+      {/* Folders and albums share one grid; a folder is the one with a tab. */}
+      {places.length > 0 ? (
+        <section aria-label="Albums and folders" className="pb-3 pt-4">
+          <PocketGrid>
+            {places.slice(0, allPlaces ? undefined : MAX_PLACES)}
+          </PocketGrid>
+          {places.length > MAX_PLACES && !allPlaces ? (
+            <Button
+              onClick={() => setAllPlaces(true)}
+              className="mx-3 mt-4 sm:mx-5"
+            >
+              Show all {places.length} albums and folders
+            </Button>
+          ) : null}
+        </section>
       ) : null}
 
       {q && !nothing ? (
-        <section aria-label="Photos" className="mt-3">
+        <section aria-label="Photos">
           <PhotoLibrary
             key={q}
             initialItems={photos.items}
@@ -245,20 +184,27 @@ export default function SearchClient({
             filters={filters}
             viewer={viewer}
             empty={{
-              title: "No matching photos",
-              description: "Try fewer filters or different words.",
+              title: "Nothing found",
+              description: "Try other words.",
             }}
           />
         </section>
       ) : null}
 
       {nothing ? (
-        <div className="mx-auto max-w-sm px-6 py-12 text-center">
-          <p className="text-base font-medium text-ink">
-            Nothing found for “{q}”
+        <div className="mx-auto max-w-md px-6 py-10 text-center">
+          <img
+            src="/lost.webp"
+            alt=""
+            width={890}
+            height={939}
+            className="mx-auto mb-5 w-40"
+          />
+          <p className="lettering text-2xl leading-tight text-ink">
+            Nothing for “{q}”
           </p>
-          <p className="mt-1.5 text-sm text-ink-2">
-            Check the spelling, or remove a filter such as{" "}
+          <p className="mt-2 text-[15px] text-ink-2">
+            Check the spelling, or drop a filter like{" "}
             <code className="font-mono text-ink">
               {parsed.terms[0]?.raw ?? "from:@name"}
             </code>

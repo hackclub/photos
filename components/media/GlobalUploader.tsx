@@ -1,94 +1,33 @@
 "use client";
 import {
-  IconAlertCircle,
   IconCheck,
-  IconChevronDown,
   IconChevronUp,
   IconPhoto,
   IconRefresh,
   IconVideo,
   IconX,
 } from "@tabler/icons-react";
-import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import {
+  memo,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { quirk, still } from "@/components/motion/flights";
 import { useUpload } from "@/components/providers/UploadProvider";
+import { IntentLink } from "@/components/shell/IntentLink";
 import { buttonClass } from "@/components/ui/button-class";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { cn } from "@/lib/cn";
 import type { UploadFile } from "@/lib/media/browser-utils";
+import { forgetThumbs, useThumb } from "./thumbs";
 
-// Decode previews one at a time so a 200-photo import never spikes memory.
-let thumbQueue: Promise<unknown> = Promise.resolve();
-function makeThumb(src: string): Promise<string | null> {
-  const run = thumbQueue.then(async () => {
-    // Not fetch(): the page's connect-src policy forbids blob: URLs, while an
-    // <img> may load them (img-src), so decode through an image element.
-    const image = new Image();
-    image.decoding = "async";
-    image.src = src;
-    await image.decode();
-    const bitmap = await createImageBitmap(image, {
-      resizeWidth: 160,
-      resizeQuality: "low",
-    });
-    try {
-      const canvas = document.createElement("canvas");
-      canvas.width = 80;
-      canvas.height = 80;
-      const ctx = canvas.getContext("2d", { alpha: false });
-      if (!ctx) return null;
-      const scale = Math.max(80 / bitmap.width, 80 / bitmap.height);
-      const w = bitmap.width * scale;
-      const h = bitmap.height * scale;
-      ctx.drawImage(bitmap, (80 - w) / 2, (80 - h) / 2, w, h);
-      const out = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, "image/jpeg", 0.7),
-      );
-      return out ? URL.createObjectURL(out) : null;
-    } finally {
-      bitmap.close();
-    }
-  });
-  thumbQueue = run.catch(() => null);
-  return run.catch(() => null);
-}
-
-function RowThumb({ file }: { file: UploadFile }) {
-  const [thumb, setThumb] = useState<string | null>(null);
-  useEffect(() => {
-    setThumb(null);
-    if (!file.preview) return;
-    let cancelled = false;
-    let created: string | null = null;
-    void makeThumb(file.preview).then((url) => {
-      if (cancelled) {
-        if (url) URL.revokeObjectURL(url);
-        return;
-      }
-      created = url;
-      setThumb(url);
-    });
-    return () => {
-      cancelled = true;
-      if (created) URL.revokeObjectURL(created);
-    };
-  }, [file.preview]);
-
-  const Icon = file.kind === "video" ? IconVideo : IconPhoto;
-  return (
-    <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-raised text-ink-3">
-      {thumb ? (
-        <img
-          src={thumb}
-          alt=""
-          className="size-full object-cover"
-          draggable={false}
-        />
-      ) : (
-        <Icon size={18} stroke={1.5} />
-      )}
-    </div>
-  );
-}
+const isWaiting = (file: UploadFile) =>
+  file.status === "pending" ||
+  file.status === "uploading" ||
+  file.status === "processing";
 
 function formatBytes(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -97,92 +36,205 @@ function formatBytes(bytes: number) {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
 }
 
-function IconAction({
-  label,
-  onClick,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-raised hover:text-ink"
-    >
-      {children}
-    </button>
+function timeLeft(seconds: number) {
+  if (seconds < 5) return "Nearly there";
+  if (seconds < 60) return `${Math.ceil(seconds / 5) * 5} seconds left`;
+  const minutes = Math.round(seconds / 60);
+  return minutes === 1 ? "A minute left" : `${minutes} minutes left`;
+}
+
+function Face({ file, wanted }: { file: UploadFile; wanted?: boolean }) {
+  const thumb = useThumb(file.preview, wanted);
+  const Icon = file.kind === "video" ? IconVideo : IconPhoto;
+  return thumb ? (
+    <img
+      src={thumb}
+      alt=""
+      draggable={false}
+      className="size-full object-cover"
+    />
+  ) : (
+    <Icon size={18} stroke={2} />
   );
 }
 
-function Row({ file }: { file: UploadFile }) {
-  const { cancelFile, retryFile, removeFile, online } = useUpload();
+// ------------------------------------------------------------- the piles --
+
+const PRINT = 46;
+
+/**
+ * Photos wait in the left pile. Heidi runs across, and each one that's done
+ * hops over to the right pile.
+ */
+function Piles({
+  waiting,
+  done,
+  heidi,
+}: {
+  waiting: UploadFile[];
+  done: UploadFile[];
+  heidi: RefObject<HTMLDivElement | null>;
+}) {
+  const track = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(0);
+  useLayoutEffect(() => {
+    const node = track.current;
+    if (!node) return;
+    const observer = new ResizeObserver(() => setWide(node.clientWidth));
+    observer.observe(node);
+    setWide(node.clientWidth);
+    return () => observer.disconnect();
+  }, []);
+  // Bottom of each pile first.
+  const prints = [
+    ...waiting.map((file, i) => ({ file, over: false, z: 10 - i })),
+    ...done.map((file, i) => ({ file, over: true, z: 20 + i })),
+  ];
+  return (
+    <div ref={track} aria-hidden="true" className="relative mx-4 mb-3.5 h-13">
+      {prints.map(({ file, over, z }) => {
+        const luck = quirk(file.id);
+        return (
+          <div
+            key={file.id}
+            className="carried absolute left-0 top-0.5"
+            style={{
+              zIndex: z,
+              transform: `translateX(${over ? Math.max(0, wide - PRINT) : 0}px) rotate(${luck * 13}deg)`,
+            }}
+          >
+            <div
+              data-over={over || undefined}
+              className="carried-hop flex items-center justify-center overflow-hidden rounded-md bg-hover text-ink-2 shadow-[0_2px_8px_rgb(0_0_0/0.5)]"
+              style={{ width: PRINT, height: PRINT }}
+            >
+              <Face file={file} />
+            </div>
+          </div>
+        );
+      })}
+      <div
+        className="absolute bottom-1 overflow-hidden"
+        style={{ left: PRINT + 6, right: PRINT + 6, height: 48 }}
+      >
+        <div ref={heidi} className="absolute bottom-0 left-0 w-full">
+          <img
+            src="/heidi-run-optimized.gif"
+            alt=""
+            width={66}
+            height={37}
+            className="max-w-none"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// -------------------------------------------------------------- the list --
+
+type RowActions = {
+  cancelFile: (id: string) => void;
+  retryFile: (id: string) => void;
+  removeFile: (id: string) => void;
+};
+
+const Row = memo(function Row({
+  file,
+  online,
+  shades,
+  cancelFile,
+  retryFile,
+  removeFile,
+}: RowActions & {
+  file: UploadFile;
+  online: boolean;
+  shades: RefObject<Map<string, HTMLElement>>;
+}) {
+  const row = useRef<HTMLLIElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const node = row.current;
+    if (!node || seen) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => entry.isIntersecting && setSeen(true),
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [seen]);
+
   const running = file.status === "uploading" || file.status === "processing";
   const failed = file.status === "error" || file.status === "cancelled";
+  const status = {
+    preparing: "Getting it ready",
+    pending: online ? "Up next" : "Waiting for internet",
+    uploading: file.converting ? "Getting it ready" : "Uploading",
+    processing: "Almost done",
+    success: "Done",
+    duplicate: "Already in the album",
+    cancelled: "Stopped",
+    error: file.error || "Didn't go through",
+  }[file.status];
 
-  let status: React.ReactNode;
-  if (file.status === "success") {
-    status = (
-      <span className="flex items-center gap-1 text-ink-2">
-        <IconCheck size={14} stroke={2} /> Uploaded
-      </span>
-    );
-  } else if (file.status === "error") {
-    status = <span className="text-red-400">{file.error || "Failed"}</span>;
-  } else if (file.status === "cancelled") {
-    status = <span>Cancelled</span>;
-  } else if (file.status === "pending") {
-    status = <span>{online ? "Waiting" : "Waiting for connection"}</span>;
-  } else if (file.converting) {
-    status = <span>Converting</span>;
-  } else if (file.status === "processing") {
-    status = <span>Finishing</span>;
-  } else {
-    status = <span className="tabular-nums">{file.progress}%</span>;
-  }
-
+  const button = (
+    label: string,
+    act: (id: string) => void,
+    Icon: typeof IconX,
+  ) => (
+    <button
+      type="button"
+      onClick={() => act(file.id)}
+      aria-label={label}
+      title={label}
+      className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-hover hover:text-ink"
+    >
+      <Icon size={16} stroke={2.5} />
+    </button>
+  );
   return (
-    <li className="flex items-center gap-3 px-4 py-2">
-      <RowThumb file={file} />
-      {running || file.converting ? <LoadingSpinner size="sm" /> : null}
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm text-ink">{file.file.name}</p>
-        <p className="mt-0.5 flex min-w-0 items-center gap-1.5 truncate text-xs text-ink-3">
-          <span className="shrink-0">{formatBytes(file.file.size)}</span>
-          <span aria-hidden>·</span>
-          <span className="min-w-0 truncate">{status}</span>
-        </p>
-        {running && (
-          <div className="mt-1.5 h-0.5 w-full overflow-hidden rounded-full bg-raised">
-            <div
-              className="h-full bg-ink-2 transition-[width] duration-300"
-              style={{ width: `${file.progress}%` }}
-            />
-          </div>
-        )}
+    <li
+      ref={row}
+      className="flex items-center gap-3 px-4 py-1.5 [contain-intrinsic-size:auto_3.5rem] [content-visibility:auto]"
+    >
+      <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-hover text-ink-2">
+        <Face file={file} wanted={seen} />
+        {/* The photo comes out of the dark as it goes up. */}
+        {isWaiting(file) ? (
+          <span
+            ref={(node) => {
+              if (node) shades.current.set(file.id, node);
+              else shades.current.delete(file.id);
+            }}
+            className="absolute inset-0 origin-top bg-black/70"
+          />
+        ) : null}
       </div>
-      {failed && (
-        <IconAction label="Retry" onClick={() => retryFile(file.id)}>
-          <IconRefresh size={16} stroke={1.75} />
-        </IconAction>
-      )}
-      {(running || file.status === "pending") && (
-        <IconAction label="Cancel" onClick={() => cancelFile(file.id)}>
-          <IconX size={16} stroke={1.75} />
-        </IconAction>
-      )}
-      {(failed || file.status === "success") && (
-        <IconAction label="Dismiss" onClick={() => removeFile(file.id)}>
-          <IconX size={16} stroke={1.75} />
-        </IconAction>
-      )}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-ink">
+          {file.file.name}
+        </p>
+        <p
+          className={cn(
+            "flex items-center gap-1 truncate text-[13px]",
+            file.status === "error" ? "text-danger" : "text-ink-2",
+          )}
+        >
+          {file.status === "success" ? (
+            <IconCheck size={14} stroke={3} />
+          ) : null}
+          {status}
+          {isWaiting(file) ? `, ${formatBytes(file.file.size)}` : null}
+        </p>
+      </div>
+      {failed ? button("Try again", retryFile, IconRefresh) : null}
+      {running || file.status === "pending"
+        ? button("Stop", cancelFile, IconX)
+        : button("Hide", removeFile, IconX)}
     </li>
   );
-}
+});
+
+// -------------------------------------------------------------- the tray --
 
 export default function GlobalUploader() {
   const {
@@ -192,231 +244,291 @@ export default function GlobalUploader() {
     cancelUpload,
     clearCompleted,
     retryAll,
+    cancelFile,
+    retryFile,
     removeFile,
     error,
     setError,
     uploadSpeed,
     timeRemaining,
     online,
+    progressOf,
   } = useUpload();
-  const [showDuplicates, setShowDuplicates] = useState(false);
 
-  const stats = useMemo(() => {
-    const duplicates = files.filter((f) => f.status === "duplicate");
-    const rows = files.filter((f) => f.status !== "duplicate");
-    const uploadable = rows.filter((f) => f.status !== "cancelled");
-    const active = rows.filter(
-      (f) =>
-        f.status === "pending" ||
-        f.status === "uploading" ||
-        f.status === "processing",
+  const { rows, waiting, done, failed, repeats, total, slug } = useMemo(() => {
+    const wanted = files.filter(
+      (f) => f.status !== "duplicate" && f.status !== "cancelled",
     );
-    const success = rows.filter((f) => f.status === "success");
-    const failed = rows.filter((f) => f.status === "error");
-    const progress =
-      uploadable.length > 0
-        ? Math.round(
-            uploadable.reduce((acc, f) => acc + f.progress, 0) /
-              uploadable.length,
-          )
-        : 0;
-    const slugs = new Set(success.map((f) => f.eventSlug).filter(Boolean));
-    const slug = slugs.size === 1 ? [...slugs][0] : undefined;
+    const done = files
+      .filter((f) => f.status === "success")
+      .sort((a, b) => (a.finishedAt ?? 0) - (b.finishedAt ?? 0));
+    const slugs = new Set(done.map((f) => f.eventSlug).filter(Boolean));
     return {
-      duplicates,
-      rows,
-      uploadable: uploadable.length,
-      active: active.length,
-      success: success.length,
-      failed: failed.length,
-      progress,
-      slug,
+      // What's still going first, what was there already last.
+      rows: [
+        ...files.filter((f) => f.status !== "duplicate"),
+        ...files.filter((f) => f.status === "duplicate"),
+      ],
+      waiting: files.filter(isWaiting),
+      done,
+      failed: files.filter((f) => f.status === "error").length,
+      repeats: files.filter((f) => f.status === "duplicate").length,
+      total: wanted.length,
+      slug: slugs.size === 1 ? [...slugs][0] : undefined,
     };
   }, [files]);
+  const busy = waiting.length > 0;
+
+  // Everything that moves with the upload is drawn here, once a frame, straight
+  // onto the elements. React only hears about it when a photo is done.
+  const heidi = useRef<HTMLDivElement>(null);
+  const shades = useRef(new Map<string, HTMLElement>());
+  const latest = useRef(files);
+  latest.current = files;
+  const shown = useRef(0);
+  useEffect(() => {
+    if (!busy) {
+      shown.current = 0;
+      return;
+    }
+    let frame = 0;
+    let before = performance.now();
+    let drawn = -1;
+    const seen = new Map<string, number>();
+    const draw = (now: number) => {
+      frame = requestAnimationFrame(draw);
+      const ease = 1 - Math.exp(-Math.min(100, now - before) / 260);
+      before = now;
+      let size = 0;
+      let sent = 0;
+      for (const file of latest.current) {
+        if (!isWaiting(file) && file.status !== "success") continue;
+        size += file.file.size;
+        sent += file.file.size * progressOf(file.id);
+      }
+      const goal = size ? sent / size : 0;
+      // Runs towards where the upload is; never backwards when files are added.
+      shown.current += Math.max(0, goal - shown.current) * ease;
+      if (heidi.current && Math.abs(shown.current - drawn) > 0.0004) {
+        drawn = shown.current;
+        heidi.current.style.transform = `translateX(calc(${(drawn * 100).toFixed(2)}% - ${(drawn * 66).toFixed(1)}px))`;
+      }
+      for (const [id, shade] of shades.current) {
+        const was = seen.get(id) ?? 0;
+        const next = was + (progressOf(id) - was) * ease;
+        if (Math.abs(next - was) < 0.0008) continue;
+        seen.set(id, next);
+        shade.style.transform = `scaleY(${(1 - next).toFixed(3)})`;
+      }
+    };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [busy, progressOf]);
+
+  // The tray stands on the bottom of the screen; opening the list pushes it up.
+  const tray = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const toggled = useRef(false);
+  useLayoutEffect(() => {
+    if (isMinimized || !toggled.current || still()) return;
+    toggled.current = false;
+    const by = list.current?.offsetHeight ?? 0;
+    tray.current?.animate([{ translate: `0 ${by}px` }, { translate: "0 0" }], {
+      duration: 420,
+      easing: "cubic-bezier(0.22, 1.12, 0.36, 1)",
+    });
+  }, [isMinimized]);
+  const toggle = () => {
+    const by = list.current?.offsetHeight ?? 0;
+    if (isMinimized || !by || still()) {
+      toggled.current = true;
+      setIsMinimized(!isMinimized);
+      return;
+    }
+    const away = tray.current?.animate(
+      [{ translate: "0 0" }, { translate: `0 ${by}px` }],
+      { duration: 220, easing: "cubic-bezier(0.4, 0, 0.6, 1)", fill: "both" },
+    );
+    if (away) {
+      away.onfinish = () => {
+        setIsMinimized(true);
+        requestAnimationFrame(() => away.cancel());
+      };
+    }
+  };
 
   if (files.length === 0 && !error) return null;
 
-  const { duplicates, rows, active, success, failed, uploadable, slug } = stats;
-  const done = active === 0;
-
-  let title: string;
-  if (!done) {
-    title = online
-      ? `Uploading ${success} of ${uploadable}`
-      : "Waiting for connection";
-  } else if (failed > 0) {
-    title = `${failed} failed`;
-  } else if (success === 0 && duplicates.length > 0) {
-    title = "Nothing new to upload";
-  } else {
-    title = "Upload complete";
-  }
-
-  const subtitle = !done
+  const count = (n: number) => (n === 1 ? "1 photo" : `${n} photos`);
+  const title = busy
     ? online
-      ? [
-          uploadSpeed > 0 && `${(uploadSpeed / (1024 * 1024)).toFixed(1)} MB/s`,
-          uploadSpeed > 0 &&
-            timeRemaining !== null &&
-            (timeRemaining < 60
-              ? `${timeRemaining}s left`
-              : `${Math.floor(timeRemaining / 60)}m left`),
-          duplicates.length > 0 && `${duplicates.length} already in this album`,
-        ]
-          .filter(Boolean)
-          .join(" · ") || "Starting…"
-      : "Uploads resume automatically"
-    : `${success} uploaded${duplicates.length > 0 ? ` · ${duplicates.length} already in this album` : ""}`;
+      ? `${done.length} of ${total} uploaded`
+      : "No internet"
+    : failed > 0
+      ? `${count(failed)} didn't upload`
+      : done.length > 0
+        ? `${done.length} added`
+        : repeats > 0
+          ? "Nothing new there"
+          : "Stopped";
+  const note = busy
+    ? online
+      ? timeRemaining !== null && uploadSpeed > 0
+        ? timeLeft(timeRemaining)
+        : "Getting going"
+      : "It'll carry on when you're back online"
+    : failed > 0
+      ? done.length > 0
+        ? `The other ${done.length} did`
+        : null
+      : repeats > 0
+        ? done.length > 0
+          ? `${repeats} ${repeats === 1 ? "was" : "were"} already in there`
+          : "They're all in the album already"
+        : null;
 
   return (
-    <div className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 w-auto space-y-2 sm:left-auto sm:right-4 sm:w-full sm:max-w-sm">
-      {error && (
-        <div className="flex items-start gap-3 rounded-2xl border border-line-strong bg-surface p-3.5">
-          <IconAlertCircle
-            size={18}
-            stroke={1.75}
-            className="mt-0.5 shrink-0 text-red-400"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-ink">Upload failed</p>
-            <p className="mt-0.5 text-sm text-red-400">{error}</p>
-          </div>
+    <div className="fixed inset-x-3 bottom-[calc(4.25rem+var(--safe-bottom))] z-50 space-y-2 sm:left-auto sm:right-4 sm:w-[23rem] md:bottom-4">
+      {error ? (
+        <div
+          role="alert"
+          className="sheet flex items-start gap-2 rounded-panel bg-raised py-2.5 pl-4 pr-2 shadow-2xl"
+        >
+          <p className="min-w-0 flex-1 py-1 text-sm text-ink [overflow-wrap:anywhere]">
+            {error}
+          </p>
           <button
             type="button"
             onClick={() => setError(null)}
-            aria-label="Dismiss"
-            className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-raised hover:text-ink"
+            aria-label="Hide"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-hover hover:text-ink"
           >
-            <IconX size={16} stroke={1.75} />
+            <IconX size={16} stroke={2.5} />
           </button>
         </div>
-      )}
+      ) : null}
 
-      {files.length > 0 && (
-        <div className="overflow-hidden rounded-2xl border border-line-strong bg-surface">
-          <div className="flex items-center gap-1 pr-2">
-            <button
-              type="button"
-              onClick={() => setIsMinimized(!isMinimized)}
-              aria-expanded={!isMinimized}
-              className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-raised"
-            >
-              {!done ? <LoadingSpinner size="sm" /> : null}
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-ink">{title}</p>
-                <p className="mt-0.5 truncate text-xs text-ink-3">{subtitle}</p>
-              </div>
-              {isMinimized ? (
-                <IconChevronUp size={16} stroke={1.75} className="text-ink-2" />
-              ) : (
-                <IconChevronDown
-                  size={16}
-                  stroke={1.75}
-                  className="text-ink-2"
-                />
-              )}
-            </button>
-            {done && failed > 0 && (
+      {files.length > 0 ? (
+        <div className="sheet">
+          <div
+            ref={tray}
+            className="overflow-hidden rounded-panel bg-raised shadow-2xl"
+          >
+            <div className="flex items-center gap-1 pr-2">
               <button
                 type="button"
-                onClick={retryAll}
-                className={buttonClass("primary", "sm")}
+                onClick={toggle}
+                aria-expanded={!isMinimized}
+                className="flex min-w-0 flex-1 items-center gap-2 py-3 pl-4 pr-1 text-left"
               >
-                Retry all
-              </button>
-            )}
-            {done && (
-              <IconAction label="Close" onClick={clearCompleted}>
-                <IconX size={16} stroke={1.75} />
-              </IconAction>
-            )}
-          </div>
-
-          <div className="h-0.5 w-full bg-raised">
-            <div
-              className={`h-full transition-[width] duration-500 ease-out ${
-                !done ? "bg-accent" : failed > 0 ? "bg-red-400" : "bg-ink-3"
-              }`}
-              style={{ width: `${done ? 100 : stats.progress}%` }}
-            />
-          </div>
-
-          {!isMinimized && (
-            <div className="max-h-[min(22rem,55dvh)] overflow-y-auto overscroll-contain">
-              <ul className="divide-y divide-line">
-                {rows.map((file) => (
-                  <Row key={file.id} file={file} />
-                ))}
-              </ul>
-
-              {duplicates.length > 0 && (
-                <div className="border-t border-line">
-                  <button
-                    type="button"
-                    onClick={() => setShowDuplicates((v) => !v)}
-                    aria-expanded={showDuplicates}
-                    className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm text-ink-2 transition-colors hover:bg-raised"
+                {busy || done.length === 0 ? null : (
+                  <span
+                    aria-hidden="true"
+                    className="relative -my-1 mr-2 size-11 shrink-0"
                   >
-                    <span>{duplicates.length} already in this album</span>
-                    {showDuplicates ? (
-                      <IconChevronUp size={16} stroke={1.75} />
-                    ) : (
-                      <IconChevronDown size={16} stroke={1.75} />
-                    )}
-                  </button>
-                  {showDuplicates && (
-                    <ul className="divide-y divide-line border-t border-line">
-                      {duplicates.map((file) => (
-                        <li
-                          key={file.id}
-                          className="flex items-center gap-3 px-4 py-2"
-                        >
-                          <RowThumb file={file} />
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm text-ink">
-                              {file.file.name}
-                            </p>
-                            <p className="mt-0.5 text-xs text-ink-3">
-                              Already in this album
-                            </p>
-                          </div>
-                          <IconAction
-                            label="Dismiss"
-                            onClick={() => removeFile(file.id)}
-                          >
-                            <IconX size={16} stroke={1.75} />
-                          </IconAction>
-                        </li>
-                      ))}
-                    </ul>
+                    {done.slice(-3).map((file) => (
+                      <span
+                        key={file.id}
+                        className="animate-pop absolute inset-0 flex items-center justify-center overflow-hidden rounded-md bg-hover text-ink-2 shadow-[0_2px_8px_rgb(0_0_0/0.5)]"
+                        style={{ rotate: `${quirk(file.id) * 13}deg` }}
+                      >
+                        <Face file={file} />
+                      </span>
+                    ))}
+                  </span>
+                )}
+                <span className="min-w-0">
+                  <span
+                    role="status"
+                    className="lettering block truncate text-lg leading-tight text-ink"
+                  >
+                    {title}
+                  </span>
+                  {note ? (
+                    <span className="block truncate text-[13px] tabular-nums text-ink-2">
+                      {note}
+                    </span>
+                  ) : null}
+                </span>
+                <IconChevronUp
+                  size={16}
+                  stroke={2.5}
+                  className={cn(
+                    "shrink-0 text-ink-3 !transition-transform",
+                    !isMinimized && "rotate-180",
                   )}
-                </div>
-              )}
-
-              {(!done || (slug && success > 0)) && (
-                <div className="flex items-center justify-end gap-2 border-t border-line px-3 py-2">
-                  {done && slug ? (
-                    <Link
-                      href={`/events/${slug}`}
-                      className={buttonClass("secondary", "sm")}
-                    >
-                      View in album
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={cancelUpload}
-                      className="h-8 rounded-ctl px-3 text-[13px] font-medium text-ink-2 transition-colors hover:bg-raised hover:text-ink"
-                    >
-                      Cancel all
-                    </button>
-                  )}
-                </div>
+                />
+              </button>
+              {busy ? (
+                <button
+                  type="button"
+                  onClick={cancelUpload}
+                  className={buttonClass("ghost", "sm")}
+                >
+                  Stop
+                </button>
+              ) : failed > 0 ? (
+                <button
+                  type="button"
+                  onClick={retryAll}
+                  className={buttonClass("primary", "sm")}
+                >
+                  Try again
+                </button>
+              ) : slug && done.length > 0 ? (
+                <IntentLink
+                  href={`/events/${slug}`}
+                  className={buttonClass("primary", "sm")}
+                >
+                  See {done.length === 1 ? "it" : "them"}
+                </IntentLink>
+              ) : null}
+              {busy ? null : (
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={() => {
+                    clearCompleted();
+                    forgetThumbs();
+                  }}
+                  className="flex size-9 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-hover hover:text-ink"
+                >
+                  <IconX size={16} stroke={2.5} />
+                </button>
               )}
             </div>
-          )}
+
+            {busy ? (
+              <Piles
+                waiting={waiting.slice(0, 3)}
+                done={done.slice(-4)}
+                heidi={heidi}
+              />
+            ) : null}
+
+            {isMinimized ? null : (
+              <div
+                ref={list}
+                className="max-h-[min(20rem,50dvh)] overflow-y-auto overscroll-contain pb-2"
+              >
+                <ul>
+                  {rows.map((file) => (
+                    <Row
+                      key={file.id}
+                      file={file}
+                      online={online}
+                      shades={shades}
+                      cancelFile={cancelFile}
+                      retryFile={retryFile}
+                      removeFile={removeFile}
+                    />
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

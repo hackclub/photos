@@ -8,12 +8,15 @@ import {
   useId,
   useState,
 } from "react";
+import { GrowingText } from "@/components/ui/GrowingText";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { cn } from "@/lib/cn";
+import { APP_URL } from "@/lib/constants";
+import { slugify, slugTyping } from "@/lib/slug";
 
 /** Shared control styling for every admin form. */
 export const inputClass =
-  "h-9 w-full rounded-ctl border border-line bg-canvas px-3 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-line-strong disabled:cursor-not-allowed disabled:opacity-50";
+  "h-12 w-full rounded-ctl border-2 border-transparent bg-raised px-3.5 text-base font-medium sm:text-[15px] text-ink placeholder:text-ink-3 transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Centered single column used by every create/edit page. */
 export function FormPage({
@@ -24,13 +27,15 @@ export function FormPage({
   className?: string;
 }) {
   return (
-    <div className={cn("mx-auto w-full max-w-2xl px-4 sm:px-6", className)}>
+    <div
+      className={cn("mx-auto w-full max-w-2xl px-4 pt-5 sm:px-6", className)}
+    >
       {children}
     </div>
   );
 }
 
-/** A group of related fields: small label + description, hairline above. */
+/** A group of related fields under a heading. */
 export function FormSection({
   title,
   description,
@@ -41,11 +46,11 @@ export function FormSection({
   children: ReactNode;
 }) {
   return (
-    <section className="border-t border-line py-6 first:border-t-0 first:pt-2">
+    <section className="py-5 first:pt-2">
       <div className="mb-4">
-        <h2 className="text-sm font-medium text-ink">{title}</h2>
+        <h2 className="lettering text-2xl leading-tight text-ink">{title}</h2>
         {description ? (
-          <p className="mt-0.5 text-xs text-ink-3">{description}</p>
+          <p className="mt-0.5 text-[13px] text-ink-2">{description}</p>
         ) : null}
       </div>
       <div className="space-y-4">{children}</div>
@@ -72,18 +77,18 @@ export function Field({
     <div>
       <label
         htmlFor={htmlFor}
-        className="mb-1.5 flex items-baseline gap-1.5 text-[13px] font-medium text-ink-2"
+        className="mb-1.5 flex items-baseline gap-1.5 text-[15px] font-bold text-ink"
       >
         {label}
         {optional ? (
-          <span className="text-xs font-normal text-ink-3">Optional</span>
+          <span className="text-[13px] font-medium text-ink-2">Optional</span>
         ) : null}
       </label>
       {children}
       {error ? (
-        <p className="mt-1.5 text-xs text-red-400">{error}</p>
+        <p className="mt-1.5 text-xs text-danger">{error}</p>
       ) : hint ? (
-        <p className="mt-1.5 text-xs text-ink-3">{hint}</p>
+        <p className="mt-1.5 text-[13px] text-ink-2">{hint}</p>
       ) : null}
     </div>
   );
@@ -128,9 +133,9 @@ export function Switch({
   return (
     <div className="flex items-start justify-between gap-6">
       <div className="min-w-0">
-        <p className="text-sm text-ink">{label}</p>
+        <p className="text-[15px] font-bold text-ink">{label}</p>
         {description ? (
-          <p className="mt-0.5 text-xs text-ink-3">{description}</p>
+          <p className="mt-0.5 text-[13px] text-ink-2">{description}</p>
         ) : null}
       </div>
       <button
@@ -141,14 +146,14 @@ export function Switch({
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(
-          "relative mt-0.5 h-5 w-9 shrink-0 rounded-full border transition-colors disabled:opacity-50",
-          checked ? "border-ink bg-ink" : "border-line-strong bg-raised",
+          "relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200 disabled:opacity-50",
+          checked ? "bg-hc-green" : "bg-hover",
         )}
       >
         <span
           className={cn(
-            "absolute top-1/2 size-3.5 -translate-y-1/2 rounded-full transition-all",
-            checked ? "left-[18px] bg-canvas" : "left-0.5 bg-ink-3",
+            "absolute left-1 top-1 size-5 rounded-full bg-ink transition-transform duration-500 ease-spring",
+            checked && "translate-x-5",
           )}
         />
       </button>
@@ -163,17 +168,17 @@ const VISIBILITY_OPTIONS: { value: Visibility; label: string; hint: string }[] =
     {
       value: "public",
       label: "Public",
-      hint: "Anyone can view, including people who are not signed in.",
+      hint: "Anyone can see it.",
     },
     {
       value: "unlisted",
       label: "Unlisted",
-      hint: "Hidden from listings. Anyone with the link can view.",
+      hint: "Only people with the link.",
     },
     {
       value: "auth_required",
       label: "Members only",
-      hint: "Only signed-in members can view.",
+      hint: "You have to be signed in.",
     },
   ];
 
@@ -189,7 +194,7 @@ export function VisibilityPicker({
     <div
       role="radiogroup"
       aria-label="Visibility"
-      className="divide-y divide-line overflow-hidden rounded-ctl border border-line"
+      className="grid gap-1.5 sm:grid-cols-3"
     >
       {VISIBILITY_OPTIONS.map((option) => {
         const selected = option.value === value;
@@ -197,7 +202,7 @@ export function VisibilityPicker({
           <label
             key={option.value}
             className={cn(
-              "flex w-full cursor-pointer items-start gap-3 px-3.5 py-2.5 text-left transition-colors",
+              "flex w-full cursor-pointer items-start gap-3 rounded-panel px-3.5 py-3 text-left transition-[background-color,scale] duration-200 ease-snap active:scale-[0.97]",
               selected ? "bg-raised" : "hover:bg-surface",
             )}
           >
@@ -211,7 +216,7 @@ export function VisibilityPicker({
             />
             <span
               className={cn(
-                "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border",
+                "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border-2",
                 selected ? "border-ink" : "border-line-strong",
               )}
             >
@@ -220,8 +225,12 @@ export function VisibilityPicker({
               ) : null}
             </span>
             <span className="min-w-0">
-              <span className="block text-sm text-ink">{option.label}</span>
-              <span className="block text-xs text-ink-3">{option.hint}</span>
+              <span className="block text-[15px] font-bold text-ink">
+                {option.label}
+              </span>
+              <span className="block text-[13px] text-ink-2">
+                {option.hint}
+              </span>
             </span>
           </label>
         );
@@ -232,20 +241,12 @@ export function VisibilityPicker({
 
 const SLUG_PATTERN = /^[a-z0-9-]+$/;
 
-export function slugify(value: string) {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-}
-
 /** Slug input with a fixed route prefix and optional live availability check. */
 export function SlugField({
   prefix,
   value,
   onChange,
   error,
-  hint,
   currentSlug,
   check,
 }: {
@@ -253,7 +254,6 @@ export function SlugField({
   value: string;
   onChange: (value: string) => void;
   error?: string;
-  hint?: ReactNode;
   /** The slug already saved for this record; always counts as available. */
   currentSlug?: string;
   check?: (slug: string) => Promise<{ available: boolean }>;
@@ -287,45 +287,113 @@ export function SlugField({
     };
   }, [value, check, currentSlug]);
 
-  const message =
-    error || (status === "taken" ? "This slug is already taken." : undefined);
+  const problem =
+    error ||
+    (status === "taken" ? "Another one already uses that." : undefined);
 
   return (
-    <Field label="URL slug" htmlFor="slug" error={message} hint={hint}>
-      <div className="relative flex">
-        <span className="flex h-9 items-center rounded-l-ctl border border-r-0 border-line bg-surface px-3 text-sm text-ink-3">
+    <div>
+      <label htmlFor="slug" className="mb-1.5 block text-sm font-bold">
+        Link
+      </label>
+      <div className="flex h-12 items-center rounded-ctl bg-raised pl-4 pr-3 text-base transition-colors focus-within:bg-hover sm:text-[15px]">
+        <span className="shrink-0 text-ink-3">
+          <span className="max-sm:hidden">
+            {APP_URL.replace(/^https?:\/\//, "")}
+          </span>
           {prefix}
         </span>
         <input
           id="slug"
           name="slug"
+          aria-invalid={Boolean(problem)}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
-          required
+          placeholder="its-name"
+          onChange={(e) => onChange(slugTyping(e.target.value))}
+          onBlur={() => onChange(slugify(value))}
           autoComplete="off"
+          autoCapitalize="off"
+          autoCorrect="off"
           spellCheck={false}
-          className={cn(
-            inputClass,
-            "rounded-l-none pr-9 font-mono",
-            message && "border-red-500/60",
-          )}
+          className="h-full min-w-0 flex-1 bg-transparent font-semibold text-ink placeholder:font-normal placeholder:text-ink-3"
         />
-        <span className="absolute right-3 top-1/2 -translate-y-1/2">
+        <span className="ml-2 flex size-5 shrink-0 items-center">
           {status === "checking" ? (
             <LoadingSpinner size="sm" />
           ) : status === "available" ? (
-            <IconCheck size={16} stroke={2} className="text-green-400" />
+            <IconCheck size={18} stroke={3} className="text-hc-green" />
           ) : null}
         </span>
       </div>
-    </Field>
+      {problem ? (
+        <p role="alert" className="text-sm text-danger">
+          {problem}
+        </p>
+      ) : currentSlug && value !== currentSlug ? (
+        <p className="text-sm text-ink-2">Old links will stop working.</p>
+      ) : null}
+    </div>
+  );
+}
+
+/** The name and description, written the way the page will show them. */
+export function TitleFields({
+  name,
+  description,
+  placeholder,
+  error,
+  onName,
+  onDescription,
+  children,
+}: {
+  name: string;
+  description: string;
+  placeholder: string;
+  error?: string;
+  onName: (value: string) => void;
+  onDescription: (value: string) => void;
+  /** Goes between the two. */
+  children?: ReactNode;
+}) {
+  return (
+    <div>
+      <GrowingText
+        name="name"
+        aria-label="Name"
+        aria-invalid={Boolean(error)}
+        value={name}
+        placeholder={placeholder}
+        // biome-ignore lint/a11y/noAutofocus: a new one starts with its name
+        autoFocus={!name}
+        maxLength={120}
+        onChange={(e) => onName(e.target.value.replace(/\n/g, ""))}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.preventDefault();
+        }}
+        className="lettering block w-full resize-none bg-transparent pb-1 text-[2.5rem] leading-[1.2] text-ink placeholder:text-ink-3 sm:text-6xl"
+      />
+      {error ? (
+        <p role="alert" className="mt-1 text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+      {children}
+      <GrowingText
+        name="description"
+        aria-label="Description"
+        value={description}
+        placeholder="Say something about it"
+        onChange={(e) => onDescription(e.target.value)}
+        className="mt-2 block min-h-12 w-full resize-none bg-transparent py-2 text-base text-ink placeholder:text-ink-3 "
+      />
+    </div>
   );
 }
 
 /** Sticky save bar pinned to the bottom of the scroll area. */
 export function StickyFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-line bg-canvas px-4 py-3 sm:-mx-6 sm:px-6">
+    <div className="save-bar sticky bottom-0 z-10 -mx-4 mt-6 bg-canvas px-4 pb-[max(0.75rem,var(--safe-bottom))] pt-3 sm:-mx-6 sm:px-6">
       <div className="flex items-center justify-end gap-2">{children}</div>
     </div>
   );
@@ -341,11 +409,13 @@ export function DangerZone({
   action: ReactNode;
 }) {
   return (
-    <section className="mt-6 rounded-panel border border-red-500/25 p-4">
+    <section className="mt-6 rounded-panel bg-surface p-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-sm font-medium text-red-400">{title}</h2>
-          <p className="mt-0.5 text-xs text-ink-3">{description}</p>
+          <h2 className="lettering text-xl leading-tight text-danger">
+            {title}
+          </h2>
+          <p className="mt-0.5 text-[13px] text-ink-2">{description}</p>
         </div>
         {action}
       </div>
@@ -361,8 +431,8 @@ export function FormHeader({
   description?: ReactNode;
 }) {
   return (
-    <header className="pb-4 pt-6">
-      <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
+    <header className="pb-3 pt-3">
+      <h1 className="truncate lettering text-[28px] leading-tight text-ink">
         {title}
       </h1>
       {description ? (

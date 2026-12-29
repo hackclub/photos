@@ -13,6 +13,7 @@ import { AdminSearch, AdminToolbar } from "@/components/ui/AdminPageLayout";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { Button, EmptyState, Segmented } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { notify } from "@/components/ui/notify";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { logger } from "@/lib/client-logger";
 import { formatBytes } from "@/lib/format";
@@ -146,7 +147,7 @@ export default function UsersClient({
       window.location.href = "/";
     } catch (error) {
       logger.error("Error impersonating user:", error);
-      alert("Failed to impersonate user");
+      notify("Couldn't sign in as them");
       setProcessing(false);
     }
   };
@@ -176,7 +177,7 @@ export default function UsersClient({
       }
     } catch (error) {
       logger.error("Error toggling admin status:", error);
-      alert("Failed to update admin status");
+      notify("Couldn't change that");
     } finally {
       setProcessing(false);
     }
@@ -213,7 +214,7 @@ export default function UsersClient({
       setBanReason("");
     } catch (error) {
       logger.error("Error banning user:", error);
-      alert("Failed to ban user");
+      notify("Couldn't ban them");
     } finally {
       setProcessing(false);
     }
@@ -229,7 +230,7 @@ export default function UsersClient({
       setSelectedUser(null);
     } catch (error) {
       logger.error("Error deleting user:", error);
-      alert("Failed to delete user");
+      notify("Couldn't delete them");
     } finally {
       setProcessing(false);
     }
@@ -260,7 +261,7 @@ export default function UsersClient({
       setSelectedUser(null);
     } catch (error) {
       logger.error("Error unbanning user:", error);
-      alert("Failed to unban user");
+      notify("Couldn't unban them");
     } finally {
       setProcessing(false);
     }
@@ -291,7 +292,7 @@ export default function UsersClient({
       setSelectedUser(null);
     } catch (error) {
       logger.error("Error clearing migration:", error);
-      alert("Failed to clear migration");
+      notify("Couldn't clear the migration");
     } finally {
       setProcessing(false);
     }
@@ -318,7 +319,7 @@ export default function UsersClient({
       </AdminToolbar>
 
       {visibleUsers.length === 0 ? (
-        <div className="rounded-panel border border-line">
+        <div className="rounded-panel bg-surface">
           <EmptyState
             title={searchQuery ? "No matching users" : "No users found"}
             description={
@@ -327,8 +328,8 @@ export default function UsersClient({
           />
         </div>
       ) : (
-        <div className="rounded-panel border border-line text-sm">
-          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-xs text-ink-3">
+        <div className="rounded-panel bg-surface text-sm">
+          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-[13px] text-ink-2">
             <span className="flex-1">User</span>
             <span className="hidden w-36 md:block">Status</span>
             <span className="hidden w-16 text-right sm:block">Photos</span>
@@ -382,7 +383,7 @@ export default function UsersClient({
                           </span>
                         ) : null}
                       </p>
-                      <p className="truncate text-xs text-ink-3">
+                      <p className="truncate text-[13px] text-ink-2">
                         {user.email}
                       </p>
                     </div>
@@ -390,7 +391,7 @@ export default function UsersClient({
                   <div className="hidden w-36 min-w-0 text-xs md:block">
                     {user.isBanned ? (
                       <p
-                        className="truncate text-red-400"
+                        className="truncate text-danger"
                         title={user.banReason || undefined}
                       >
                         Banned
@@ -471,7 +472,7 @@ export default function UsersClient({
           </div>
           {visibleUsers.length < filteredUsers.length ? (
             <div className="flex items-center justify-between border-t border-line px-4 py-3">
-              <p className="text-xs text-ink-3">
+              <p className="text-[13px] text-ink-2">
                 Showing {visibleUsers.length} of {filteredUsers.length}
               </p>
               <Button
@@ -538,7 +539,7 @@ export default function UsersClient({
                 value={banReason}
                 onChange={(e) => setBanReason(e.target.value)}
                 placeholder="Enter reason for banning this user..."
-                className="w-full px-3 py-2 bg-canvas border border-line rounded-ctl text-sm text-ink placeholder:text-ink-3 focus:border-line-strong resize-none"
+                className="w-full px-3 py-2 bg-canvas border border-line rounded-ctl text-sm text-ink placeholder:text-ink-3 resize-none"
                 rows={3}
                 disabled={processing}
               />
@@ -552,7 +553,6 @@ export default function UsersClient({
             "Ban user"
           )
         }
-        confirmButtonClass="bg-red-600 text-white hover:bg-red-700"
         disabled={processing}
       />
 
@@ -579,7 +579,6 @@ export default function UsersClient({
             "Unban user"
           )
         }
-        confirmButtonClass="border border-line bg-raised text-ink hover:bg-hover"
         disabled={processing}
       />
 
@@ -610,7 +609,6 @@ export default function UsersClient({
             "Delete user"
           )
         }
-        confirmButtonClass="bg-red-600 text-white hover:bg-red-700"
         disabled={processing}
       />
 
@@ -641,7 +639,6 @@ export default function UsersClient({
             "Impersonate"
           )
         }
-        confirmButtonClass="border border-line bg-raised text-ink hover:bg-hover"
         disabled={processing}
       />
 
@@ -682,11 +679,7 @@ export default function UsersClient({
             "Make Admin"
           )
         }
-        confirmButtonClass={
-          selectedUser?.user.isGlobalAdmin
-            ? "bg-red-600 text-white hover:bg-red-700"
-            : "border border-line bg-raised text-ink hover:bg-hover"
-        }
+        danger={Boolean(selectedUser?.user.isGlobalAdmin)}
         disabled={processing}
       />
 
@@ -717,7 +710,6 @@ export default function UsersClient({
             "Disable Migration"
           )
         }
-        confirmButtonClass="bg-red-600 text-white hover:bg-red-700"
         disabled={processing}
       />
 

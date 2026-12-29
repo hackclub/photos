@@ -3,8 +3,8 @@ import type { HasFlag, LibraryFilters, Orientation } from "./filters";
 /**
  * Slack-style search language.
  *
- *   from:@maya        uploaded by      in:outernet / in:"Hack Night"   album
- *   with:@omar        person in photo  folder:hackathons               folder
+ *   from:@Tom         uploaded by      in:Outernet / in:"Hack Night"   album
+ *   with:@Tom         person in photo  folder:Haven                    folder
  *   before:2025-10-01 after:2025-06-01 on:2025-06-20 during:2025-06 / during:june
  *   has:location|comments|caption|likes    is:liked|mine|photo|video
  *   type:photo|video  camera:canon         orientation:portrait|landscape|square
@@ -38,18 +38,18 @@ export const OPERATORS: OperatorInfo[] = [
   {
     key: "from",
     description: "Photos uploaded by someone",
-    example: "from:@maya",
+    example: "from:@Tom",
   },
   {
     key: "with",
     description: "Photos with a person in them",
-    example: "with:@omar",
+    example: "with:@Tom",
   },
-  { key: "in", description: "Photos in an album", example: "in:outernet" },
+  { key: "in", description: "Photos in an album", example: "in:Outernet" },
   {
     key: "folder",
     description: "Photos in a folder",
-    example: "folder:hackathons",
+    example: "folder:Haven",
   },
   {
     key: "after",
@@ -140,7 +140,7 @@ const OPERATOR_KEYS = new Set<string>(
 export type Term = {
   key: OperatorKey;
   value: string;
-  /** The exact text in the query, e.g. `from:@maya`. */
+  /** The exact text in the query, e.g. `from:@Tom`. */
   raw: string;
   start: number;
   end: number;

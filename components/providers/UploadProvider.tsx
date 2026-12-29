@@ -64,6 +64,11 @@ interface UploadContextType {
   uploadSpeed: number;
   timeRemaining: number | null;
   online: boolean;
+  /**
+   * How far a file is, 0 to 1. Not React state: it changes hundreds of times a
+   * second in a big upload, so whoever draws it reads it once a frame.
+   */
+  progressOf: (id: string) => number;
 }
 const UploadContext = createContext<UploadContextType | null>(null);
 /** Parallel-safe replacement for the finalizeUpload Server Action (see route). */
@@ -143,8 +148,8 @@ function createLimiter(max: number) {
 
 function readableError(error: unknown) {
   if (error instanceof UploadError) return error.message;
-  if (!isOnline()) return "No connection";
-  return "Upload failed. Try again.";
+  if (!isOnline()) return "No internet";
+  return "Didn't go through";
 }
 
 export function useUpload() {
@@ -158,7 +163,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [files, setFiles] = useState<UploadFile[]>([]);
   const [isUploading, setIsUploading] = useState(false);
-  const [isMinimized, setIsMinimized] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [uploadSpeed, setUploadSpeed] = useState(0);
   const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
@@ -177,7 +182,11 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   const heldRef = useRef(new Set<string>());
   /** Converted/extracted data, kept so a retry never redoes the heavy work. */
   const preparedRef = useRef(new Map<string, Prepared>());
-  const lastProgressRef = useRef(new Map<string, number>());
+  const progressRef = useRef(new Map<string, number>());
+  const progressOf = useCallback(
+    (id: string) => progressRef.current.get(id) ?? 0,
+    [],
+  );
   const successSinceRefreshRef = useRef(false);
   const heicLimiterRef = useRef(createLimiter(MAX_HEIC_CONVERSIONS));
   useEffect(() => {
@@ -214,15 +223,10 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
-  const setProgress = useCallback(
-    (id: string, percent: number) => {
-      const next = Math.min(90, Math.round(percent * 0.9));
-      if (lastProgressRef.current.get(id) === next) return;
-      lastProgressRef.current.set(id, next);
-      patchFile(id, { progress: next });
-    },
-    [patchFile],
-  );
+  const setProgress = useCallback((id: string, percent: number) => {
+    // The last bit is the server's: it still has to file the photo.
+    progressRef.current.set(id, Math.min(0.9, percent * 0.009));
+  }, []);
 
   const addFiles = useCallback(
     (newFiles: File[], eventId: string, options?: { eventSlug?: string }) => {
@@ -230,16 +234,16 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       const rejectedFiles: string[] = [];
       newFiles.map(withInferredType).forEach((file) => {
         if (!isSupportedUploadType(file)) {
-          rejectedFiles.push(`${file.name} (unsupported file type)`);
+          rejectedFiles.push(`${file.name} isn't a photo or video`);
           return;
         }
         const isVideo = ALLOWED_VIDEO_TYPES.includes(file.type);
         if (!isVideo && file.size > MAX_IMAGE_SIZE) {
-          rejectedFiles.push(`${file.name} (image too large > 50MB)`);
+          rejectedFiles.push(`${file.name} is over 50 MB`);
           return;
         }
         if (isVideo && file.size > MAX_VIDEO_SIZE) {
-          rejectedFiles.push(`${file.name} (video too large > 5GB)`);
+          rejectedFiles.push(`${file.name} is over 5 GB`);
           return;
         }
         validFiles.push(file);
@@ -247,9 +251,9 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       if (rejectedFiles.length > 0) {
         const count = rejectedFiles.length;
         const message =
-          count === 1
-            ? `File rejected: ${rejectedFiles[0]}`
-            : `${count} files rejected: ${rejectedFiles.slice(0, 3).join(", ")}${count > 3 ? ` and ${count - 3} more` : ""}`;
+          count <= 3
+            ? `${rejectedFiles.join(". ")}.`
+            : `${rejectedFiles.slice(0, 2).join(". ")}. Same goes for ${count - 2} more.`;
         setError(message);
       }
       if (validFiles.length === 0) {
@@ -310,7 +314,6 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
               ? URL.createObjectURL(file)
               : "",
           status: repeated ? "duplicate" : "pending",
-          progress: 0,
           eventId,
           eventSlug,
           kind,
@@ -324,7 +327,6 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       });
       setFiles((prev) => [...prev, ...rows]);
       setIsUploading(true);
-      setIsMinimized(false);
 
       void (async () => {
         const duplicateIds = new Set<string>();
@@ -365,7 +367,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
     file.abortController?.abort();
     heldRef.current.delete(file.id);
     preparedRef.current.delete(file.id);
-    lastProgressRef.current.delete(file.id);
+    progressRef.current.delete(file.id);
   }, []);
 
   const removeFile = useCallback(
@@ -410,14 +412,13 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const retryWhere = useCallback((match: (f: UploadFile) => boolean) => {
-    lastProgressRef.current.clear();
+    progressRef.current.clear();
     setFiles((prev) =>
       prev.map((f) =>
         match(f)
           ? {
               ...f,
               status: "pending",
-              progress: 0,
               error: undefined,
               abortController: undefined,
             }
@@ -425,7 +426,6 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       ),
     );
     setIsUploading(true);
-    setIsMinimized(false);
   }, []);
   const retryFile = useCallback(
     (id: string) =>
@@ -445,7 +445,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       if (!isRunnable(f)) {
         if (f.preview) URL.revokeObjectURL(f.preview);
         preparedRef.current.delete(f.id);
-        lastProgressRef.current.delete(f.id);
+        progressRef.current.delete(f.id);
       }
     });
     setFiles((prev) => prev.filter(isRunnable));
@@ -457,9 +457,9 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       const abortController = new AbortController();
       const { signal } = abortController;
       const heic = looksLikeHeic(fileObj.file);
+      progressRef.current.set(fileId, 0);
       patchFile(fileId, {
         status: "uploading",
-        progress: 0,
         abortController,
         converting: heic && !preparedRef.current.has(fileId),
       });
@@ -584,7 +584,8 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
           );
         }
 
-        patchFile(fileId, { status: "processing", progress: 95 });
+        progressRef.current.set(fileId, 0.94);
+        patchFile(fileId, { status: "processing" });
         const isVideo = fileObj.kind === "video";
         const result = await withRetry(
           async () => {
@@ -637,9 +638,10 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
         }
         successSinceRefreshRef.current = true;
         preparedRef.current.delete(fileId);
+        progressRef.current.set(fileId, 1);
         patchFile(fileId, {
           status: "success",
-          progress: 100,
+          finishedAt: performance.now(),
           converting: false,
         });
         if ("item" in result && result.item) {
@@ -686,6 +688,8 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       processingDurationRef.current = 0;
       return;
     }
+    // Count from now, not from when the page opened.
+    lastTimeRef.current = Date.now();
     const interval = setInterval(() => {
       const current = filesRef.current;
       const now = Date.now();
@@ -702,7 +706,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
             return acc + f.file.size;
           }
           if (f.status === "uploading") {
-            return acc + (f.file.size * f.progress) / 100;
+            return acc + f.file.size * progressOf(f.id);
           }
           return acc;
         }, 0);
@@ -792,7 +796,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       }
     }, 500);
     return () => clearInterval(interval);
-  }, [isUploading]);
+  }, [isUploading, progressOf]);
 
   useEffect(() => {
     if (!isUploading) return;
@@ -859,7 +863,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       if (filesRef.current.some(isRunnable)) {
         e.preventDefault();
-        e.returnValue = "Upload in progress. Are you sure you want to leave?";
+        e.returnValue = "Your photos are still uploading.";
         return e.returnValue;
       }
     };
@@ -885,6 +889,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       uploadSpeed,
       timeRemaining,
       online,
+      progressOf,
     }),
     [
       files,
@@ -901,6 +906,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       uploadSpeed,
       timeRemaining,
       online,
+      progressOf,
     ],
   );
   return (

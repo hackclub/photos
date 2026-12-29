@@ -26,6 +26,8 @@ export async function getMyFaceSuggestions() {
             id: suggestion.id,
             mediaId: suggestion.mediaId,
             filename: suggestion.media.filename,
+            width: suggestion.media.width,
+            height: suggestion.media.height,
             album: suggestion.media.event.name,
             slug: suggestion.media.event.slug,
           }

@@ -12,26 +12,14 @@ export default async function ErrorPage({
   const params = await searchParams;
   const error = params.error;
   const message = params.message;
-  const errorMessages: Record<string, string> = {
-    Configuration: "There is a problem with the server configuration.",
-    AccessDenied: "You do not have permission to sign in.",
-    Verification: "The verification link may have expired.",
-    OAuthSignin: "Error constructing an authorization URL.",
-    OAuthCallback: "Error handling the callback from the OAuth provider.",
-    OAuthCreateAccount: "Could not create an OAuth account.",
-    EmailCreateAccount: "Could not create email account.",
-    Callback: "Error in the OAuth callback handler.",
-    OAuthAccountNotLinked: "Email already associated with another account.",
-    EmailSignin: "Check your email address.",
-    CredentialsSignin: "Sign in failed. Check your credentials.",
-    SessionRequired: "Please sign in to access this page.",
-    default: "An unexpected error occurred.",
-    no_code: "No authorization code received from Hack Club.",
-    auth_failed: "Authentication failed. Please try again.",
+  const known: Record<string, string> = {
+    AccessDenied: "You're not allowed in with that account.",
+    Verification: "That link ran out. Get a new one.",
+    OAuthAccountNotLinked: "That email already has an account here.",
+    SessionRequired: "Sign in to see this.",
   };
-  const errorMessage = error
-    ? errorMessages[error] || errorMessages.default
-    : errorMessages.default;
+  const errorMessage =
+    (error && known[error]) || "Hack Club sign in didn't go through.";
   let detail: string | undefined;
   if (message) {
     try {
@@ -42,31 +30,29 @@ export default async function ErrorPage({
   }
   return (
     <StatusCard
-      title="Sign-in failed"
+      title="Couldn't sign you in"
       description={errorMessage}
       actions={
         <>
           <Link
             prefetch={false}
             href="/auth/signin"
-            className={buttonClass("primary", "md", "w-full")}
+            className={buttonClass("primary", "lg")}
           >
             Try again
           </Link>
           <Link
             prefetch={false}
             href="/"
-            className={buttonClass("ghost", "md", "w-full")}
+            className={buttonClass("secondary", "lg")}
           >
-            Go home
+            Back to photos
           </Link>
         </>
       }
     >
       {detail ? (
-        <p className="mt-3 break-words font-mono text-xs text-ink-3">
-          {detail}
-        </p>
+        <p className="mt-3 break-words font-mono text-sm">{detail}</p>
       ) : null}
     </StatusCard>
   );

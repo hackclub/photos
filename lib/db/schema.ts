@@ -1236,3 +1236,70 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   }),
   faceBlurSubscriptions: many(faceBlurSubscriptions),
 }));
+
+export const multipartUploadSessions = pgTable(
+  "multipart_upload_sessions",
+  {
+    s3Key: text("s3_key").notNull(),
+    uploadId: text("upload_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    completedAt: timestamp("completed_at"),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.s3Key, t.uploadId] }),
+    expiresAtIdx: index("multipart_upload_sessions_expires_at_idx").on(
+      t.expiresAt,
+    ),
+  }),
+);
+
+export const faceCaptureSessions = pgTable(
+  "face_capture_sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").references(() => events.id, {
+      onDelete: "cascade",
+    }),
+    eventName: text("event_name"),
+    mode: text("mode").notNull(),
+    autoSuggestions: boolean("auto_suggestions").notNull().default(false),
+    status: text("status").notNull().default("created"),
+    scanId: text("scan_id"),
+    error: text("error"),
+    lease: text("lease"),
+    leaseExpiresAt: timestamp("lease_expires_at"),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    expiresAtIdx: index("face_capture_sessions_expires_at_idx").on(t.expiresAt),
+  }),
+);
+
+export const jobLeases = pgTable("job_leases", {
+  name: text("name").primaryKey(),
+  owner: text("owner").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+});
+
+export const rateLimitBuckets = pgTable(
+  "rate_limit_buckets",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull().default(1),
+    expiresAt: timestamp("expires_at").notNull(),
+  },
+  (t) => ({
+    expiresAtIdx: index("rate_limit_buckets_expires_at_idx").on(t.expiresAt),
+  }),
+);

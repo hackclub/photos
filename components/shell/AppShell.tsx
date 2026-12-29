@@ -1,48 +1,68 @@
 "use client";
 
 import {
-  IconAlbum,
+  IconLayoutGridFilled,
+  IconLibraryFilled,
   IconLogout,
-  IconMap2,
-  IconPhoto,
+  IconMapPinFilled,
+  IconMenu2,
   IconSearch,
-  IconSettings,
-  IconShieldCheck,
+  IconSettingsFilled,
+  IconShieldCheckFilled,
   IconTerminal2,
   IconUpload,
-  IconUser,
+  IconUserFilled,
 } from "@tabler/icons-react";
-import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { moved } from "@/components/motion/flights";
+import { shock } from "@/components/motion/physics";
+import { useAlive } from "@/components/motion/useAlive";
+import { useStretch } from "@/components/motion/useStretch";
+import { VIEW_TOOLS_ID } from "@/components/photos/ViewMenu";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { BrandWordmark } from "@/components/ui/BrandWordmark";
 import { buttonClass } from "@/components/ui/button-class";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { cn } from "@/lib/cn";
+import { pickAndUpload } from "@/lib/media/pick-files";
 import { CommandSearch } from "./CommandSearch";
+import { IntentLink } from "./IntentLink";
 import { PrivateFaceFind } from "./PrivateFaceFind";
-import { UploadDialog } from "./UploadDialog";
+import { useReadingMode } from "./useReadingMode";
 
-const NAV = [
+type NavItem = {
+  href: string;
+  label: string;
+  icon: typeof IconMapPinFilled;
+  match: (pathname: string) => boolean;
+};
+
+const NAV: NavItem[] = [
   {
     href: "/",
     label: "Photos",
-    icon: IconPhoto,
-    match: (p: string) => p === "/",
+    icon: IconLayoutGridFilled,
+    match: (p) => p === "/",
   },
   {
     href: "/events",
     label: "Albums",
-    icon: IconAlbum,
-    match: (p: string) => p.startsWith("/events") || p.startsWith("/series"),
+    icon: IconLibraryFilled,
+    match: (p) => p.startsWith("/events") || p.startsWith("/series"),
   },
   {
     href: "/map",
     label: "Map",
-    icon: IconMap2,
-    match: (p: string) => p.startsWith("/map"),
+    icon: IconMapPinFilled,
+    match: (p) => p.startsWith("/map"),
   },
 ];
 
@@ -50,8 +70,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "/";
   const { user } = useAuth();
   const [searchOpen, setSearchOpen] = useState(false);
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const isAdmin = Boolean(user?.isGlobalAdmin || user?.hasAdminAccess);
+  const router = useRouter();
+  // On the results page the search field holds what you searched for.
+  const params = useSearchParams();
+  const query = pathname.startsWith("/search") ? (params.get("q") ?? "") : "";
+
+  useReadingMode();
+  useAlive();
+  const main = useRef<HTMLElement>(null);
+  useLayoutEffect(() => moved(pathname, main.current), [pathname]);
+
+  // The marker leaves for the new tab the moment you click, not when the page
+  // arrives. Any finished navigation hands control back to the URL.
+  const [heading, setHeading] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on arrival
+  useEffect(() => setHeading(null), [pathname]);
+  const current = heading ?? pathname;
+  const active = NAV.findIndex((item) => item.match(current));
+  const tabs = useRef<HTMLElement>(null);
+  const [line, setLine] = useState<{ x: number; w: number } | null>(null);
+  useLayoutEffect(() => {
+    const tab = tabs.current?.children[active] as HTMLElement | undefined;
+    if (active < 0 || !tab?.offsetWidth) return setLine(null);
+    setLine({ x: tab.offsetLeft + 12, w: tab.offsetWidth - 24 });
+  }, [active]);
+  const marker = useRef<HTMLSpanElement>(null);
+  useStretch(marker, line);
+  const profile = user ? `/users/${user.handle || user.id}` : "/auth/signin";
+  const go = (href: string) => (event: React.MouseEvent) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+    setHeading(href);
+    if (href !== pathname) return;
+    // Already here: back to the top, and give the table a knock.
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    shock({ x: event.clientX, y: event.clientY }, 2);
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -72,187 +125,163 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  return (
-    <div className="min-h-dvh">
-      {/* sidebar */}
-      <aside
-        id="desktop-sidebar"
-        className="fixed inset-y-0 left-0 z-40 hidden w-[72px] flex-col overflow-x-hidden border-r border-line bg-canvas lg:flex"
-      >
-        <Link
-          href="/"
-          aria-label="Photos home"
-          className="flex h-14 shrink-0 items-center justify-center"
-        >
-          <Image
-            src="/brand/icon.png"
-            alt=""
-            width={32}
-            height={32}
-            unoptimized
-            className="size-8"
-          />
-        </Link>
-        <nav
-          className="flex flex-1 flex-col gap-0.5 px-2 pt-2"
-          aria-label="Primary"
-        >
-          {NAV.map((item) => (
-            <NavLink key={item.href} {...item} active={item.match(pathname)} />
-          ))}
-          {isAdmin ? (
-            <>
-              <div className="mx-3 my-3 h-px bg-line" />
-              <NavLink
-                href="/admin"
-                label="Admin"
-                icon={IconShieldCheck}
-                active={pathname.startsWith("/admin")}
-              />
-            </>
-          ) : null}
-        </nav>
-        <div className="space-y-1 px-2 py-4 text-xs text-ink-3">
-          <div className="flex flex-col items-center gap-2">
-            <Link href="/privacy" className="hover:text-ink-2">
-              Privacy
-            </Link>
-            <Link href="/imprint" className="hover:text-ink-2">
-              Imprint
-            </Link>
-          </div>
-        </div>
-      </aside>
+  const startUpload = () => {
+    if (user) void pickAndUpload();
+    else router.push("/auth/signin");
+  };
 
-      <div className="lg:pl-[72px]">
-        {/* top bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas/95 px-3 pt-[env(safe-area-inset-top)] sm:px-6">
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <header className="app-bar sticky top-0 z-40 bg-canvas pt-(--safe-top)">
+        <div className="relative flex h-(--bar) items-center gap-2 px-3 sm:gap-3 sm:px-4">
           <Link
             href="/"
-            className="flex items-center gap-2 lg:hidden"
-            aria-label="Photos"
+            aria-label="Hack Club Photos, home"
+            onClick={go("/")}
+            className="wordmark-link shrink-0"
           >
-            <BrandWordmark decorative className="w-20 shrink-0" />
+            <BrandWordmark
+              decorative
+              className="wordmark w-[76px] md:w-[92px]"
+            />
           </Link>
+          <nav
+            aria-label="Primary"
+            ref={tabs}
+            className="relative ml-1 hidden shrink-0 md:flex"
+          >
+            {NAV.map((item, index) => (
+              <IntentLink
+                key={item.href}
+                href={item.href}
+                onClick={go(item.href)}
+                aria-current={index === active ? "page" : undefined}
+                className={cn(
+                  "flex h-10 items-center px-3 text-[15px] font-semibold transition-colors",
+                  index === active ? "text-ink" : "text-ink-3 hover:text-ink",
+                )}
+              >
+                {item.label}
+              </IntentLink>
+            ))}
+            {/* Runs to the tab you press, before the page is even there. */}
+            <span
+              ref={marker}
+              aria-hidden="true"
+              className="absolute bottom-0.5 h-[3px] rounded-full bg-ink transition-opacity duration-200"
+              style={{ opacity: line ? 1 : 0, left: line?.x, width: line?.w }}
+            />
+          </nav>
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="group flex h-10 min-w-0 flex-1 items-center gap-3 rounded-full bg-surface px-4 text-left text-sm text-ink-3 transition-colors hover:bg-raised sm:max-w-xl lg:absolute lg:left-1/2 lg:top-1/2 lg:w-[calc(100%_-_12rem)] lg:max-w-xl lg:-translate-x-1/2 lg:-translate-y-1/2 lg:flex-none"
+            className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-surface px-4 text-left text-[15px] text-ink-2 transition-colors hover:bg-raised hover:text-ink xl:absolute xl:left-1/2 xl:w-[min(34rem,30vw)] xl:flex-none xl:-translate-x-1/2"
           >
-            <IconSearch size={18} stroke={1.75} />
-            <span className="min-w-0 flex-1 truncate">
-              Search photos, albums, people
-            </span>
-            <kbd className="hidden rounded border border-line px-1.5 font-mono text-[11px] text-ink-3 sm:block">
+            <IconSearch size={18} stroke={2.25} className="shrink-0" />
+            {query ? (
+              <span className="min-w-0 flex-1 truncate font-semibold text-ink">
+                {query}
+              </span>
+            ) : (
+              <span className="min-w-0 flex-1 truncate">
+                <span className="lg:hidden">Search</span>
+                <span className="hidden lg:inline">
+                  Search photos, albums, people
+                </span>
+              </span>
+            )}
+            <kbd className="hidden font-sans text-[13px] font-bold text-ink-3 lg:block">
               ⌘K
             </kbd>
           </button>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+            <div id={VIEW_TOOLS_ID} className="flex items-center" />
             <PrivateFaceFind />
             {user ? (
-              <>
-                {pathname === "/" ? (
-                  <button
-                    type="button"
-                    aria-label="Upload photos"
-                    title="Upload photos"
-                    onClick={() => setUploadOpen(true)}
-                    className={buttonClass(
-                      "primary",
-                      "md",
-                      "size-10 rounded-full p-0",
-                    )}
-                  >
-                    <IconUpload size={20} stroke={1.75} />
-                  </button>
-                ) : null}
-                <AccountMenu />
-              </>
-            ) : (
-              <Link
-                href="/auth/signin"
-                className={buttonClass("primary", "md", "rounded-full px-4")}
+              <button
+                type="button"
+                onClick={startUpload}
+                className={buttonClass("secondary", "md", "max-md:hidden")}
               >
+                <IconUpload size={18} stroke={2.25} />
+                Upload
+              </button>
+            ) : (
+              <Link href="/auth/signin" className={buttonClass("secondary")}>
                 Sign in
               </Link>
             )}
+            <AccountMenu />
           </div>
-        </header>
+        </div>
+      </header>
 
-        <main className="min-h-[calc(100dvh-3.5rem)] pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
-          {children}
-        </main>
-      </div>
-
-      {/* mobile tabs */}
-      <nav
-        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden"
-        aria-label="Primary"
+      <main
+        ref={main}
+        className="flex-1 overflow-x-clip pb-[calc(4rem+var(--safe-bottom))] md:pb-2"
       >
-        {NAV.map((item) => {
-          const active = item.match(pathname);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "flex h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium",
-                active ? "text-ink" : "text-ink-3",
-              )}
-            >
-              <item.icon size={22} stroke={active ? 2 : 1.5} />
-              {item.label}
-            </Link>
-          );
-        })}
-        {isAdmin ? (
-          <Link
-            href="/admin"
-            className={cn(
-              "flex h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium",
-              pathname.startsWith("/admin") ? "text-ink" : "text-ink-3",
-            )}
-          >
-            <IconShieldCheck size={22} stroke={1.5} />
-            Admin
-          </Link>
-        ) : null}
+        {children}
+      </main>
+
+      {/* Phones: the same places, in thumb reach. */}
+      <nav
+        aria-label="Primary"
+        className="tab-bar fixed inset-x-0 bottom-0 z-40 bg-canvas px-2 pb-(--safe-bottom) md:hidden"
+      >
+        <div className="grid h-14 grid-cols-5">
+          {(() => {
+            const cells = [
+              NAV[0],
+              NAV[1],
+              null,
+              NAV[2],
+              {
+                href: profile,
+                label: user ? "You" : "Sign in",
+                icon: IconUserFilled,
+                match: (path: string) => path === profile,
+              },
+            ];
+            const at = cells.findIndex((cell) => cell?.match(current));
+            return (
+              <>
+                {cells.map((cell, index) =>
+                  cell ? (
+                    <IntentLink
+                      key={cell.label}
+                      href={cell.href}
+                      onClick={go(cell.href)}
+                      aria-current={index === at ? "page" : undefined}
+                      className={cn(
+                        "flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors",
+                        index === at ? "text-ink" : "text-ink-3",
+                      )}
+                    >
+                      <cell.icon size={22} />
+                      {cell.label}
+                    </IntentLink>
+                  ) : (
+                    <button
+                      key="upload"
+                      type="button"
+                      onClick={startUpload}
+                      className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-ink-3"
+                    >
+                      <IconUpload size={22} stroke={2.25} />
+                      Upload
+                    </button>
+                  ),
+                )}
+              </>
+            );
+          })()}
+        </div>
       </nav>
 
-      <CommandSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
-      {uploadOpen ? (
-        <UploadDialog onClose={() => setUploadOpen(false)} />
-      ) : null}
+      <CommandSearch open={searchOpen} initial={query} onClose={closeSearch} />
     </div>
-  );
-}
-
-function NavLink({
-  href,
-  label,
-  icon: Icon,
-  active,
-}: {
-  href: string;
-  label: string;
-  icon: typeof IconPhoto;
-  active: boolean;
-}) {
-  return (
-    <Link
-      href={href}
-      aria-current={active ? "page" : undefined}
-      aria-label={label}
-      title={label}
-      className={cn(
-        "flex h-10 items-center justify-center rounded-full text-sm font-medium transition-colors",
-        active
-          ? "bg-raised text-ink"
-          : "text-ink-2 hover:bg-surface hover:text-ink",
-      )}
-    >
-      <Icon size={20} stroke={active ? 2 : 1.5} className="shrink-0" />
-    </Link>
   );
 }
 
@@ -276,62 +305,103 @@ function AccountMenu() {
     };
   }, [open]);
 
-  if (!user) return null;
-  const profile = `/users/${user.handle || user.id}`;
+  const isAdmin = Boolean(user?.isGlobalAdmin || user?.hasAdminAccess);
   const items = [
-    { href: profile, label: "Your photos", icon: IconUser },
-    {
-      href: "/settings/data-export",
-      label: "Data & privacy",
-      icon: IconSettings,
-    },
-    { href: "/developer", label: "Developer", icon: IconTerminal2 },
+    ...(user
+      ? [
+          {
+            href: `/users/${user.handle || user.id}`,
+            label: "Your profile",
+            icon: IconUserFilled,
+          },
+          {
+            href: "/settings/data-export",
+            label: "Privacy and data",
+            icon: IconSettingsFilled,
+          },
+        ]
+      : []),
+    ...(isAdmin
+      ? [{ href: "/admin", label: "Admin", icon: IconShieldCheckFilled }]
+      : []),
+    { href: "/developer", label: "API", icon: IconTerminal2 },
   ];
   return (
     <div ref={ref} className="relative">
       <button
         type="button"
-        aria-label="Account"
+        aria-label={user ? "Account" : "Menu"}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex size-9 items-center justify-center rounded-full ring-offset-2 ring-offset-canvas transition hover:ring-2 hover:ring-line-strong"
+        className="flex rounded-full bg-raised"
       >
-        <UserAvatar
-          user={{
-            name: user.name,
-            slackId: user.slackId,
-            avatarUrl: user.avatarUrl,
-          }}
-          size="sm"
-        />
+        {user ? (
+          <UserAvatar
+            user={{
+              name: user.name,
+              slackId: user.slackId,
+              avatarUrl: user.avatarUrl,
+            }}
+            size="sm"
+            className="!size-9"
+          />
+        ) : (
+          <span className="flex size-9 items-center justify-center text-ink">
+            <IconMenu2 size={20} stroke={2.75} />
+          </span>
+        )}
       </button>
       {open ? (
-        <div className="absolute right-0 top-11 z-50 w-64 overflow-hidden rounded-panel border border-line-strong bg-raised py-1 shadow-2xl">
-          <div className="border-b border-line px-4 py-3">
-            <p className="truncate text-sm font-medium text-ink">{user.name}</p>
-            {user.handle ? (
-              <p className="truncate text-xs text-ink-3">@{user.handle}</p>
-            ) : null}
-          </div>
+        <div className="menu animate-pop absolute right-0 top-13 z-50 w-64 origin-top-right rounded-panel bg-raised p-2 shadow-[0_24px_60px_-8px_rgb(0_0_0/0.85)] [--from-tilt:4deg]">
+          {user ? (
+            <div className="px-3 pb-2.5 pt-2">
+              <p className="lettering truncate text-xl leading-tight text-ink">
+                {user.name}
+              </p>
+              {user.handle ? (
+                <p className="truncate text-[13px] text-ink-2">
+                  @{user.handle}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {items.map((item) => (
             <Link
               key={item.href}
               href={item.href}
               onClick={() => setOpen(false)}
-              className="flex items-center gap-3 px-4 py-2 text-sm text-ink hover:bg-hover"
+              className="flex items-center gap-3 rounded-ctl px-3 py-2.5 text-[15px] font-semibold text-ink hover:bg-hover"
             >
-              <item.icon size={17} stroke={1.6} className="text-ink-2" />
+              <item.icon size={19} stroke={2.25} className="text-ink-2" />
               {item.label}
             </Link>
           ))}
-          <button
-            type="button"
-            onClick={signOut}
-            className="flex w-full items-center gap-3 border-t border-line px-4 py-2 text-left text-sm text-ink hover:bg-hover"
-          >
-            <IconLogout size={17} stroke={1.6} className="text-ink-2" />
-            Sign out
-          </button>
+          {user ? (
+            <button
+              type="button"
+              onClick={signOut}
+              className="flex w-full items-center gap-3 rounded-ctl px-3 py-2.5 text-left text-[15px] font-semibold text-ink hover:bg-hover"
+            >
+              <IconLogout size={19} stroke={2.25} className="text-ink-2" />
+              Sign out
+            </button>
+          ) : null}
+          <div className="mt-1 flex gap-4 border-t border-line px-3 pb-1 pt-3 text-[13px] font-medium text-ink-3">
+            <Link
+              href="/privacy"
+              onClick={() => setOpen(false)}
+              className="hover:text-ink"
+            >
+              Privacy
+            </Link>
+            <Link
+              href="/imprint"
+              onClick={() => setOpen(false)}
+              className="hover:text-ink"
+            >
+              Imprint
+            </Link>
+          </div>
         </div>
       ) : null}
     </div>

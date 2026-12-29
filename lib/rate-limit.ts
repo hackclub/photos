@@ -1,38 +1,7 @@
-import Redis from "ioredis";
+import { sql } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { rateLimitBuckets } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
-
-function createRedisClient() {
-  const url = process.env.REDIS_URL;
-
-  if (!url) return null;
-
-  const client = new Redis(url, {
-    lazyConnect: true,
-    commandTimeout: 5_000,
-    connectTimeout: 5_000,
-    maxRetriesPerRequest: 1,
-    enableReadyCheck: true,
-    retryStrategy: () => null,
-  });
-
-  client.on("error", (err) => {
-    void err;
-  });
-
-  return client;
-}
-
-const redisGlobal = globalThis as typeof globalThis & {
-  __photosRateLimitRedis?: Redis | null;
-};
-if (!("__photosRateLimitRedis" in redisGlobal)) {
-  redisGlobal.__photosRateLimitRedis = createRedisClient();
-}
-const redis = redisGlobal.__photosRateLimitRedis ?? null;
-
-export function getRedisClient() {
-  return redis;
-}
 
 export interface RateLimitConfig {
   limit: number;
@@ -45,6 +14,12 @@ function shouldFailOpen(config: RateLimitConfig): boolean {
   return process.env.RATE_LIMIT_FAIL_OPEN === "true";
 }
 
+/**
+ * Fixed-window rate limiter backed by `rate_limit_buckets`.
+ * For high-volume public routes, prefer Vercel Firewall / WAF rate limiting
+ * at the edge before requests invoke functions.
+ * Expired rows are pruned by `/api/cron/derivatives`.
+ */
 export async function rateLimit(
   identifier: string,
   config: RateLimitConfig,
@@ -54,35 +29,27 @@ export async function rateLimit(
   resetAt: number;
   backendAvailable: boolean;
 }> {
-  const resetAt = Date.now() + config.window * 1000;
-
-  if (!redis) {
-    if (shouldFailOpen(config)) {
-      return {
-        success: true,
-        remaining: config.limit,
-        resetAt,
-        backendAvailable: false,
-      };
-    }
-    return { success: false, remaining: 0, resetAt, backendAvailable: false };
-  }
+  const nowMs = Date.now();
+  const windowMs = Math.max(1000, config.window * 1000);
+  const windowBucket = Math.floor(nowMs / windowMs);
+  const computedResetAt = (windowBucket + 1) * windowMs;
+  const expiresAt = new Date(computedResetAt);
+  const key = `${identifier}:${windowBucket}`;
 
   try {
-    if (redis.status === "wait") {
-      await redis.connect();
-    }
+    const [row] = await db
+      .insert(rateLimitBuckets)
+      .values({ key, count: 1, expiresAt })
+      .onConflictDoUpdate({
+        target: rateLimitBuckets.key,
+        set: {
+          count: sql`${rateLimitBuckets.count} + 1`,
+          expiresAt,
+        },
+      })
+      .returning({ count: rateLimitBuckets.count });
 
-    const key = `rate_limit:${identifier}`;
-    const count = await redis.incr(key);
-
-    if (count === 1) {
-      await redis.expire(key, config.window);
-    }
-
-    const ttl = await redis.pttl(key);
-    const computedResetAt = Date.now() + (ttl > 0 ? ttl : config.window * 1000);
-
+    const count = Number(row?.count ?? 1);
     if (count > config.limit) {
       return {
         success: false,
@@ -99,15 +66,20 @@ export async function rateLimit(
       backendAvailable: true,
     };
   } catch (err) {
-    logger.error("[rate-limit] backend error:", err);
+    logger.error("[rate-limit] database error:", err);
     if (shouldFailOpen(config)) {
       return {
         success: true,
         remaining: config.limit,
-        resetAt,
+        resetAt: computedResetAt,
         backendAvailable: false,
       };
     }
-    return { success: false, remaining: 0, resetAt, backendAvailable: false };
+    return {
+      success: false,
+      remaining: 0,
+      resetAt: computedResetAt,
+      backendAvailable: false,
+    };
   }
 }

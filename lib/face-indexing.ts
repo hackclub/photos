@@ -20,6 +20,7 @@ import {
 } from "@/lib/db/schema";
 import { decryptFaceTemplate, encryptFaceTemplate } from "@/lib/face-crypto";
 import { logger } from "@/lib/logger";
+import { publishApprovedDerivatives } from "@/lib/media/derivatives";
 import { uploadToS3 } from "@/lib/media/s3";
 import {
   cancelVisionJob,
@@ -911,6 +912,16 @@ async function createAutomaticFaceBlurRequests(options: {
           })
           .where(and(eq(media.id, item.id), eq(media.s3Key, item.s3Key)));
       });
+      await publishApprovedDerivatives(
+        item.id,
+        blurredS3Key,
+        rendered.buffer,
+      ).catch((error) =>
+        logger.error(
+          { mediaId: item.id, error },
+          "Failed to replace unblurred derivatives",
+        ),
+      );
       await auditLog(options.userId, "update", "blur_request", requestId, {
         status: "approved",
         source: "automatic_face",

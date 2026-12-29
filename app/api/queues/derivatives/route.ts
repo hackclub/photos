@@ -1,0 +1,38 @@
+import { handleCallback } from "@vercel/queue";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { media } from "@/lib/db/schema";
+import { logger } from "@/lib/logger";
+import { ensureDerivative } from "@/lib/media/derivatives";
+import { getDerivativeSourceTag } from "@/lib/media/thumbnail";
+import type { DerivativeJobPayload } from "@/lib/queues/topics";
+
+export const maxDuration = 300;
+
+export const POST = handleCallback<DerivativeJobPayload>(
+  async ({ mediaId }) => {
+    // The photo as it is now. It can be blurred or deleted while this waits,
+    // and an unblurred copy must not come back.
+    const photo = await db.query.media.findFirst({
+      where: eq(media.id, mediaId),
+      columns: { s3Key: true, blurStatus: true },
+    });
+    if (!photo) return;
+    const tag = getDerivativeSourceTag(photo.blurStatus);
+    // The 720px size first; the 320px one is made from it.
+    const tKey = await ensureDerivative({
+      mediaId,
+      sourceKey: photo.s3Key,
+      tag,
+      kind: "t",
+    });
+    await Promise.all([
+      ensureDerivative({ mediaId, sourceKey: tKey, tag, kind: "s" }),
+      ensureDerivative({ mediaId, sourceKey: photo.s3Key, tag, kind: "d" }),
+    ]);
+    logger.info({ mediaId, tag }, "photo derivatives generated via queue");
+  },
+  {
+    visibilityTimeoutSeconds: 180,
+  },
+);

@@ -75,7 +75,7 @@ export function RowMenu({
     cn(
       "flex w-full items-center rounded-[8px] px-2.5 py-1.5 text-left text-sm transition-colors disabled:opacity-40",
       danger
-        ? "text-red-400 hover:bg-red-500/10"
+        ? "text-danger hover:bg-accent/20"
         : "text-ink-2 hover:bg-hover hover:text-ink",
     );
 

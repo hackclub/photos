@@ -7,13 +7,14 @@ import {
   SelectField,
   SlugField,
   Switch,
-  slugify,
+  TitleFields,
   type Visibility,
   VisibilityPicker,
 } from "@/components/admin/form";
 import LocationSearch from "@/components/map/LocationSearch";
+import TinyMap from "@/components/map/TinyMap";
 import FormInput from "@/components/ui/FormInput";
-import FormTextarea from "@/components/ui/FormTextarea";
+import { slugify } from "@/lib/slug";
 
 export interface EventFormData {
   name: string;
@@ -57,33 +58,32 @@ export function EventFormFields({
     value: EventFormData[K],
   ) => setData((prev) => ({ ...prev, [key]: value }));
 
-  const text =
-    (key: keyof EventFormData) =>
-    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      set(key, e.target.value as never);
+  const place = [data.locationCity, data.locationCountry]
+    .filter(Boolean)
+    .join(", ");
+  const [lat, lng] = [Number(data.latitude), Number(data.longitude)];
+  const pinned = data.latitude !== "" && data.longitude !== "";
 
   return (
     <>
-      <FormSection
-        title="Details"
-        description="The name and address people will see for this album."
+      <TitleFields
+        name={data.name}
+        description={data.description}
+        placeholder="Album name"
+        error={errors.name}
+        onName={(value) =>
+          setData((prev) => ({
+            ...prev,
+            name: value,
+            // Follows the name until you write your own.
+            slug:
+              autoSlug && prev.slug === slugify(prev.name)
+                ? slugify(value)
+                : prev.slug,
+          }))
+        }
+        onDescription={(value) => set("description", value)}
       >
-        <FormInput
-          label="Name"
-          name="name"
-          value={data.name}
-          onChange={(e) => {
-            const value = e.target.value;
-            setData((prev) => ({
-              ...prev,
-              name: value,
-              slug: autoSlug ? slugify(value) : prev.slug,
-            }));
-          }}
-          placeholder="Assemble 2025"
-          required
-          error={errors.name}
-        />
         <SlugField
           prefix="/events/"
           value={data.slug}
@@ -91,20 +91,19 @@ export function EventFormFields({
           error={errors.slug}
           currentSlug={currentSlug}
           check={checkSlugAvailability}
-          hint={
-            autoSlug ? "Generated from the name. You can change it." : undefined
-          }
         />
-        <FormTextarea
-          label="Description"
-          name="description"
-          value={data.description}
-          onChange={text("description")}
-          rows={3}
-          placeholder="What is this album about?"
+      </TitleFields>
+
+      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <FormInput
+          label="When"
+          name="eventDate"
+          type="date"
+          value={data.eventDate}
+          onChange={(e) => set("eventDate", e.target.value)}
         />
         {folders.length > 0 ? (
-          <Field label="Folder" htmlFor="seriesId" optional>
+          <Field label="Folder" htmlFor="seriesId">
             <SelectField
               id="seriesId"
               name="seriesId"
@@ -120,94 +119,57 @@ export function EventFormFields({
             </SelectField>
           </Field>
         ) : null}
-      </FormSection>
-
-      <FormSection
-        title="Date and place"
-        description="Used for sorting, the map, and the album header."
-      >
-        <FormInput
-          label="Date"
-          name="eventDate"
-          type="date"
-          value={data.eventDate}
-          onChange={text("eventDate")}
-        />
-        <Field label="Search for a place" htmlFor="location-search">
-          <LocationSearch
-            onLocationSelect={(location) =>
-              setData((prev) => ({
-                ...prev,
-                location: location.displayName,
-                locationCity: location.city,
-                locationCountry: location.country,
-                latitude: location.latitude.toString(),
-                longitude: location.longitude.toString(),
-              }))
-            }
-            placeholder="Search for a place..."
-          />
-        </Field>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FormInput
-            label="City"
-            name="locationCity"
-            value={data.locationCity}
-            onChange={text("locationCity")}
-            placeholder="San Francisco"
-          />
-          <FormInput
-            label="Country"
-            name="locationCountry"
-            value={data.locationCountry}
-            onChange={text("locationCountry")}
-            placeholder="United States"
-          />
-          <FormInput
-            label="Latitude"
-            name="latitude"
-            type="number"
-            step="any"
-            value={data.latitude}
-            onChange={text("latitude")}
-            placeholder="37.7749"
-          />
-          <FormInput
-            label="Longitude"
-            name="longitude"
-            type="number"
-            step="any"
-            value={data.longitude}
-            onChange={text("longitude")}
-            placeholder="-122.4194"
-          />
+        <div className="sm:col-span-2">
+          <Field label="Where" htmlFor="place">
+            <LocationSearch
+              id="place"
+              value={
+                data.location && place && !place.startsWith(data.location)
+                  ? `${data.location}, ${place}`
+                  : place || data.location
+              }
+              placeholder="A city, a school, an address"
+              onLocationSelect={(found) =>
+                setData((prev) => ({
+                  ...prev,
+                  location: found.displayName,
+                  locationCity: found.city,
+                  locationCountry: found.country,
+                  latitude: String(found.latitude),
+                  longitude: String(found.longitude),
+                }))
+              }
+              onClear={() =>
+                setData((prev) => ({
+                  ...prev,
+                  location: "",
+                  locationCity: "",
+                  locationCountry: "",
+                  latitude: "",
+                  longitude: "",
+                }))
+              }
+            />
+          </Field>
+          {pinned && Number.isFinite(lat) && Number.isFinite(lng) ? (
+            <div className="animate-rise relative mt-2 h-44 w-full overflow-hidden rounded-panel bg-raised">
+              <TinyMap lat={lat} lng={lng} />
+            </div>
+          ) : null}
         </div>
-        <FormInput
-          label="Venue"
-          name="location"
-          value={data.location}
-          onChange={text("location")}
-          placeholder="Main hall, Building A"
-          helperText="Optional free-text address or venue name."
-        />
-      </FormSection>
+      </div>
 
-      <FormSection
-        title="Access"
-        description="Who can see this album and who can add photos to it."
-      >
+      <FormSection title="Who can see it?">
         <VisibilityPicker
           value={data.visibility}
           onChange={(value) => set("visibility", value)}
         />
-        <div className="pt-1">
-          <Switch
-            checked={data.requiresInvite}
-            onChange={(next) => set("requiresInvite", next)}
-            label="Invite required to join"
-            description="Only people with the invite link can join and upload photos."
-          />
-        </div>
+        <Switch
+          checked={data.requiresInvite}
+          onChange={(next) => set("requiresInvite", next)}
+          label="Invite only"
+          description="You need the invite link to join and add photos."
+        />
         {inviteExtras}
       </FormSection>
     </>

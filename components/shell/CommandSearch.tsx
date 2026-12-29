@@ -1,6 +1,10 @@
 "use client";
 
-import { IconAlbum, IconFolder, IconSearch } from "@tabler/icons-react";
+import {
+  IconFolderFilled,
+  IconLibraryFilled,
+  IconSearch,
+} from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -36,32 +40,30 @@ type Entry =
       thumb: string | null | undefined;
     };
 
-export function CommandSearch({
-  open,
-  onClose,
-}: {
-  open: boolean;
+type Props = {
+  /** Start from the search that's on screen, ready to be changed. */
+  initial?: string;
   onClose: () => void;
-}) {
+};
+
+/** Mounted fresh each time, so the first frame is already the finished one. */
+export function CommandSearch({ open, ...props }: Props & { open: boolean }) {
+  return open ? createPortal(<SearchDialog {...props} />, document.body) : null;
+}
+
+function SearchDialog({ initial = "", onClose }: Props) {
   const router = useRouter();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initial);
   const [results, setResults] = useState<SearchResults | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const token = useRef(0);
 
-  useEffect(() => {
-    if (!open) {
-      setQuery("");
-      setResults(null);
-    }
-  }, [open]);
-
   // Instant results for the free-text part of the query.
   const text = parseQuery(query).text;
   useEffect(() => {
     const mine = ++token.current;
-    if (!open || text.length < 2) {
+    if (text.length < 2) {
       setResults(null);
       setSearching(false);
       setSearchError(null);
@@ -74,10 +76,10 @@ export function CommandSearch({
         const response = await globalSearch(text);
         if (mine !== token.current) return;
         if (response.success && response.results) setResults(response.results);
-        else setSearchError("Search is unavailable. Try again.");
+        else setSearchError("Search isn't working right now. Try again?");
       } catch {
         if (mine === token.current)
-          setSearchError("Search is unavailable. Try again.");
+          setSearchError("Search isn't working right now. Try again?");
       } finally {
         if (mine === token.current) setSearching(false);
       }
@@ -86,7 +88,7 @@ export function CommandSearch({
       clearTimeout(timer);
       token.current++;
     };
-  }, [text, open]);
+  }, [text]);
 
   const go = useCallback(
     (href: string) => {
@@ -133,34 +135,34 @@ export function CommandSearch({
     : [];
 
   useEffect(() => {
-    if (!open) return;
+    const page = document.documentElement;
     const previousOverflow = document.body.style.overflow;
-    const previousFocus = document.activeElement as HTMLElement | null;
+    // Keeps the scrollbar's room, or the whole page would shift sideways.
+    if (window.innerWidth > page.clientWidth)
+      page.style.scrollbarGutter = "stable";
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = previousOverflow;
-      previousFocus?.focus();
+      page.style.scrollbarGutter = "";
     };
-  }, [open]);
-
-  if (!open || typeof document === "undefined") return null;
+  }, []);
 
   const searchAll = (value: string) =>
     go(`/search?q=${encodeURIComponent(value)}`);
 
-  return createPortal(
-    <div className="fixed inset-0 z-[95] flex items-center justify-center overflow-y-auto p-3 sm:p-6">
+  return (
+    <div className="fixed inset-0 z-[95] flex items-start justify-center overflow-y-auto p-2 text-ink sm:p-3">
       <button
         type="button"
         aria-label="Close search"
-        className="absolute inset-0 bg-black/70"
+        className="scrim absolute inset-0 bg-black/75"
         onClick={onClose}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Search photos, albums, and people"
-        className="relative my-auto max-h-[calc(100dvh-3rem)] w-full max-w-2xl overflow-y-auto rounded-panel border border-line-strong bg-raised shadow-2xl focus-within:border-ink-3"
+        className="search-sheet relative max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto rounded-[28px] bg-raised shadow-2xl"
       >
         <SearchBox
           autoFocus
@@ -171,7 +173,7 @@ export function CommandSearch({
               type="button"
               onClick={onClose}
               aria-label="Close search"
-              className="shrink-0 rounded border border-line px-1.5 py-0.5 font-mono text-[11px] text-ink-3 hover:text-ink"
+              className="shrink-0 text-[13px] font-bold text-ink-3 hover:text-ink"
             >
               esc
             </button>
@@ -188,46 +190,47 @@ export function CommandSearch({
                     <button
                       type="button"
                       onClick={() => searchAll(query.trim())}
-                      className="flex w-full items-center gap-3 rounded-ctl px-3 py-2.5 text-left text-sm text-ink hover:bg-hover"
+                      className="flex w-full items-center gap-3 rounded-ctl px-3 py-3 text-left text-[15px] text-ink hover:bg-hover"
                     >
                       <IconSearch
-                        size={17}
-                        stroke={1.5}
-                        className="text-ink-3"
+                        size={19}
+                        stroke={2.75}
+                        className="mx-2.5 text-ink"
                       />
                       <span className="min-w-0 flex-1 truncate">
                         Search photos for{" "}
                         <span className="font-medium">“{query.trim()}”</span>
                       </span>
-                      <kbd className="rounded border border-line px-1.5 font-mono text-[11px] text-ink-3">
+                      <kbd className="font-sans text-[15px] font-bold text-ink-3">
                         ↵
                       </kbd>
                     </button>
                   ) : null}
-                  {entries.map((entry) => (
+                  {entries.map((entry, index) => (
                     <button
                       key={`${entry.kind}-${entry.id}`}
                       type="button"
                       onClick={() => go(entry.href)}
-                      className="flex w-full items-center gap-3 rounded-ctl px-3 py-2 text-left hover:bg-hover"
+                      className="animate-roll flex w-full items-center gap-3 rounded-ctl px-3 py-2 text-left hover:bg-hover"
+                      style={{ animationDelay: `${index * 28}ms` }}
                     >
                       <EntryIcon entry={entry} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm text-ink">
+                        <span className="block truncate text-[15px] font-semibold text-ink">
                           {entry.label}
                         </span>
                         {entry.hint ? (
-                          <span className="block truncate text-xs text-ink-3">
+                          <span className="block truncate text-[13px] text-ink-2">
                             {entry.hint}
                           </span>
                         ) : null}
                       </span>
-                      <span className="text-[11px] capitalize text-ink-3">
+                      <span className="text-[13px] capitalize text-ink-3">
                         {entry.kind}
                       </span>
                     </button>
                   ))}
-                  {searching ? (
+                  {searching && entries.length === 0 ? (
                     <div className="flex justify-center px-3 py-4">
                       <LoadingSpinner label="Searching…" />
                     </div>
@@ -243,24 +246,23 @@ export function CommandSearch({
           }
         />
       </div>
-    </div>,
-    document.body,
+    </div>
   );
 }
 
 function EntryIcon({ entry }: { entry: Entry }) {
   if (entry.kind === "photo") {
     return (
-      <Photo src={entry.thumb} alt="" className="size-9 shrink-0 rounded-md" />
+      <Photo src={entry.thumb} alt="" className="size-10 shrink-0 rounded-md" />
     );
   }
   if (entry.kind === "person") {
-    return <UserAvatar user={entry.user} size="sm" className="!size-9" />;
+    return <UserAvatar user={entry.user} size="sm" className="!size-10" />;
   }
-  const Icon = entry.kind === "album" ? IconAlbum : IconFolder;
+  const Icon = entry.kind === "album" ? IconLibraryFilled : IconFolderFilled;
   return (
-    <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-surface text-ink-2">
-      <Icon size={18} stroke={1.5} />
+    <span className="flex size-10 shrink-0 items-center justify-center text-ink-2">
+      <Icon size={22} />
     </span>
   );
 }

@@ -10,7 +10,6 @@ import { createSharp } from "@/lib/media/image-processing";
 import { S3_BUCKET_NAME, s3Client } from "@/lib/media/s3";
 import { ALLOWED_IMAGE_TYPES } from "@/lib/media/validation";
 import { extractVideoMetadataFromS3Key } from "@/lib/media/video-metadata";
-import { getRedisClient } from "@/lib/rate-limit";
 
 const BATCH_SIZE = 200;
 const REPAIR_CONCURRENCY = 8;
@@ -269,7 +268,7 @@ export async function GET(request: NextRequest) {
   ) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const lease = await acquireJobLease(getRedisClient(), "exif-repair", 900);
+  const lease = await acquireJobLease("exif-repair", 900);
   if (!lease) {
     return NextResponse.json(
       { error: "EXIF repair is already running" },
