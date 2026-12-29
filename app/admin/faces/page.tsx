@@ -6,6 +6,7 @@ import {
   AdminPageHeader,
 } from "@/components/ui/AdminPageLayout";
 import { getUserContext } from "@/lib/policy";
+import Adoption from "./Adoption";
 import FaceAdminClient from "./FaceAdminClient";
 
 export const metadata: Metadata = {
@@ -26,6 +27,7 @@ export default async function FaceAdminPage() {
         description="Control album indexing, automatic scans, suggestions, and the vision queue."
       />
       <AdminPageContent>
+        <Adoption />
         <FaceAdminClient />
       </AdminPageContent>
     </>
