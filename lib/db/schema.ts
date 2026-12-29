@@ -143,6 +143,8 @@ export const users = pgTable("users", {
   migrationMode: userMigrationModeEnum("migration_mode"),
   migrationMessage: text("migration_message"),
   deletedAt: timestamp("deleted_at"),
+  /** When we reminded them, once, that they can scan their face. */
+  faceNudgedAt: timestamp("face_nudged_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

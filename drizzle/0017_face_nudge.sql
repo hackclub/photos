@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "face_nudged_at" timestamp;

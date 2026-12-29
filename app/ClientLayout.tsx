@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import GlobalUploader from "@/components/media/GlobalUploader";
 import { AuthProvider } from "@/components/providers/AuthProvider";
@@ -7,6 +8,11 @@ import { UploadProvider } from "@/components/providers/UploadProvider";
 import { AppShell } from "@/components/shell/AppShell";
 import { GlobalDropzone } from "@/components/shell/GlobalDropzone";
 import type { SessionUser } from "@/lib/auth";
+
+const FaceNudge = dynamic(
+  () => import("@/components/face/FaceNudge").then((m) => m.FaceNudge),
+  { ssr: false },
+);
 
 export default function ClientLayout({
   children,
@@ -35,6 +41,7 @@ export default function ClientLayout({
               <AppShell>{children}</AppShell>
               <GlobalDropzone />
               <GlobalUploader />
+              <FaceNudge />
             </>
           )}
         </UploadProvider>

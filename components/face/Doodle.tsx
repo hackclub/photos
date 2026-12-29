@@ -11,6 +11,7 @@ export type Mood =
   | "right"
   | "happy"
   | "oops"
+  | "sad"
   | "asleep";
 
 /**
@@ -68,7 +69,14 @@ export function Doodle({
         <path d="M18 57c-8-3-11 3-10 9s7 9 12 6M102 57c8-3 11 3 10 9s-7 9-12 6" />
         <path d="M47 18c0-8 5-12 11-12M60 16c2-8 9-11 16-8" />
         <g className="doodle-face">
-          <path className="doodle-brows" d="M36 43q7-5 14-1M70 42q7-4 14 1" />
+          <path
+            className="doodle-brows"
+            d={
+              mood === "sad"
+                ? "M35 45q9-1 14-7M71 38q5 6 14 7"
+                : "M36 43q7-5 14-1M70 42q7-4 14 1"
+            }
+          />
           {mood === "asleep" ? (
             <path d="M37 58q7 6 14 0M69 58q7 6 14 0" />
           ) : (
@@ -82,6 +90,16 @@ export function Doodle({
             <path d="M42 80h36q-2 17-18 17T42 80z" fill="currentColor" />
           ) : mood === "oops" ? (
             <path d="M45 90q5-7 10-1t10 0 10 0" />
+          ) : mood === "sad" ? (
+            <>
+              <path d="M47 89q13-12 26 0" />
+              <path
+                className="doodle-tear"
+                d="M83 69q-5 7 0 9 5-2 0-9z"
+                fill="currentColor"
+                strokeWidth="2"
+              />
+            </>
           ) : (
             <path d="M45 83q15 11 30-1" />
           )}

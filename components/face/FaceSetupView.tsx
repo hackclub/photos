@@ -5,6 +5,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { type RefObject, useEffect, useRef } from "react";
 import { Button, IconButton } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { cn } from "@/lib/cn";
 import type { GuideState } from "./capture";
 import { Doodle } from "./Doodle";
 import { FaceCamera } from "./FaceCamera";
@@ -19,6 +20,8 @@ export function FaceSetupView(props: {
   open: boolean;
   step: Step;
   mode: "filter" | "blur";
+  /** The face flies in by itself, so the dialog stays where it is. */
+  fresh?: boolean;
   error: string | null;
   scans: Scan[];
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -107,7 +110,10 @@ export function FaceSetupView(props: {
         role="dialog"
         aria-modal="true"
         aria-label={blur ? "Blur me" : "Photos of you"}
-        className="sheet relative flex max-h-[94dvh] w-full max-w-[26rem] flex-col overflow-hidden rounded-t-[28px] bg-surface pb-(--safe-bottom) text-ink shadow-2xl outline-none sm:rounded-[28px]"
+        className={cn(
+          props.fresh ? "scrim" : "sheet",
+          "relative flex max-h-[94dvh] w-full max-w-[26rem] flex-col overflow-hidden rounded-t-[28px] bg-surface pb-(--safe-bottom) text-ink shadow-2xl outline-none sm:rounded-[28px]",
+        )}
       >
         <div className="absolute inset-x-3 top-3 z-10 flex justify-between">
           {back ? (
@@ -138,9 +144,17 @@ export function FaceSetupView(props: {
           {step === "intro" ? (
             <section
               key="intro"
-              className="face-step flex flex-col items-center text-center"
+              className={cn(
+                !props.fresh && "face-step",
+                "flex flex-col items-center text-center",
+              )}
             >
-              <Doodle className="size-36" mood={error ? "oops" : "hi"} />
+              <div data-face-spot>
+                <Doodle
+                  className="size-36"
+                  mood={error ? "oops" : props.fresh ? "happy" : "hi"}
+                />
+              </div>
               <h2 className="lettering mt-5 text-3xl leading-tight">
                 {blur ? "Which ones are you in?" : "Find photos of you"}
               </h2>

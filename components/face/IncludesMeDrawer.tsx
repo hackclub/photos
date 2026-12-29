@@ -73,6 +73,7 @@ export default function IncludesMeDrawer({
   eventId,
   open,
   mode = "filter",
+  fresh = false,
   onClose,
   onApply,
   onManual,
@@ -81,12 +82,14 @@ export default function IncludesMeDrawer({
   eventId?: string;
   open: boolean;
   mode?: "filter" | "blur";
+  /** We know they never scanned, so there is nothing to look up first. */
+  fresh?: boolean;
   onClose: () => void;
   onApply: (matches: FaceMatch[], scanId: string) => void;
   onManual?: () => void;
 }) {
   const [scans, setScans] = useState<Scan[]>([]);
-  const [step, setStep] = useState<Step>("loading");
+  const [step, setStep] = useState<Step>(fresh ? "intro" : "loading");
   const [capturing, setCapturing] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
@@ -160,9 +163,14 @@ export default function IncludesMeDrawer({
   }
   const initialize = useEffectEvent(async () => {
     const generation = generationRef.current;
-    setStep("loading");
     setError(null);
     setProgress(null);
+    if (fresh) {
+      setAutoSuggestions(true);
+      setStep("intro");
+      return;
+    }
+    setStep("loading");
     try {
       const loaded = await loadScans();
       if (generation !== generationRef.current) return;
@@ -543,6 +551,7 @@ export default function IncludesMeDrawer({
         open={open}
         step={step}
         mode={mode}
+        fresh={fresh}
         error={error}
         scans={usableScans}
         videoRef={videoRef}

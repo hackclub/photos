@@ -913,6 +913,42 @@ body:has([data-selection-dock]) .tab-bar {
 .doodle[data-mood="oops"] .doodle-face {
   transform: translateY(3px);
 }
+.doodle[data-mood="sad"] .doodle-face {
+  transform: translateY(4px);
+}
+.doodle[data-mood="sad"] .doodle-head {
+  transform: rotate(-6deg);
+}
+.doodle-tear {
+  animation: tear 2.6s ease-in infinite;
+}
+@keyframes tear {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  20% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(10px);
+  }
+  85%,
+  100% {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+}
+/* The face that can't find you climbs up from the bottom of the screen. */
+.nudge {
+  animation: nudge-in 700ms var(--ease-spring) backwards;
+}
+@keyframes nudge-in {
+  from {
+    transform: translateY(calc(100% + 6rem)) rotate(4deg);
+  }
+}
 /* Drawn by hand, twice: the line is never quite still. */
 @keyframes doodle-line {
   0% {
@@ -1492,6 +1528,7 @@ body:has([data-selection-dock]) .tab-bar {
   .scrim,
   .menu,
   .notice,
+  .nudge,
   .bubble,
   .face-step,
   .shared-print,
@@ -1507,6 +1544,7 @@ body:has([data-selection-dock]) .tab-bar {
   .doodle,
   .doodle[data-mood],
   .doodle-eyes,
+  .doodle-tear,
   .blink,
   .riffle,
   .box[data-state],
