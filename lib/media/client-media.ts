@@ -1,5 +1,6 @@
 import { toPublicUser } from "@/lib/user-display";
 import type { MediaItem } from "@/types/media";
+import { validCoordinates } from "./metadata-quality";
 import { readBlurDataURL } from "./placeholder";
 import { getMediaDisplayUrl, getMediaThumbnailUrl } from "./urls";
 
@@ -70,6 +71,8 @@ export function toClientMedia(
     | "unlisted"
     | "auth_required"
     | undefined;
+  // Some cameras write empty GPS tags, which were saved as NaN.
+  const placed = validCoordinates(item.latitude, item.longitude);
   return {
     id: item.id,
     filename: item.filename,
@@ -94,8 +97,12 @@ export function toClientMedia(
     caption: item.caption ?? null,
     eventId: item.eventId ?? undefined,
     exifData: slimExifData(item.exifData),
-    latitude: options.stripLocation ? undefined : (item.latitude ?? null),
-    longitude: options.stripLocation ? undefined : (item.longitude ?? null),
+    latitude: options.stripLocation ? undefined : placed ? item.latitude : null,
+    longitude: options.stripLocation
+      ? undefined
+      : placed
+        ? item.longitude
+        : null,
     likeCount: item.likeCount ?? 0,
     canDelete: item.canDelete,
     suggestedMention: item.suggestedMention,

@@ -38,11 +38,10 @@ function tile(url: string) {
   let found = tiles.get(url);
   if (!found) {
     found = fetch(url)
-      .then(async (response) =>
-        response.ok
-          ? new VectorTile(new PbfReader(await response.arrayBuffer()))
-          : null,
-      )
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Tile ${response.status}`);
+        return new VectorTile(new PbfReader(await response.arrayBuffer()));
+      })
       .catch(() => {
         tiles.delete(url);
         return null;

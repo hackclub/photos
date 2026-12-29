@@ -12,6 +12,7 @@ import {
   formatFocalLength,
   formatISO,
 } from "@/lib/media/exif";
+import { validCoordinates } from "@/lib/media/metadata-quality";
 import { toPublicUser } from "@/lib/user-display";
 
 /** People from the album, so tagging is usually one tap. */
@@ -72,6 +73,7 @@ export async function GET(
   const exif = details.exifData ?? {};
   const make = str(exif.Make ?? exif.make);
   const model = str(exif.Model ?? exif.model);
+  const placed = validCoordinates(exif.gpsLatitude, exif.gpsLongitude);
   const info: PhotoInfo = {
     liked: Boolean(like.hasLiked),
     likeCount: like.likeCount ?? 0,
@@ -99,8 +101,8 @@ export async function GET(
         value: formatISO(num(exif.ISO ?? exif.iso)).replace(/^ISO\s*/i, ""),
       },
     ].filter((part) => part.value && part.value !== "N/A"),
-    lat: num(exif.gpsLatitude) ?? null,
-    lng: num(exif.gpsLongitude) ?? null,
+    lat: placed ? (exif.gpsLatitude as number) : null,
+    lng: placed ? (exif.gpsLongitude as number) : null,
     people: people.success ? (people.mentions ?? []) : [],
     suggestions: people.success ? (people.suggestions ?? []) : [],
     around: people.success ? await albumPeople(id) : [],

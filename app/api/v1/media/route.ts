@@ -5,6 +5,7 @@ import { APP_URL } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { events, media } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
+import { validCoordinates } from "@/lib/media/metadata-quality";
 export async function GET(req: NextRequest) {
   const auth = await validateApiKey();
   if (!auth) {
@@ -68,10 +69,9 @@ export async function GET(req: NextRequest) {
         height: item.height,
         caption: item.caption,
         fileSize: item.fileSize,
-        location:
-          item.latitude != null && item.longitude != null
-            ? { latitude: item.latitude, longitude: item.longitude }
-            : null,
+        location: validCoordinates(item.latitude, item.longitude)
+          ? { latitude: item.latitude, longitude: item.longitude }
+          : null,
         exif: item.exifData,
         metadata: item.metadata,
         takenAt: item.takenAt,

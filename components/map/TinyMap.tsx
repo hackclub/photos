@@ -88,14 +88,20 @@ export default function TinyMap({
     // Racing past photos doesn't need a map of every one.
     const timer = setTimeout(
       async () => {
-        const bitmap = await draw({
-          key: `map-${++count}`,
-          lat,
-          lng,
-          zoom,
-          ...size,
-          dpr: Math.min(2, window.devicePixelRatio || 1),
-        });
+        let bitmap: ImageBitmap | null = null;
+        // Tiles sometimes don't come the first time.
+        for (let i = 0; i < 3 && !bitmap && !stale; i++) {
+          if (i) await new Promise((resolve) => setTimeout(resolve, i * 1000));
+          if (stale) return;
+          bitmap = await draw({
+            key: `map-${++count}`,
+            lat,
+            lng,
+            zoom,
+            ...size,
+            dpr: Math.min(2, window.devicePixelRatio || 1),
+          });
+        }
         const node = box.current;
         if (!bitmap || stale || !node) {
           bitmap?.close();

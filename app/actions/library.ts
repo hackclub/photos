@@ -282,7 +282,8 @@ export async function getLibraryPage(
     );
   }
   for (const flag of filters.has ?? []) {
-    if (flag === "location") conditions.push(isNotNull(media.latitude));
+    // Broken GPS tags were saved as NaN, which Postgres sorts above any number.
+    if (flag === "location") conditions.push(sql`abs(${media.latitude}) <= 90`);
     if (flag === "caption") {
       conditions.push(isNotNull(media.caption), ne(media.caption, ""));
     }
