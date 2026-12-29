@@ -12,6 +12,8 @@ export type AlbumPreview = {
   /** Missing for banners, which aren't photos in the album. */
   id?: string;
   src: string;
+  /** Width by height, for photos. */
+  ratio?: number;
   blurDataURL?: string | null;
 };
 
@@ -56,7 +58,7 @@ export async function latestPhotosByEvent(eventIds: string[], most = PREVIEWS) {
       sql`, `,
     )}]::uuid[]) as e(id)
     cross join lateral (
-      select m.id, m.event_id, m.blur_status,
+      select m.id, m.event_id, m.blur_status, m.width, m.height,
         m.metadata->>'blurDataURL' as blur_data_url,
         m.metadata->>'placeholderTag' as placeholder_tag
       from ${media} m
@@ -70,6 +72,8 @@ export async function latestPhotosByEvent(eventIds: string[], most = PREVIEWS) {
     id: string;
     event_id: string;
     blur_status: string | null;
+    width: number | null;
+    height: number | null;
     blur_data_url: string | null;
     placeholder_tag: string | null;
   }[];
@@ -78,6 +82,7 @@ export async function latestPhotosByEvent(eventIds: string[], most = PREVIEWS) {
     list.push({
       id: row.id,
       src: getMediaThumbnailUrl(row.id, "sm", null, row.blur_status ?? "none"),
+      ratio: row.width && row.height ? row.width / row.height : undefined,
       blurDataURL: readBlurDataURL(
         {
           blurDataURL: row.blur_data_url,

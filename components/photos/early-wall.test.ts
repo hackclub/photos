@@ -3,7 +3,12 @@ import test from "node:test";
 import { quirk, spring } from "@/components/motion/flights";
 import type { MediaItem } from "@/types/media";
 import { earlyItems, earlyScript, placeEarly } from "./early-wall";
-import { HEADER_HEIGHT, layoutBlocks, targetRowHeight } from "./layout";
+import {
+  arrange,
+  HEADER_HEIGHT,
+  layoutBlocks,
+  targetRowHeight,
+} from "./layout";
 import { PHOTO_SIZES } from "./photo-size";
 
 const items = Array.from({ length: 60 }, (_, i) => ({
@@ -59,7 +64,7 @@ function place(width: number, tall: number, list: MediaItem[], setup = {}) {
       sizes: PHOTO_SIZES,
       ...setup,
     },
-    { target: targetRowHeight, spring, quirk },
+    { arrange, target: targetRowHeight, spring, quirk },
   );
   return box.children.filter((child) => child.dataset.early);
 }
@@ -81,7 +86,7 @@ for (const [width, tall] of [
         block.type === "row"
           ? block.tiles.map((tile) => [
               tile.item.id,
-              `left:${tile.x}px;top:${block.y}px;width:${tile.w}px;height:${block.h}px`,
+              `left:${tile.x}px;top:${tile.y}px;width:${tile.w}px;height:${tile.h}px`,
             ])
           : [],
       ) as [string, string][],

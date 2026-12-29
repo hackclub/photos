@@ -113,24 +113,37 @@ export const AlbumPocket = memo(function AlbumPocket({
                 <div
                   key={card.src}
                   data-under={(up === null && index > 0) || undefined}
-                  className="pile-card absolute left-0 top-0 size-full overflow-hidden rounded-lg bg-surface"
-                  style={
-                    up === null
+                  className="pile-card absolute overflow-hidden rounded-lg bg-surface"
+                  style={{
+                    ...cut(card),
+                    ...(up === null
                       ? {
                           transform:
                             index === 0
                               ? undefined
                               : index % 2
-                                ? `translate(${side * 2}%, -2%) rotate(${side * (4.5 + Math.abs(luck) * 2)}deg) scale(0.96)`
-                                : `translate(${side * -2.5}%, 1%) rotate(${side * -(2.5 + Math.abs(luck) * 1.5)}deg) scale(0.97)`,
+                                ? place(
+                                    card,
+                                    side * 2,
+                                    -2,
+                                    side * (4.5 + Math.abs(luck) * 2),
+                                    0.96,
+                                  )
+                                : place(
+                                    card,
+                                    side * -2.5,
+                                    1,
+                                    side * -(2.5 + Math.abs(luck) * 1.5),
+                                    0.97,
+                                  ),
                           zIndex: HAND - index,
                           // Two peek out from under the cover, the rest hide.
                           opacity: index > 2 ? 0 : 1,
                         }
                       : banner
-                        ? behindBanner(index, up, cards.length)
-                        : fanned(index, up, cards.length)
-                  }
+                        ? behindBanner(card, index, up, cards.length)
+                        : fanned(card, index, up, cards.length)),
+                  }}
                 >
                   <Photo
                     src={card.src}
@@ -257,24 +270,74 @@ function useRested(near: boolean) {
   return calm;
 }
 
+/** How much of the pile's 4:3 spot a print covers, uncropped. */
+function sizeOf({ ratio }: AlbumPreview) {
+  // Banners aren't photos, so they fill it.
+  const shape = Math.min(2.4, Math.max(0.42, ratio ?? 4 / 3)) / (4 / 3);
+  return { w: Math.min(1, shape), h: Math.min(1, 1 / shape) };
+}
+/** In the middle, standing on the bottom. */
+function cut(card: AlbumPreview) {
+  const { w, h } = sizeOf(card);
+  return {
+    left: `${50 - w * 50}%`,
+    top: `${100 - h * 100}%`,
+    width: `${w * 100}%`,
+    height: `${h * 100}%`,
+  };
+}
+/** Moves a print by parts of the pile, whatever shape the print is. */
+function place(
+  card: AlbumPreview,
+  x: number,
+  y: number,
+  turn: number,
+  size: number,
+) {
+  const { w, h } = sizeOf(card);
+  return `translate(${x / w}%, ${y / h}%) rotate(${turn}deg) scale(${size})`;
+}
+
 /** The banner drops to its own wide shape and photos fan up from behind it. */
-function behindBanner(index: number, front: number, count: number) {
+function behindBanner(
+  card: AlbumPreview,
+  index: number,
+  front: number,
+  count: number,
+) {
   if (index === 0) return { top: "50%", height: "50%", zIndex: HAND * 3 };
   const slot = index - 1 - (count - 2) / 2;
   // The banner has no turn of its own: the whole width belongs to the photos.
   const at = Math.min(count - 2, Math.floor((front / count) * (count - 1)));
   const up = index - 1 === at;
   return {
-    transform: `translate(${slot * 21}%, ${up ? -30 : slot * slot * 1.5 - 19}%) rotate(${slot * (up ? 2 : 7)}deg) scale(${up ? 0.78 : 0.62})`,
+    transform: place(
+      card,
+      slot * 21,
+      up ? -30 : slot * slot * 1.5 - 19,
+      slot * (up ? 2 : 7),
+      up ? 0.78 : 0.62,
+    ),
     zIndex: HAND * 2 - Math.abs(index - 1 - at),
   };
 }
 
-function fanned(index: number, front: number, count: number) {
+function fanned(
+  card: AlbumPreview,
+  index: number,
+  front: number,
+  count: number,
+) {
   const slot = index - (count - 1) / 2;
   const up = index === front;
   return {
-    transform: `translate(${slot * 19}%, ${up ? -13 : slot * slot * 1.6 - 4}%) rotate(${slot * (up ? 2 : 6.5)}deg) scale(${up ? 0.94 : 0.78})`,
+    transform: place(
+      card,
+      slot * 19,
+      up ? -13 : slot * slot * 1.6 - 4,
+      slot * (up ? 2 : 6.5),
+      up ? 0.94 : 0.78,
+    ),
     zIndex: HAND * 2 - Math.abs(index - front),
   };
 }

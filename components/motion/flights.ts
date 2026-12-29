@@ -114,6 +114,9 @@ function spotOf(element: Element, text = false): Spot {
     font: text ? Number.parseFloat(getComputedStyle(element).fontSize) : 0,
   };
 }
+/** On a pile, the print on top: it has its own shape, the pile doesn't. */
+const coverOf = (element: Element) =>
+  element.querySelector<HTMLElement>(".pile-card:last-child");
 const inView = (spot: Spot) =>
   spot.w > 0 && spot.y + spot.h / 2 > 0 && spot.y - spot.h / 2 < view.h;
 
@@ -340,7 +343,7 @@ export function leave(root: Element) {
   for (const element of root.querySelectorAll<HTMLElement>("[data-fly]")) {
     const key = element.dataset.fly as string;
     if (carried.has(key)) continue;
-    const spot = spotOf(element, key.startsWith("name:"));
+    const spot = spotOf(coverOf(element) ?? element, key.startsWith("name:"));
     if (!inView(spot)) continue;
     carried.set(key, spot);
     if (!key.startsWith("photo:")) continue;
@@ -421,7 +424,13 @@ export function arrive(root: HTMLElement) {
         ? unit
         : unit.querySelector<HTMLElement>('[data-fly^="photo:"]');
       const from = photo ? carried.get(photo.dataset.fly as string) : undefined;
-      const target = photo && photo !== unit ? spotOf(photo) : spot;
+      let target = photo && photo !== unit ? spotOf(photo) : spot;
+      const cover = photo && coverOf(photo);
+      if (cover) {
+        // The whole pile moves, but it's the cover that has to match.
+        const { w, h } = spotOf(cover);
+        target = { ...target, w, h };
+      }
       const key = unit.dataset.arrive as string;
       if (key.startsWith("/") && photo) piles.set(key, { unit, spot: target });
       return { unit, spot, photo, from, target, key };
@@ -791,6 +800,10 @@ export function reflow(root: Element, before: Spots, origin?: Point | null) {
     if (!image) continue;
     // A card's text stays behind; only its cover falls.
     const card = face !== spot.element;
+    const cover = coverOf(face)?.style;
+    const part = (value?: string) =>
+      (Number.parseFloat(value ?? "") || 0) / 100;
+    const tall = spot.w * 0.75;
     const print: Print = {
       key,
       home: null,
@@ -798,8 +811,12 @@ export function reflow(root: Element, before: Spots, origin?: Point | null) {
       spot: card
         ? {
             ...spot,
-            y: spot.y - spot.h / 2 + spot.w * 0.375,
-            h: spot.w * 0.75,
+            y:
+              spot.y -
+              spot.h / 2 +
+              tall * (cover ? part(cover.top) + part(cover.height) / 2 : 0.5),
+            w: cover ? spot.w * part(cover.width) : spot.w,
+            h: cover ? tall * part(cover.height) : tall,
           }
         : spot,
     };

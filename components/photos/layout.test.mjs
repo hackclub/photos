@@ -66,3 +66,44 @@ test("albums from the same day are kept together, days stay in order", () => {
     ["1", "3", "2", "4"],
   );
 });
+
+test("upright photos stand two rows tall, whole, and nothing overlaps", () => {
+  for (const width of [382, 752, 1424, 2540]) {
+    for (let seed = 1; seed < 30; seed++) {
+      const list = Array.from({ length: 50 }, (_, i) => {
+        const pick = (i * seed * 7 + seed * i * i) % 5;
+        const [w, h] = [
+          [1200, 800],
+          [800, 1200],
+          [1600, 900],
+          [1170, 2532],
+          [1200, 900],
+        ][pick];
+        return photo(`${i}`, "2025-01-02", "a", { width: w, height: h });
+      });
+      const { blocks, height } = layoutBlocks(list, width, {
+        gap: 4,
+        grouped: false,
+      });
+      const tiles = blocks.flatMap((block) => block.tiles);
+      assert.deepEqual(
+        tiles.map((tile) => tile.item.id),
+        list.map((item) => item.id),
+      );
+      for (const [i, a] of tiles.entries()) {
+        const ratio = a.item.width / a.item.height;
+        assert.ok(Math.abs(a.w / a.h - ratio) < 0.001);
+        assert.ok(a.x > -0.01 && a.x + a.w < width + 0.01);
+        assert.ok(a.y + a.h < height + 0.01);
+        for (const b of tiles.slice(i + 1)) {
+          const apart =
+            a.x + a.w <= b.x + 0.01 ||
+            b.x + b.w <= a.x + 0.01 ||
+            a.y + a.h <= b.y + 0.01 ||
+            b.y + b.h <= a.y + 0.01;
+          assert.ok(apart, `${width} ${seed}: ${a.item.id} on ${b.item.id}`);
+        }
+      }
+    }
+  }
+});

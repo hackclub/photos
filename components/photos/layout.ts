@@ -1,6 +1,13 @@
 import type { MediaItem } from "@/types/media";
 
-export type Tile = { item: MediaItem; x: number; w: number };
+export type Tile = {
+  item: MediaItem;
+  x: number;
+  /** From the top of the wall, like the row it's in. */
+  y: number;
+  w: number;
+  h: number;
+};
 export type Block =
   | {
       type: "header";
@@ -55,8 +62,8 @@ export function aspectOf(item: MediaItem) {
       : item.mimeType.startsWith("video/")
         ? 16 / 9
         : 3 / 2;
-  // Keep panoramas and slivers from blowing up a row.
-  return Math.min(3, Math.max(0.5, raw));
+  // Keep panoramas and slivers from blowing up a row. Phone screenshots fit.
+  return Math.min(3, Math.max(0.42, raw));
 }
 
 export function targetRowHeight(width: number) {
@@ -103,11 +110,150 @@ export function clusterKey(
   return `${dayKey(mediaDate(item, options.dateSource))}-${album ?? ""}`;
 }
 
+type Spot = { x: number; y: number; w: number; h: number };
+
 /**
- * Google-Photos-style justified rows, grouped by day. Every row is scaled so
- * the tiles exactly fill the container width; the last row of a day keeps its
- * natural height, unless it is nearly full anyway.
+ * Lays out one day of photos, given their proportions. In plain rows an upright
+ * photo ends up less than half as big as a sideways one, so it stands two rows
+ * tall instead, with the sideways ones in two rows next to it. Every row ends
+ * flush with the edge, and nothing is cropped.
+ *
+ * With `ends` off there are more photos to come, so it stops while it can still
+ * be sure. Also runs as text in the page (see early-wall.ts), so it can't use
+ * anything from outside itself.
  */
+export function arrange(
+  ratios: number[],
+  width: number,
+  gap: number,
+  target: number,
+  ends: boolean,
+) {
+  const rows: { y: number; h: number; from: number; spots: Spot[] }[] = [];
+  const total = ratios.length;
+  const look = Math.min(40, Math.ceil((width / target) * 2.2) + 2);
+  const upright = (ratio: number) => ratio < 0.9;
+  let y = 0;
+  let from = 0;
+  while (from < total && (ends || from + look <= total)) {
+    // How a plain row would go.
+    let sum = 0;
+    let to = from;
+    let talls = 0;
+    let goal = target;
+    let full = false;
+    while (to < total && !full) {
+      sum += ratios[to];
+      if (upright(ratios[to])) talls++;
+      to++;
+      // Nothing but upright ones: the whole row can be taller.
+      goal = talls === to - from ? target * 1.5 : target;
+      full = sum * goal + gap * (to - from - 1) >= width;
+    }
+
+    // An upright one next to sideways ones: look for the neatest two rows.
+    let best: { cost: number; to: number; split: number; h: number } | null =
+      null;
+    if (talls > 0 && talls < to - from) {
+      const flat: number[] = [];
+      let tall = 0;
+      let count = 0;
+      for (let end = from; end < Math.min(total, from + look); end++) {
+        if (upright(ratios[end])) {
+          tall += ratios[end];
+          count++;
+        } else flat.push(ratios[end]);
+        if (count === 0 || flat.length < 2) continue;
+        let all = 0;
+        for (const ratio of flat) all += ratio;
+        let top = 0;
+        for (let split = 1; split < flat.length; split++) {
+          top += flat[split - 1];
+          const low = all - top;
+          const gapsTop = gap * (split - 1);
+          const gapsLow = gap * (flat.length - split - 1);
+          const both = 1 / top + 1 / low;
+          const h =
+            ((width - count * gap) * both -
+              gapsTop / top -
+              gapsLow / low +
+              gap) /
+            (1 + tall * both);
+          const rest = width - count * gap - tall * h;
+          const a = (rest - gapsTop) / top;
+          const b = (rest - gapsLow) / low;
+          if (Math.min(a, b) < target * 0.68 || Math.max(a, b) > target * 1.5) {
+            continue;
+          }
+          const cost =
+            Math.abs(Math.log(a / target)) + Math.abs(Math.log(b / target));
+          if (!best || cost < best.cost) best = { cost, to: end + 1, split, h };
+        }
+      }
+    }
+
+    const spots: Spot[] = [];
+    let height: number;
+    if (best) {
+      height = best.h;
+      const left: number[] = [];
+      const right: number[] = [];
+      const flat: number[] = [];
+      let flats = 0;
+      for (let i = from; i < best.to; i++) if (!upright(ratios[i])) flats++;
+      for (let i = from; i < best.to; i++) {
+        if (!upright(ratios[i])) flat.push(i);
+        // It stands on the side it's closest to, so the order about holds.
+        else if (flat.length * 2 < flats) left.push(i);
+        else right.push(i);
+      }
+      let x = 0;
+      for (const i of left) {
+        const w = ratios[i] * height;
+        spots[i - from] = { x, y, w, h: height };
+        x += w + gap;
+      }
+      let edge = width;
+      for (const i of right.reverse()) {
+        const w = ratios[i] * height;
+        edge -= w;
+        spots[i - from] = { x: edge, y, w, h: height };
+        edge -= gap;
+      }
+      let down = y;
+      for (const row of [flat.slice(0, best.split), flat.slice(best.split)]) {
+        let sides = 0;
+        for (const i of row) sides += ratios[i];
+        const h = (edge - x - gap * (row.length - 1)) / sides;
+        let along = x;
+        for (const i of row) {
+          spots[i - from] = { x: along, y: down, w: ratios[i] * h, h };
+          along += ratios[i] * h + gap;
+        }
+        down += h + gap;
+      }
+      to = best.to;
+    } else {
+      const gaps = gap * (to - from - 1);
+      const fit = (width - gaps) / sum;
+      // The last row keeps its size, unless it's nearly full anyway.
+      height =
+        full || sum * goal + gaps >= width * 0.8 ? fit : Math.min(goal, fit);
+      let x = 0;
+      for (let i = from; i < to; i++) {
+        const w = ratios[i] * height;
+        spots.push({ x, y, w, h: height });
+        x += w + gap;
+      }
+    }
+    rows.push({ y, h: height, from, spots });
+    y += height + gap;
+    from = to;
+  }
+  return { rows, height: y };
+}
+
+/** The whole wall: every day (or album's part of one) under its heading. */
 export function layoutBlocks(
   items: MediaItem[],
   width: number,
@@ -125,54 +271,54 @@ export function layoutBlocks(
   const target = targetRowHeight(width) * (options.scale ?? 1);
   const blocks: Block[] = [];
   let y = 0;
-  let row: MediaItem[] = [];
-  let aspectSum = 0;
+  let group: MediaItem[] = [];
 
-  const flush = (full: boolean) => {
-    if (row.length === 0) return;
-    const gaps = gap * (row.length - 1);
-    const justify = full || aspectSum * target + gaps >= width * 0.8;
-    let h = justify ? (width - gaps) / aspectSum : target;
-    if (!justify) h = Math.min(target, (width - gaps) / aspectSum);
-    const tiles: Tile[] = [];
-    let x = 0;
-    for (const item of row) {
-      const w = aspectOf(item) * h;
-      tiles.push({ item, x, w });
-      x += w + gap;
+  const flush = () => {
+    const { rows, height } = arrange(
+      group.map(aspectOf),
+      width,
+      gap,
+      target,
+      true,
+    );
+    for (const row of rows) {
+      blocks.push({
+        type: "row",
+        y: y + row.y,
+        h: row.h,
+        tiles: row.spots.map((spot, i) => ({
+          ...spot,
+          y: y + spot.y,
+          item: group[row.from + i],
+        })),
+      });
     }
-    blocks.push({ type: "row", y, h, tiles });
-    y += h + gap;
-    row = [];
-    aspectSum = 0;
+    y += height;
+    group = [];
   };
 
   let current = "";
   for (const item of items) {
     if (grouped) {
-      const date = mediaDate(item, options.dateSource);
-      const album = options.showAlbum ? item.event : undefined;
       const key = clusterKey(item, options);
       if (key !== current) {
-        flush(false);
+        flush();
         current = key;
+        const album = options.showAlbum ? item.event : undefined;
         blocks.push({
           type: "header",
           y,
           h: HEADER_HEIGHT,
           key,
-          label: dayLabel(date),
+          label: dayLabel(mediaDate(item, options.dateSource)),
           album: album ? { name: album.name, slug: album.slug } : undefined,
         });
         y += HEADER_HEIGHT;
       }
     }
-    row.push(item);
-    aspectSum += aspectOf(item);
-    const gaps = gap * (row.length - 1);
-    if (aspectSum * target + gaps >= width) flush(true);
+    group.push(item);
   }
-  flush(false);
+  flush();
   return { blocks, height: Math.max(0, y - gap) };
 }
 

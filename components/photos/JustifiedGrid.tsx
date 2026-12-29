@@ -342,9 +342,12 @@ export const JustifiedGrid = forwardRef<JustifiedGridHandle, Props>(
           .find((block) => block.type === "row");
         // At the very top, stay at the top.
         if (row?.type === "row" && window.scrollY > 40) {
-          const tile =
-            row.tiles.find((candidate) => candidate.x + candidate.w > at.x) ??
-            row.tiles[0];
+          const away = (tile: Tile) =>
+            Math.max(tile.x - at.x, at.x - tile.x - tile.w, 0) +
+            Math.max(tile.y - y, y - tile.y - tile.h, 0);
+          const tile = row.tiles.reduce((best, next) =>
+            away(next) < away(best) ? next : best,
+          );
           const layout = layoutBlocks(items, width, {
             gap,
             grouped,
@@ -352,13 +355,11 @@ export const JustifiedGrid = forwardRef<JustifiedGridHandle, Props>(
             dateSource,
             scale: next,
           });
-          const target = layout.blocks.find(
-            (block) =>
-              block.type === "row" &&
-              block.tiles.some(({ item }) => item.id === tile.item.id),
-          );
+          const target = layout.blocks
+            .flatMap((block) => (block.type === "row" ? block.tiles : []))
+            .find(({ item }) => item.id === tile.item.id);
           if (target) {
-            const part = Math.min(1, Math.max(0, (y - row.y) / row.h));
+            const part = Math.min(1, Math.max(0, (y - tile.y) / tile.h));
             shift = target.y + part * target.h - y;
           }
         }
@@ -414,20 +415,34 @@ export const JustifiedGrid = forwardRef<JustifiedGridHandle, Props>(
         }
       };
       const middle = tile.x + tile.w / 2;
-      const nearest = (tiles?: Tile[]) =>
-        tiles?.reduce((best, next) =>
-          Math.abs(next.x + next.w / 2 - middle) <
-          Math.abs(best.x + best.w / 2 - middle)
-            ? next
-            : best,
-        );
+      /** The closest one above (-1) or below (1), past tall neighbours too. */
+      const beyond = (step: number) => {
+        let best: Tile | undefined;
+        let least = Number.POSITIVE_INFINITY;
+        for (const other of [...row.tiles, ...(rowFrom(step) ?? [])]) {
+          const down =
+            step > 0 ? other.y - tile.y - tile.h : tile.y - other.y - other.h;
+          if (other === tile || down < 0) continue;
+          const aside = Math.max(
+            other.x - middle,
+            middle - other.x - other.w,
+            0,
+          );
+          const far = down * 2 + aside;
+          if (far < least) {
+            least = far;
+            best = other;
+          }
+        }
+        return best;
+      };
       let next: Tile | undefined;
       if (event.key === "ArrowRight") {
         next = row.tiles[place + 1] ?? rowFrom(1)?.[0];
       } else if (event.key === "ArrowLeft") {
         next = row.tiles[place - 1] ?? rowFrom(-1)?.at(-1);
-      } else if (event.key === "ArrowDown") next = nearest(rowFrom(1));
-      else if (event.key === "ArrowUp") next = nearest(rowFrom(-1));
+      } else if (event.key === "ArrowDown") next = beyond(1);
+      else if (event.key === "ArrowUp") next = beyond(-1);
       else return;
       event.preventDefault();
       if (!next) return;
@@ -483,7 +498,11 @@ export const JustifiedGrid = forwardRef<JustifiedGridHandle, Props>(
           const node = container.current;
           const index = indexById.get(id);
           if (!node || index === undefined) return;
-          const block = blocks[index];
+          const row = blocks[index];
+          const block =
+            (row.type === "row" &&
+              row.tiles.find((tile) => tile.item.id === id)) ||
+            row;
           const containerTop =
             node.getBoundingClientRect().top + window.scrollY;
           const top = containerTop + block.y;
@@ -560,9 +579,9 @@ export const JustifiedGrid = forwardRef<JustifiedGridHandle, Props>(
               key={tile.item.id}
               item={tile.item}
               x={tile.x}
-              y={block.y}
+              y={tile.y}
               w={tile.w}
-              h={block.h}
+              h={tile.h}
               selecting={selecting}
               isSelected={selected.has(tile.item.id)}
               hidden={activeId === tile.item.id}

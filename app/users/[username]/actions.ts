@@ -21,6 +21,8 @@ export type ProfileAlbum = {
   location: string | null;
   cover: string | null;
   coverBlurDataURL: string | null;
+  /** Width by height. */
+  coverRatio?: number;
   visibility: "public" | "auth_required" | "unlisted";
 };
 
@@ -49,7 +51,7 @@ export async function getUserAlbums(userId: string): Promise<ProfileAlbum[]> {
   if (visible.length === 0) return [];
 
   const latest = (await db.execute(sql`
-    select distinct on (event_id) id, event_id, blur_status,
+    select distinct on (event_id) id, event_id, blur_status, width, height,
       metadata->>'blurDataURL' as blur_data_url,
       metadata->>'placeholderTag' as placeholder_tag
     from ${media}
@@ -64,6 +66,8 @@ export async function getUserAlbums(userId: string): Promise<ProfileAlbum[]> {
     id: string;
     event_id: string;
     blur_status: string | null;
+    width: number | null;
+    height: number | null;
     blur_data_url: string | null;
     placeholder_tag: string | null;
   }[];
@@ -90,6 +94,10 @@ export async function getUserAlbums(userId: string): Promise<ProfileAlbum[]> {
               photo.blur_status ?? "none",
             )
           : null,
+      coverRatio:
+        !event.bannerS3Key && photo?.width && photo.height
+          ? photo.width / photo.height
+          : undefined,
       coverBlurDataURL:
         !event.bannerS3Key && photo
           ? readBlurDataURL(

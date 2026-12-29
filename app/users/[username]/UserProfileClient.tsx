@@ -474,7 +474,13 @@ function ProfileAlbums({
             meta={albumMeta(album)}
             previews={
               album.cover
-                ? [{ src: album.cover, blurDataURL: album.coverBlurDataURL }]
+                ? [
+                    {
+                      src: album.cover,
+                      ratio: album.coverRatio,
+                      blurDataURL: album.coverBlurDataURL,
+                    },
+                  ]
                 : []
             }
             locked={album.visibility !== "public"}
