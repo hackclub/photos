@@ -101,7 +101,7 @@ export async function getLatestExport() {
   if (!row) return null;
   const status = await zipStatus(row.id);
   // Finished, but thrown away since. Or it broke off and nobody noticed.
-  const state =
+  const state: "building" | "ready" | "failed" | "gone" =
     status?.state ?? (row.status === "completed" ? "gone" : "failed");
   return {
     id: row.id,
