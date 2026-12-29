@@ -1,12 +1,9 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import {
-  cancelDataExport,
-  deleteExport,
-  requestDataExport,
-} from "@/app/actions/data-export";
-import { buttonClass } from "@/components/ui/button-class";
+import { deleteExport, requestDataExport } from "@/app/actions/data-export";
+import { still } from "@/components/motion/flights";
+import { saveFile } from "@/components/ui/download";
 import { Button } from "@/components/ui/kit";
 import {
   type BoxPhoto,
@@ -15,13 +12,15 @@ import {
 } from "@/components/users/PackingBox";
 import PrivacyPanel from "@/components/users/PrivacyPanel";
 import { logger } from "@/lib/client-logger";
+import { plainError } from "@/lib/plain-error";
 
 interface Export {
   id: string;
-  status: "pending" | "processing" | "completed" | "failed" | "cancelled";
+  /** "gone" is when it was ready, but it's too old now. */
+  state: "building" | "ready" | "failed" | "gone";
+  progress: number;
   createdAt: Date;
   completedAt: Date | null;
-  downloadUrl?: string | null;
 }
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -45,22 +44,48 @@ export default function DataExportClient({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  /** You pressed the button; the server hasn't said anything yet. */
+  /** You pressed the button. The photos have to get in the box first. */
   const [started, setStarted] = useState(false);
+  const [progress, setProgress] = useState(latestExport?.progress ?? 0);
   const [error, setError] = useState<string | null>(null);
 
-  const status = latestExport?.status;
-  const packing = started || status === "pending" || status === "processing";
+  const state = latestExport?.state;
+  const packing = started || state === "building";
   const doneAt = latestExport?.completedAt
     ? new Date(latestExport.completedAt).getTime()
     : 0;
-  const gone = status === "completed" && Date.now() - doneAt > 2 * DAY;
   const nextAt = latestExport
     ? new Date(latestExport.createdAt).getTime() + 7 * DAY
     : 0;
-  const ready = !packing && status === "completed" && !gone;
-  const wait = !packing && gone && nextAt > Date.now();
-  const failed = !packing && status === "failed";
+  const ready = !packing && state === "ready";
+  const wait = !packing && state === "gone" && nextAt > Date.now();
+  const failed = !packing && state === "failed";
+
+  const building = state === "building" ? latestExport?.id : undefined;
+  useEffect(() => {
+    if (!building) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let left = false;
+    const look = async () => {
+      const answer = await fetch(`/api/data-export/download/${building}`)
+        .then(async (response) => ({
+          ok: response.ok,
+          progress: Number((await response.json()).progress ?? 0),
+        }))
+        .catch(() => null);
+      if (left) return;
+      if (answer?.ok) setProgress(answer.progress);
+      // Done, or broken. The page knows which.
+      if (answer && (!answer.ok || answer.progress === 100)) router.refresh();
+      timer = setTimeout(look, 2000);
+    };
+    timer = setTimeout(look, 800);
+    return () => {
+      left = true;
+      clearTimeout(timer);
+    };
+  }, [building, router]);
+
   const box: BoxState = packing
     ? "packing"
     : ready
@@ -68,18 +93,6 @@ export default function DataExportClient({
       : failed
         ? "tipped"
         : "open";
-
-  // Look in on it now and then.
-  useEffect(() => {
-    if (!packing) return;
-    const timer = setInterval(() => {
-      if (!document.hidden) router.refresh();
-    }, 3500);
-    return () => clearInterval(timer);
-  }, [packing, router]);
-  useEffect(() => {
-    if (status === "pending" || status === "processing") setStarted(false);
-  }, [status]);
 
   const run = async (
     action: () => Promise<{ success: boolean; error?: string }>,
@@ -89,21 +102,41 @@ export default function DataExportClient({
     try {
       const result = await action();
       if (!result.success) {
-        setStarted(false);
         setError(result.error || "That didn't work. Try again?");
       }
       router.refresh();
     } catch (failure) {
-      setStarted(false);
       setError("That didn't work. Try again?");
       logger.error(failure);
     } finally {
       setBusy(false);
     }
   };
-  const pack = () => {
+  const pack = async () => {
     setStarted(true);
-    void run(requestDataExport);
+    setProgress(0);
+    await Promise.all([
+      run(requestDataExport),
+      new Promise((resolve) => setTimeout(resolve, still() ? 0 : 2600)),
+    ]);
+    setStarted(false);
+  };
+  const download = async (id: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/data-export/download/${id}?link=1`);
+      const data = await response.json();
+      if (response.ok) saveFile(data.link);
+      else {
+        setError(plainError(data.error));
+        router.refresh();
+      }
+    } catch {
+      setError("That didn't work. Try again?");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const things = count
@@ -112,7 +145,9 @@ export default function DataExportClient({
   const [title, text] = packing
     ? [
         "Packing your data",
-        "Lots of photos can take a few minutes. You can leave and come back.",
+        progress > 0
+          ? `${progress}% done. You can leave and come back.`
+          : "Lots of photos can take a few minutes. You can leave and come back.",
       ]
     : ready
       ? [
@@ -122,7 +157,7 @@ export default function DataExportClient({
       : failed
         ? [
             "Your export didn't work",
-            "Something broke while we were packing it. It also can't fit more than 5,000 files or 20 GB.",
+            "Something broke while we were packing it.",
           ]
         : wait
           ? [
@@ -146,14 +181,16 @@ export default function DataExportClient({
         </p>
         {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          {ready && latestExport?.downloadUrl ? (
+          {ready && latestExport ? (
             <>
-              <a
-                href={latestExport.downloadUrl}
-                className={buttonClass("primary", "lg")}
+              <Button
+                variant="primary"
+                size="lg"
+                disabled={busy}
+                onClick={() => void download(latestExport.id)}
               >
                 Download
-              </a>
+              </Button>
               <Button
                 variant="ghost"
                 size="lg"
@@ -166,16 +203,20 @@ export default function DataExportClient({
           ) : packing ? (
             <Button
               variant="ghost"
-              disabled={busy || !latestExport}
+              disabled={busy || !building}
               onClick={() => {
-                if (latestExport)
-                  void run(() => cancelDataExport(latestExport.id));
+                if (building) void run(() => deleteExport(building));
               }}
             >
               Stop
             </Button>
           ) : wait ? null : (
-            <Button variant="primary" size="lg" disabled={busy} onClick={pack}>
+            <Button
+              variant="primary"
+              size="lg"
+              disabled={busy}
+              onClick={() => void pack()}
+            >
               {failed ? "Try again" : "Request my data"}
             </Button>
           )}

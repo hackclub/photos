@@ -1,90 +1,61 @@
-import {
-  GetObjectCommand,
-  type GetObjectCommandOutput,
-} from "@aws-sdk/client-s3";
-import { eq } from "drizzle-orm";
-import { type NextRequest, NextResponse } from "next/server";
+import { and, eq } from "drizzle-orm";
+import { after, type NextRequest, NextResponse } from "next/server";
+import { auditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dataExports } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
-import { s3Client } from "@/lib/media/s3";
 import { getUserContext } from "@/lib/policy";
+import { filesFor } from "@/lib/zip/album";
+import { workOnZip, zipLink, zipStatus } from "@/lib/zip/build";
+
+// Asking how far it is also puts another server to work.
+export const maxDuration = 800;
+
+const refuse = (error: string, status: number) =>
+  NextResponse.json({ error }, { status });
+
+/** How far your export is. With `link` you also get the link once it's done. */
 export async function GET(
-  req: NextRequest,
-  {
-    params,
-  }: {
-    params: Promise<{
-      id: string;
-    }>;
-  },
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
 ) {
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return refuse("Export not found", 404);
   try {
-    const session = await getSession();
-    const user = await getUserContext(session?.id);
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    if (user.isBanned) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-    const { id } = await params;
-    const exportRecord = await db.query.dataExports.findFirst({
-      where: eq(dataExports.id, id),
+    const user = await getUserContext((await getSession())?.id);
+    if (!user) return refuse("Unauthorized", 401);
+    if (user.isBanned) return refuse("Forbidden", 403);
+    // An export and its zip have the same id.
+    const record = await db.query.dataExports.findFirst({
+      where: and(eq(dataExports.id, id), eq(dataExports.userId, user.id)),
     });
-    if (!exportRecord) {
-      return NextResponse.json({ error: "Export not found" }, { status: 404 });
+    const status = record ? await zipStatus(id) : null;
+    if (!record || !status) return refuse("Export not found", 404);
+    if (status.state === "failed") {
+      return refuse("That didn't work. Try again?", 500);
     }
-    if (exportRecord.userId !== user.id) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (status.state === "building") {
+      if (status.needsWork) after(() => workOnZip(id));
+      return NextResponse.json({ progress: status.progress });
     }
-    if (exportRecord.status !== "completed" || !exportRecord.s3Key) {
-      return NextResponse.json(
-        { error: "Export not ready or failed" },
-        { status: 400 },
-      );
+    if (!request.nextUrl.searchParams.has("link")) {
+      return NextResponse.json({ progress: 100 });
     }
-    const expirationTime =
-      new Date(exportRecord.completedAt!).getTime() + 48 * 60 * 60 * 1000;
-    if (Date.now() > expirationTime) {
-      return NextResponse.json({ error: "Export expired" }, { status: 410 });
+    const { files } = await filesFor({ uploadedBy: user.id });
+    const link = await zipLink(id, files, "my-photos-data.zip");
+    if (!link) {
+      // It's no good anymore, so they may ask for a new one right away.
+      await db.delete(dataExports).where(eq(dataExports.id, id));
+      return refuse("Some photos changed since. Ask for a new one.", 409);
     }
-    const command = new GetObjectCommand({
-      Bucket: process.env.S3_BUCKET_NAME,
-      Key: exportRecord.s3Key,
+    await auditLog(user.id, "download", "data_export", id, {
+      bytes: link.bytes,
+      ...(link.missing.length > 0 ? { missing: link.missing } : {}),
     });
-    let s3Response: GetObjectCommandOutput;
-    try {
-      s3Response = await s3Client.send(command, { abortSignal: req.signal });
-    } catch (error) {
-      logger.error("Failed to fetch export file from S3:", error);
-      return NextResponse.json(
-        { error: "Failed to fetch export file" },
-        { status: 502 },
-      );
-    }
-    const headers = new Headers();
-    headers.set("Cache-Control", "private, no-cache");
-    if (s3Response.ContentType) {
-      headers.set("Content-Type", s3Response.ContentType);
-    }
-    if (s3Response.ContentLength) {
-      headers.set("Content-Length", String(s3Response.ContentLength));
-    }
-    headers.set(
-      "Content-Disposition",
-      `attachment; filename="export-${id}.zip"`,
-    );
-    return new NextResponse(s3Response.Body as ReadableStream, {
-      status: 200,
-      headers,
-    });
+    return NextResponse.json({ progress: 100, link: link.url });
   } catch (error) {
-    logger.error("Error downloading export:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 },
-    );
+    logger.error({ exportId: id, error }, "data export download failed");
+    return refuse("That didn't work. Try again?", 500);
   }
 }

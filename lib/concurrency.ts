@@ -91,15 +91,3 @@ export const withDirectUploadSlot = createLimiter(
   "Direct upload",
   "direct-upload",
 );
-export const withDataExportSlot = createLimiter(
-  1,
-  2,
-  "Data export",
-  "data-export",
-);
-export const withArchiveSlot = createLimiter(
-  2,
-  2,
-  "Archive generation",
-  "archive-generation",
-);

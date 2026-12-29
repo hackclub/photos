@@ -13,7 +13,7 @@ export default async function DataExportPage() {
   if (!session) {
     redirect("/auth/signin");
   }
-  const [result, uploads, count] = await Promise.all([
+  const [latestExport, uploads, count] = await Promise.all([
     getLatestExport(),
     getLibraryPage({
       scope: { kind: "uploads", userId: session.id },
@@ -21,7 +21,6 @@ export default async function DataExportPage() {
     }).catch(() => null),
     db.$count(media, eq(media.uploadedById, session.id)),
   ]);
-  const latestExport = result.success && result.export ? result.export : null;
   return (
     <DataExportClient
       latestExport={latestExport}

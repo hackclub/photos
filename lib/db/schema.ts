@@ -1286,6 +1286,74 @@ export const faceCaptureSessions = pgTable(
   }),
 );
 
+/** A file in a zip that's being made. */
+export type StoredZipFile = {
+  id: string;
+  key: string;
+  /** Its place in the zip. */
+  path: string;
+  date: number;
+  size: number;
+  etag?: string;
+  /** We wrote it just for this, so it goes when the zip is done. */
+  ours?: boolean;
+};
+
+/**
+ * Zips of an album or an export. Rows aren't deleted along with an album or a
+ * person: whoever removes the row has to remove the file from storage first.
+ */
+export const zipBuilds = pgTable(
+  "zip_builds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The same photos give the same fingerprint, so they share a zip. */
+    fingerprint: text("fingerprint").notNull().unique(),
+    eventId: uuid("event_id").references(() => events.id, {
+      onDelete: "set null",
+    }),
+    /** Only for exports. */
+    userId: uuid("user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    s3Key: text("s3_key").notNull().unique(),
+    uploadId: text("upload_id"),
+    files: jsonb("files").$type<StoredZipFile[]>().notNull(),
+    missing: jsonb("missing").$type<string[]>().notNull().default([]),
+    partBytes: integer("part_bytes"),
+    bytes: bigint("bytes", { mode: "number" }),
+    status: text("status")
+      .$type<"building" | "ready" | "failed">()
+      .notNull()
+      .default("building"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    readyAt: timestamp("ready_at"),
+    expiresAt: timestamp("expires_at").notNull(),
+  },
+  (t) => ({
+    expiresAtIdx: index("zip_builds_expires_at_idx").on(t.expiresAt),
+  }),
+);
+
+export const zipPieces = pgTable(
+  "zip_pieces",
+  {
+    buildId: uuid("build_id")
+      .notNull()
+      .references(() => zipBuilds.id, { onDelete: "cascade" }),
+    n: integer("n").notNull(),
+    fromPart: integer("from_part").notNull(),
+    toPart: integer("to_part").notNull(),
+    last: boolean("last").notNull().default(false),
+    done: boolean("done").notNull().default(false),
+    tries: integer("tries").notNull().default(0),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    etags: jsonb("etags").$type<Record<string, string>>(),
+    crcs: jsonb("crcs").$type<Record<string, number>>(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.buildId, t.n] }) }),
+);
+
 export const jobLeases = pgTable("job_leases", {
   name: text("name").primaryKey(),
   owner: text("owner").notNull(),

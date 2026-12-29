@@ -12,6 +12,7 @@ import {
   events,
   media,
   series,
+  zipBuilds,
 } from "@/lib/db/schema";
 import { acquireJobLease } from "@/lib/jobs/lease";
 import { pruneExpired } from "@/lib/jobs/prune";
@@ -154,6 +155,11 @@ export async function GET(req: NextRequest) {
         for (const k of exportKeys) {
           if (k.key) foundKeys.add(k.key);
         }
+        const zipKeys = await db
+          .select({ key: zipBuilds.s3Key })
+          .from(zipBuilds)
+          .where(inArray(zipBuilds.s3Key, candidateKeys));
+        for (const k of zipKeys) foundKeys.add(k.key);
         const liveMediaIds = new Set(mediaKeys.map((item) => item.id));
         const ghosts = candidateKeys.filter((key: string) =>
           isGhostKey(key, foundKeys, liveMediaIds),

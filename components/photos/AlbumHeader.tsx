@@ -128,12 +128,7 @@ export default function AlbumHeader({
           )}
           {isParticipant ? <BlurMeButton /> : null}
           {photoCount > 0 ? (
-            <DownloadAllButton
-              eventId={event.id}
-              eventName={event.name}
-              mediaCount={photoCount}
-              isAdmin={canEdit}
-            />
+            <DownloadAllButton eventId={event.id} signedIn={signedIn} />
           ) : null}
           {canEdit ? (
             <Link
