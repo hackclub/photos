@@ -7,6 +7,8 @@ import { db } from "@/lib/db";
 import { media } from "@/lib/db/schema";
 import { createPageOgMetadata } from "@/lib/metadata";
 import DataExportClient from "./DataExportClient";
+// Asking for an export starts packing it from this page.
+export const maxDuration = 800;
 export const metadata = createPageOgMetadata("data-export");
 export default async function DataExportPage() {
   const session = await getSession();
