@@ -77,7 +77,13 @@ export function placeEarly(
     nav.connection?.saveData === true ||
     (nav.deviceMemory !== undefined && nav.deviceMemory <= 4) ||
     (nav.deviceMemory === undefined && (nav.hardwareConcurrency || 2) <= 4);
-  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // The same as in jiggle.ts; this runs before any of that is there.
+  const jiggle = document.documentElement.dataset.jiggle;
+  const calm =
+    jiggle === "none" ||
+    jiggle === "little" ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const wild = jiggle === "full" ? 1 : 0.45;
   const wide = window.innerWidth;
   const tall = window.innerHeight;
   const place = box.getBoundingClientRect();
@@ -128,14 +134,14 @@ export function placeEarly(
       const dx = (cx - wide / 2) * -0.65;
       const dy = tall + h - (place.top + y + h / 2);
       const far = Math.hypot(dx, dy) || 1;
-      const bend = quirk(`${item.id}b`) * 90;
+      const bend = quirk(`${item.id}b`) * 90 * wild;
       const path: Keyframe[] = [];
       for (let i = 0; i <= 18; i++) {
         const p = spring(i / 18);
         const swing = Math.sin(Math.PI * Math.min(1, Math.max(0, p))) * bend;
         path.push({
           translate: `${(dx * (1 - p) - (dy / far) * swing).toFixed(1)}px ${(dy * (1 - p) + (dx / far) * swing).toFixed(1)}px`,
-          rotate: `${(quirk(item.id) * 55 * (1 - p)).toFixed(2)}deg`,
+          rotate: `${(quirk(item.id) * 55 * wild * (1 - p)).toFixed(2)}deg`,
         });
       }
       tile.animate(path, {

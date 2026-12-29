@@ -9,7 +9,8 @@
  * `data-body`, for the ones on screen, and it sleeps when nothing moves.
  */
 
-import { hooks, type Point, pace, still, view } from "./flights";
+import { hooks, type Point, pace, view } from "./flights";
+import { loose, plain, wobbly } from "./jiggle";
 
 type Kick = { at: number; x: number; y: number; r: number; s: number };
 type Body = {
@@ -311,8 +312,9 @@ function clock(gap: number) {
 
 /** Something lands or is pressed here: a wave runs outwards through the photos. */
 export function shock(at: Point, power = 1) {
-  if (still()) return;
+  if (plain()) return;
   const now = performance.now();
+  const knock = power * loose();
   survey();
   for (const table of tables) {
     for (const body of table.bodies.values()) {
@@ -321,7 +323,7 @@ export function shock(at: Point, power = 1) {
       const dx = table.left + body.x + body.w / 2 - at.x;
       const dy = y + body.h / 2 - at.y;
       const far = Math.hypot(dx, dy);
-      const force = 330 * power * Math.exp(-far / 420);
+      const force = 330 * knock * Math.exp(-far / 420);
       if (far < 8 || force < 14) continue;
       body.kicks.push({
         at: now + far / 2.6,
@@ -338,20 +340,21 @@ export function shock(at: Point, power = 1) {
 /** One thing takes a hit, `delay` ms from now. */
 export function nudge(element: HTMLElement, delay = 0, power = 1) {
   const body = bodyOf(element);
-  if (!body || still()) return;
+  if (!body || plain()) return;
+  const knock = power * loose();
   body.kicks.push({
     at: performance.now() + delay,
-    x: (Math.random() - 0.5) * 120 * power,
-    y: 190 * power,
-    r: (Math.random() - 0.5) * 70 * power,
-    s: -1.1 * power,
+    x: (Math.random() - 0.5) * 120 * knock,
+    y: 190 * knock,
+    r: (Math.random() - 0.5) * 70 * knock,
+    s: -1.1 * knock,
   });
   wake();
 }
 
 /** The viewer opens at a point (photos make way) or closes (they come back). */
 export function part(at: Point | null, returning?: HTMLElement | null) {
-  if (still()) {
+  if (plain()) {
     parted = null;
     return;
   }
@@ -367,7 +370,7 @@ export function part(at: Point | null, returning?: HTMLElement | null) {
 
 /** Listeners for the whole app. */
 export function startTable() {
-  if (still()) return () => {};
+  if (plain()) return () => {};
   hooks.shock = shock;
   hooks.nudge = nudge;
   const mouse = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -392,9 +395,10 @@ export function startTable() {
       (event.target as Element).closest?.<HTMLElement>("[data-arrive]") ?? null;
     if (point(element) && held && fresh) {
       // Run your hand across the prints and they get dragged along a little.
-      held.speed[0] += clamp(vx * 120, -260, 260);
-      held.speed[1] += clamp(vy * 120, -260, 260);
-      held.speed[2] += clamp(vx * 26, -50, 50);
+      const drag = loose();
+      held.speed[0] += clamp(vx * 120, -260, 260) * drag;
+      held.speed[1] += clamp(vy * 120, -260, 260) * drag;
+      held.speed[2] += clamp(vx * 26, -50, 50) * drag;
     }
   };
   const onFocus = (event: FocusEvent) => {
@@ -417,6 +421,8 @@ export function startTable() {
       return;
     }
     held = null;
+    // Photos trailing behind your scroll is what makes people seasick.
+    if (!wobbly()) return wake();
     // The next frame does the pulling, together with everything else.
     pulled += by;
     wake();

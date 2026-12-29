@@ -165,7 +165,7 @@ export function People({
               >
                 <span
                   data-face={person.id}
-                  className="block transition-[rotate,scale] duration-300 ease-spring motion-safe:group-hover:scale-110 motion-safe:group-hover:rotate-0"
+                  className="block transition-[rotate,scale] duration-300 ease-spring jiggly:group-hover:scale-110 jiggly:group-hover:rotate-0"
                   style={{ rotate: `${LEAN[i % LEAN.length]}deg` }}
                 >
                   <UserAvatar user={person} className={FACE} />
@@ -278,7 +278,7 @@ export function People({
                   }
                   className="group flex w-full flex-col items-center gap-1 rounded-ctl py-1 text-[13px] font-medium text-ink-2 hover:text-ink"
                 >
-                  <span className="transition-transform duration-300 ease-spring motion-safe:group-hover:-translate-y-1 motion-safe:group-hover:scale-110">
+                  <span className="transition-transform duration-300 ease-spring jiggly:group-hover:-translate-y-1 jiggly:group-hover:scale-110">
                     <UserAvatar user={person} className={FACE} />
                   </span>
                   <span className="w-full truncate px-0.5">{person.name}</span>

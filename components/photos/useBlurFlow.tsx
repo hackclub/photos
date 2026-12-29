@@ -307,7 +307,7 @@ function FaceReview({
                     })
                   }
                   className={cn(
-                    "relative block aspect-square w-full overflow-hidden rounded-lg transition-[transform,opacity] duration-300 ease-spring motion-safe:active:scale-95",
+                    "relative block aspect-square w-full overflow-hidden rounded-lg transition-[transform,opacity] duration-300 ease-spring jiggly:active:scale-95",
                     checked ? "" : "rotate-3 scale-90 opacity-35",
                   )}
                 >

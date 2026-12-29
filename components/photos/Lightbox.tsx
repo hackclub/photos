@@ -22,7 +22,7 @@ import { getDownloadUrl } from "@/app/actions/media";
 import { createShareLink } from "@/app/actions/sharing";
 import { toggleMediaLike } from "@/app/actions/social";
 import { part, shock } from "@/components/motion/physics";
-import { useStill } from "@/components/motion/useStill";
+import { useStill } from "@/components/motion/useJiggle";
 import { useConstrainedImages } from "@/components/providers/ImageBudgetProvider";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { cn } from "@/lib/cn";
@@ -861,7 +861,7 @@ export function Lightbox({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] select-none motion-reduce:[&_*]:!transition-none"
+      className="fixed inset-0 z-[100] select-none calm:[&_*]:!transition-none"
       role="dialog"
       aria-modal="true"
       aria-label={item.caption || item.filename}
@@ -1155,7 +1155,7 @@ function ChromeButton({
       onPointerEnter={onIntent}
       onPointerDown={onIntent}
       className={cn(
-        "inline-flex h-10 items-center justify-center gap-1.5 rounded-full text-ink transition-[transform,background-color] duration-200 ease-snap hover:bg-white/15 motion-safe:active:scale-90",
+        "inline-flex h-10 items-center justify-center gap-1.5 rounded-full text-ink transition-[transform,background-color] duration-200 ease-snap hover:bg-white/15 jiggly:active:scale-90",
         wide ? "px-3" : "w-10",
         active && "bg-white/15",
       )}

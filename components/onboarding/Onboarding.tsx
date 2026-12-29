@@ -11,8 +11,10 @@ import {
 import { useDebounce } from "use-debounce";
 import { Doodle, type Mood } from "@/components/face/Doodle";
 import { FaceOnboarding } from "@/components/face/FaceOnboarding";
+import { deviceCalm, type Jiggle, setJiggle } from "@/components/motion/jiggle";
 import { useAlive } from "@/components/motion/useAlive";
 import { useTable } from "@/components/motion/useFlights";
+import { Jello } from "@/components/ui/JigglePicker";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { logger } from "@/lib/client-logger";
@@ -20,8 +22,14 @@ import { cn } from "@/lib/cn";
 import { plainError } from "@/lib/plain-error";
 import { useSwing } from "./useSwing";
 
-type Step = "name" | "face" | "promise" | "done";
-const NUMBER: Record<Step, number> = { name: 1, face: 2, promise: 3, done: 4 };
+type Step = "name" | "face" | "promise" | "jiggle" | "done";
+const NUMBER: Record<Step, number> = {
+  name: 1,
+  face: 2,
+  promise: 3,
+  jiggle: 4,
+  done: 5,
+};
 const PROMISE = "I will be respectful";
 
 type Found = {
@@ -111,7 +119,7 @@ export function Onboarding({ photos }: { photos: TablePhoto[] }) {
 
   const saveName = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy || !free || asked !== handle) return;
+    if (step !== "name" || busy || !free || asked !== handle) return;
     setBusy(true);
     setError("");
     try {
@@ -175,7 +183,14 @@ export function Onboarding({ photos }: { photos: TablePhoto[] }) {
     if (promise.length < PROMISE.length || signed) return;
     setSigned(true);
     kick(-110, 340);
-    setTimeout(() => setStep("done"), 900);
+    // Their device already answered this one.
+    setTimeout(() => setStep(deviceCalm() ? "done" : "jiggle"), 900);
+  };
+  const answerJiggle = (answer: Jiggle) => {
+    track("onboarding_jiggle", { answer });
+    setJiggle(answer);
+    kick(answer === "full" ? 420 : 90, answer === "full" ? 300 : 0);
+    setStep("done");
   };
   const enter = () => {
     track("onboarding_completed", { handle_length: handle.length });
@@ -209,7 +224,8 @@ export function Onboarding({ photos }: { photos: TablePhoto[] }) {
             className={cn(
               "absolute block w-32 sm:w-44 lg:w-52",
               // Phones: only where there's no text.
-              ((i > 1 && i < 6) || (i > 5 && step === "done")) &&
+              ((i > 1 && i < 6) ||
+                (i > 5 && (step === "jiggle" || step === "done"))) &&
                 "max-md:hidden",
             )}
             style={{
@@ -438,6 +454,37 @@ export function Onboarding({ photos }: { photos: TablePhoto[] }) {
                 Sign it
               </Button>
             </form>
+          ) : null}
+
+          {step === "jiggle" ? (
+            <div key="jiggle" className="face-step max-w-md">
+              <h1 className="lettering text-balance text-4xl leading-none md:text-5xl">
+                Do you like jiggle?
+              </h1>
+              <Jello className="mt-5 h-auto w-44 rounded-xl max-md:mx-auto md:w-72" />
+              <p className="mt-4 text-pretty text-[15px] text-ink-2">
+                Photos here can wobble when you scroll and swing around on the
+                map. Some people love it, some people get seasick.
+              </p>
+              <div className="mt-5 flex flex-wrap gap-2 max-md:justify-center">
+                <Button
+                  variant="primary"
+                  size="lg"
+                  onClick={() => answerJiggle("full")}
+                >
+                  Yes, jiggle
+                </Button>
+                <Button size="lg" onClick={() => answerJiggle("some")}>
+                  A bit
+                </Button>
+                <Button size="lg" onClick={() => answerJiggle("little")}>
+                  No
+                </Button>
+              </div>
+              <p className="mt-4 text-[13px] text-ink-3">
+                You can change it in the menu whenever you like.
+              </p>
+            </div>
           ) : null}
 
           {step === "done" ? (

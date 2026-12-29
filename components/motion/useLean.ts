@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { useStill } from "./useStill";
+import { loose } from "./jiggle";
+import { usePlain } from "./useJiggle";
 
 /**
  * The photo under the cursor leans towards it, like a card you're holding.
@@ -9,7 +10,7 @@ import { useStill } from "./useStill";
  * photos passing under a resting cursor while you scroll stay flat.
  */
 export function useLean() {
-  const calm = useStill();
+  const calm = usePlain();
   useEffect(() => {
     if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches)
       return;
@@ -33,8 +34,9 @@ export function useLean() {
       if (!held || !box) return;
       const x = (event.clientX - box.left) / box.width - 0.5;
       const y = (event.clientY - box.top) / box.height - 0.5;
-      held.style.setProperty("--lean-x", `${(-y * 13).toFixed(1)}deg`);
-      held.style.setProperty("--lean-y", `${(x * 13).toFixed(1)}deg`);
+      const most = 13 * loose();
+      held.style.setProperty("--lean-x", `${(-y * most).toFixed(1)}deg`);
+      held.style.setProperty("--lean-y", `${(x * most).toFixed(1)}deg`);
     };
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("scroll", drop, { passive: true });

@@ -38,7 +38,7 @@ export function AdminSubNav() {
               prefetch={false}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-bold transition-[transform,background-color,color] duration-200 motion-safe:active:scale-90",
+                "shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-bold transition-[transform,background-color,color] duration-200 jiggly:active:scale-90",
                 active ? "bg-raised text-ink" : "text-ink-2 hover:text-ink",
               )}
             >

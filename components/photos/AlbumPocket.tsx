@@ -10,7 +10,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { quirk, still } from "@/components/motion/flights";
+import { quirk } from "@/components/motion/flights";
+import { plain } from "@/components/motion/jiggle";
 import { useFlights, useTable } from "@/components/motion/useFlights";
 import { useConstrainedImages } from "@/components/providers/ImageBudgetProvider";
 import { IntentLink } from "@/components/shell/IntentLink";
@@ -92,7 +93,7 @@ export const AlbumPocket = memo(function AlbumPocket({
         // A banner has no id, but photos still need to find the pile.
         data-fly={cover ? `photo:${cover.id ?? href}` : undefined}
         onPointerMove={(event) => {
-          if (event.pointerType !== "mouse" || cards.length < 2 || still())
+          if (event.pointerType !== "mouse" || cards.length < 2 || plain())
             return;
           const box = event.currentTarget.getBoundingClientRect();
           const at = (event.clientX - box.left) / box.width;

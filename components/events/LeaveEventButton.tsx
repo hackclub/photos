@@ -116,7 +116,7 @@ export default function LeaveEventButton({
           seconds={5}
           footer={
             <Link
-              href="/settings/data-export"
+              href="/settings#data"
               className="mt-3 rounded-full px-4 py-2.5 text-sm font-semibold text-ink-2 hover:text-ink"
             >
               Save a copy first

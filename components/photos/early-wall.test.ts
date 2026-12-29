@@ -49,7 +49,7 @@ function place(width: number, tall: number, list: MediaItem[], setup = {}) {
   };
   Object.assign(globalThis, {
     window: { innerWidth: width, innerHeight: tall },
-    document: { createElement: fake },
+    document: { createElement: fake, documentElement: { dataset: {} } },
     Image: fake,
     matchMedia: () => ({ matches: false }),
     localStorage: { getItem: () => null },

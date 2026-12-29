@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useStill } from "@/components/motion/useStill";
+import { usePlain } from "@/components/motion/useJiggle";
 
 /** Ignore jitter, and the first bit of the page. */
 const STEP = 10;
@@ -13,7 +13,7 @@ const TOP = 96;
  * does nothing while you scroll.
  */
 export function useReadingMode() {
-  const calm = useStill();
+  const calm = usePlain();
   useEffect(() => {
     // Bars that come and go are motion too: they stay put.
     if (calm) return;

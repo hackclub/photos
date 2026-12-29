@@ -21,7 +21,8 @@ import MapLibreMap, {
 } from "react-map-gl/maplibre";
 import { getLibraryItems } from "@/app/actions/library";
 import type { MapAlbum, MapPoints } from "@/app/actions/map";
-import { leaveFrom, settle, still } from "@/components/motion/flights";
+import { leaveFrom, settle } from "@/components/motion/flights";
+import { jiggle, wobbly } from "@/components/motion/jiggle";
 import { Lightbox } from "@/components/photos/Lightbox";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { EmptyState, IconButton, Segmented } from "@/components/ui/kit";
@@ -101,6 +102,9 @@ const POINT_LAYER: LayerProps = {
     "circle-radius": 4,
   },
 };
+
+/** How long the map takes to go somewhere by itself, in ms. */
+const PAN = { full: 450, some: 280, little: 0, none: 0 };
 
 function pinButton(label: string) {
   const wrap = document.createElement("button");
@@ -530,7 +534,7 @@ export default function PhotoMap({
           map.easeTo({
             center,
             zoom: Math.min(zoom + 0.5, 20),
-            duration: 450,
+            duration: PAN[jiggle()],
           });
           return;
         }
@@ -562,7 +566,7 @@ export default function PhotoMap({
     map.easeTo({
       center: [album.lng, album.lat],
       offset: [0, -Math.min(150, map.getContainer().clientHeight / 5)],
-      duration: 450,
+      duration: PAN[jiggle()],
     });
   }, []);
   const act = useRef({ lookFrom, openPile, showAlbum });
@@ -706,7 +710,7 @@ export default function PhotoMap({
     let from = map.getCenter();
     let hang: ReturnType<typeof setTimeout>;
     const onMove = () => {
-      if (still()) return;
+      if (!wobbly()) return;
       const before = map.project(from);
       const middle = map.project(map.getCenter());
       const swing = Math.max(-26, Math.min(26, (middle.x - before.x) * 0.9));

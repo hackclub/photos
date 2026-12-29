@@ -14,7 +14,7 @@ import { filesFor } from "@/lib/zip/album";
 import { removeZip, startZip, workOnZip, zipStatus } from "@/lib/zip/build";
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
-const PAGE = "/settings/data-export";
+const PAGE = "/settings";
 
 async function removeExport(row: typeof dataExports.$inferSelect) {
   await removeZip(row.id);

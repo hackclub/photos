@@ -4,9 +4,7 @@
   "installCommand": "bun install --frozen-lockfile",
   "buildCommand": "bun run vercel:build",
   "fluid": true,
-  "regions": [
-    "fra1"
-  ],
+  "regions": ["fra1"],
   "functions": {
     "app/api/queues/derivatives/route.ts": {
       "experimentalTriggers": [

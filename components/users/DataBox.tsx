@@ -10,7 +10,6 @@ import {
   type BoxState,
   PackingBox,
 } from "@/components/users/PackingBox";
-import PrivacyPanel from "@/components/users/PrivacyPanel";
 import { logger } from "@/lib/client-logger";
 import { plainError } from "@/lib/plain-error";
 
@@ -31,7 +30,8 @@ const when = (time: number) =>
     minute: "2-digit",
   });
 
-export default function DataExportClient({
+/** Your photos, and a box to take them home in. */
+export function DataBox({
   latestExport,
   photos,
   count,
@@ -60,6 +60,12 @@ export default function DataExportClient({
   const ready = !packing && state === "ready";
   const wait = !packing && state === "gone" && nextAt > Date.now();
   const failed = !packing && state === "failed";
+
+  // The page streams in, so the browser has given up on #data by now.
+  useEffect(() => {
+    if (window.location.hash === "#data")
+      document.getElementById("data")?.scrollIntoView();
+  }, []);
 
   const building = state === "building" ? latestExport?.id : undefined;
   useEffect(() => {
@@ -167,15 +173,15 @@ export default function DataExportClient({
           : ["Request your data", things];
 
   return (
-    <div className="overflow-x-clip px-4 pb-20 pt-6 sm:px-6">
+    <div>
       <PackingBox state={box} photos={photos} />
       <div
         aria-live="polite"
         className="mt-7 flex min-h-44 flex-col items-center text-center"
       >
-        <h1 key={title} className="lettering animate-rise text-4xl text-ink">
+        <h2 key={title} className="lettering animate-rise text-3xl text-ink">
           {title}
-        </h1>
+        </h2>
         <p className="mt-2 max-w-md text-balance text-[15px] text-ink-2">
           {text}
         </p>
@@ -222,10 +228,6 @@ export default function DataExportClient({
           )}
         </div>
       </div>
-      <section className="mx-auto mt-12 max-w-xl">
-        <h2 className="lettering mb-2 text-2xl text-ink">Your privacy</h2>
-        <PrivacyPanel />
-      </section>
     </div>
   );
 }

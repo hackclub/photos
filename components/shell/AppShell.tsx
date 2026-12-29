@@ -30,6 +30,7 @@ import { VIEW_TOOLS_ID } from "@/components/photos/ViewMenu";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { BrandWordmark } from "@/components/ui/BrandWordmark";
 import { buttonClass } from "@/components/ui/button-class";
+import { JigglePicker } from "@/components/ui/JigglePicker";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { cn } from "@/lib/cn";
 import { pickAndUpload } from "@/lib/media/pick-files";
@@ -313,8 +314,8 @@ function AccountMenu() {
             icon: IconUserFilled,
           },
           {
-            href: "/settings/data-export",
-            label: "Privacy and data",
+            href: "/settings",
+            label: "Settings",
             icon: IconSettingsFilled,
           },
         ]
@@ -384,7 +385,11 @@ function AccountMenu() {
               Sign out
             </button>
           ) : null}
-          <div className="mt-1 flex gap-4 border-t border-line px-3 pb-1 pt-3 text-[13px] font-medium text-ink-3">
+          <div className="mt-1 border-t border-line px-3 pb-3 pt-3">
+            <p className="mb-2 text-[13px] font-semibold text-ink-2">Jiggle</p>
+            <JigglePicker small />
+          </div>
+          <div className="flex gap-4 border-t border-line px-3 pb-1 pt-3 text-[13px] font-medium text-ink-3">
             <Link
               href="/privacy"
               onClick={() => setOpen(false)}

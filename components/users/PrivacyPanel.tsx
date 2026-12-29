@@ -14,17 +14,23 @@ import { Switch } from "@/components/ui/Switch";
 
 type Overview = Awaited<ReturnType<typeof getPrivacyOverview>>;
 
-export default function PrivacyPanel() {
-  const [overview, setOverview] = useState<Overview | null>(null);
+export default function PrivacyPanel({
+  initial = null,
+}: {
+  /** From the page, so nothing below it jumps. */
+  initial?: Overview | null;
+}) {
+  const [overview, setOverview] = useState(initial);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (initial) return;
     void getPrivacyOverview()
       .then(setOverview)
       .catch(() => setError("Couldn't load these. Refresh to try again."));
-  }, []);
+  }, [initial]);
 
   if (!overview) {
     return (

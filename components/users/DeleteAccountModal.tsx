@@ -187,7 +187,7 @@ export function HoldToDelete({
             }}
             onKeyUp={stop}
             onBlur={stop}
-            className="relative mt-6 h-14 w-full touch-none select-none overflow-hidden rounded-full bg-raised text-base font-semibold transition-transform duration-200 ease-snap motion-safe:active:scale-[0.97]"
+            className="relative mt-6 h-14 w-full touch-none select-none overflow-hidden rounded-full bg-raised text-base font-semibold transition-transform duration-200 ease-snap jiggly:active:scale-[0.97]"
           >
             <span
               ref={bar}

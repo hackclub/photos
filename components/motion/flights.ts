@@ -14,6 +14,8 @@
  *  - data-home="<href>"                     the album a tile belongs to
  */
 
+import { loose, plain, still, wobbly } from "./jiggle";
+
 type Spot = {
   x: number;
   y: number;
@@ -72,8 +74,7 @@ let claims: {
   piles: Map<string, { unit: HTMLElement; spot: Spot }>;
 } | null = null;
 
-export const still = () =>
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+export { still };
 /** For scrollTo and friends, which don't look at that setting themselves. */
 export const scrolling = () => (still() ? "instant" : "smooth");
 
@@ -180,7 +181,10 @@ function toss(element: HTMLElement, from: Spot, to: Spot, how: Toss = {}) {
         : Math.max(wide, tall);
   if (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(size - 1) < 0.01) return null;
   const far = Math.hypot(dx, dy) || 1;
-  const { spin = 0, bend = 0, delay = 0 } = how;
+  const wild = loose();
+  const spin = (how.spin ?? 0) * wild;
+  const bend = (how.bend ?? 0) * wild;
+  const { delay = 0 } = how;
   const end = how.land?.size ?? 1;
   const turn = how.land?.turn ?? 0;
   const path: Keyframe[] = [];
@@ -254,7 +258,7 @@ const gone = (copy: HTMLElement, flight: Animation | null) => {
 
 /** Off the table: a little hop, then gravity. */
 function drop(copy: HTMLElement, print: Print, delay: number, sideways = 0) {
-  const luck = quirk(print.key);
+  const luck = quirk(print.key) * loose();
   const floor = view.h - print.spot.y + print.spot.h;
   const hop = -330 - Math.abs(luck) * 260;
   const gravity = 4600;
@@ -304,7 +308,7 @@ function blow(copy: HTMLElement, print: Print, from: Point) {
 /** Into a pile (or onto a pin). Returns when it lands, in ms. */
 function land(copy: HTMLElement, print: Print, to: Spot, delay: number) {
   const { spot } = print;
-  const luck = quirk(print.key);
+  const luck = quirk(print.key) * loose();
   const far = Math.hypot(spot.x - to.x, spot.y - to.y);
   const duration = 380 + clamp(far * 0.2, 0, 200);
   const size = Math.min(to.w / spot.w, to.h / spot.h);
@@ -340,7 +344,7 @@ export function leave(root: Element) {
     prints = [];
   }
   carriedAt = now;
-  if (still()) return;
+  if (plain()) return;
   const album = here && journeyBetween("/", here) === "in" ? here : null;
   for (const element of root.querySelectorAll<HTMLElement>("[data-fly]")) {
     const key = element.dataset.fly as string;
@@ -389,7 +393,7 @@ export function arrive(root: HTMLElement) {
   queueMicrotask(() => {
     if (!view.h) measure();
     const now = performance.now();
-    if (here === null || !root.isConnected || still()) return;
+    if (here === null || !root.isConnected || plain()) return;
     if (previous === null) {
       // The very first photos get dealt onto the table.
       if (dealtAt === null || now - dealtAt < 80) {
@@ -601,7 +605,19 @@ export function moved(path: string, main: HTMLElement | null) {
   queueMicrotask(() => {
     if (!main || still() || performance.now() - playedAt < 60) return;
     const how = journeyBetween(from, path);
-    if (path === "/map") swarm();
+    if (plain()) {
+      // Just enough to see that it's another page.
+      const x = how === "right" ? 14 : how === "left" ? -14 : 0;
+      main.animate(
+        [
+          { translate: `${x}px 0`, opacity: 0 },
+          { translate: "0 0", opacity: 1 },
+        ],
+        { duration: 200, easing: "ease-out" },
+      );
+      return;
+    }
+    if (path === "/map" && wobbly()) swarm();
     else loosen();
     const x = how === "right" ? 60 : how === "left" ? -60 : 0;
     main.animate(
@@ -746,7 +762,7 @@ export function spotsIn(root: Element): Spots {
  * only move: the ones that left the screen are still there, further down.
  */
 export function reflow(root: Element, before: Spots, origin?: Point | null) {
-  if (still()) return;
+  if (plain()) return;
   const elements = [...root.querySelectorAll<HTMLElement>("[data-arrive]")];
   for (const element of elements) {
     for (const animation of element.getAnimations()) animation.cancel();

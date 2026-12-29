@@ -201,7 +201,7 @@ export default function RandomSignagePage() {
         >
           <button
             onClick={() => setIsPaused(!isPaused)}
-            className="rounded-full bg-ink p-3 text-outline transition-transform duration-300 ease-spring motion-safe:hover:scale-110 motion-safe:active:scale-90"
+            className="rounded-full bg-ink p-3 text-outline transition-transform duration-300 ease-spring jiggly:hover:scale-110 jiggly:active:scale-90"
             title={isPaused ? "Resume" : "Pause"}
           >
             {isPaused ? (
@@ -212,7 +212,7 @@ export default function RandomSignagePage() {
           </button>
           <button
             onClick={advanceSlide}
-            className="rounded-full bg-ink p-3 text-outline transition-transform duration-300 ease-spring motion-safe:hover:scale-110 motion-safe:active:scale-90"
+            className="rounded-full bg-ink p-3 text-outline transition-transform duration-300 ease-spring jiggly:hover:scale-110 jiggly:active:scale-90"
             title="Skip"
           >
             <IconPlayerSkipForwardFilled className="w-6 h-6" />
@@ -222,7 +222,7 @@ export default function RandomSignagePage() {
               setIsPlaying(false);
               setIsPaused(false);
             }}
-            className="rounded-full bg-ink p-3 text-outline transition-transform duration-300 ease-spring motion-safe:hover:scale-110 motion-safe:active:scale-90"
+            className="rounded-full bg-ink p-3 text-outline transition-transform duration-300 ease-spring jiggly:hover:scale-110 jiggly:active:scale-90"
             title="Stop"
           >
             <IconPlayerStopFilled className="w-6 h-6" />

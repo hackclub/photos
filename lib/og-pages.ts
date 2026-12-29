@@ -36,10 +36,10 @@ export const OG_PAGES = {
     path: "/admin",
     noIndex: true,
   },
-  "data-export": {
-    title: "Your stuff",
-    description: "Take your photos home and pick who sees what.",
-    path: "/settings/data-export",
+  settings: {
+    title: "Settings",
+    description: "Pick who sees what, and how much things jiggle.",
+    path: "/settings",
     noIndex: true,
   },
   private: {

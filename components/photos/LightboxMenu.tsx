@@ -119,7 +119,7 @@ export function LightboxMenu({
         aria-label="More actions"
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          "inline-flex size-10 items-center justify-center rounded-full text-ink transition-[transform,background-color] duration-200 ease-snap hover:bg-white/15 motion-safe:active:scale-85",
+          "inline-flex size-10 items-center justify-center rounded-full text-ink transition-[transform,background-color] duration-200 ease-snap hover:bg-white/15 jiggly:active:scale-85",
           open && "bg-white/15",
         )}
       >

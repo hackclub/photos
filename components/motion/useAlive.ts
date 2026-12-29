@@ -2,9 +2,10 @@
 
 import { useEffect } from "react";
 import { lastPress, trackPresses } from "./flights";
+import { loose } from "./jiggle";
 import { startTable } from "./physics";
+import { usePlain } from "./useJiggle";
 import { useLean } from "./useLean";
-import { useStill } from "./useStill";
 
 const CONTROLS = "a, button, [role=button]";
 /** Every icon but the ones that look odd sliding around. */
@@ -20,7 +21,7 @@ const NOT = "[data-arrive], [data-photo-id], .maplibregl-map, .wordmark-link";
  */
 export function useAlive() {
   useLean();
-  const calm = useStill();
+  const calm = usePlain();
   useEffect(() => {
     const stops = [trackPresses(), startTable()];
     if (calm) return () => stops.forEach((stop) => void stop());
@@ -49,7 +50,7 @@ export function useAlive() {
       if (icon && box) {
         const x = (event.clientX - box.left - box.width / 2) / box.width;
         const y = (event.clientY - box.top - box.height / 2) / box.height;
-        icon.style.translate = `${(x * 7).toFixed(1)}px ${(y * 6).toFixed(1)}px`;
+        icon.style.translate = `${(x * 7 * loose()).toFixed(1)}px ${(y * 6 * loose()).toFixed(1)}px`;
       }
     };
 
@@ -84,8 +85,8 @@ export function useAlive() {
       const { width, height } = control.getBoundingClientRect();
       if (!width || width > 420 || height > 90) return;
       // The same few pixels on a small button and a wide one.
-      const x = Math.min(0.14, 9 / width);
-      const y = Math.min(0.16, 7 / height);
+      const x = Math.min(0.14, 9 / width) * loose();
+      const y = Math.min(0.16, 7 / height) * loose();
       control.animate(
         [
           { scale: `${1 - x} ${1 - y}` },

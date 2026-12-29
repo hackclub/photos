@@ -6,17 +6,16 @@ import { still } from "@/components/motion/flights";
 export type BoxState = "open" | "packing" | "ready" | "tipped";
 export type BoxPhoto = { id: string; src: string; ratio: number };
 
-/** Where photos lie around the box: left %, top %, turn. */
+/** Where photos lie next to the box: left %, top %, turn. None above it. */
 const SPOTS = [
-  [3, 34, -9],
-  [80, 26, 7],
-  [17, 6, 5],
-  [68, 4, -6],
-  [13, 62, 8],
-  [72, 61, -8],
-  [39, 0, -4],
-  [86, 50, 11],
-  [1, 4, -13],
+  [2, 32, -9],
+  [80, 24, 7],
+  [15, 6, 5],
+  [69, 2, -6],
+  [12, 62, 8],
+  [73, 60, -8],
+  [87, 48, 11],
+  [0, 2, -13],
 ] as const;
 
 /** Your photos, and a box to put them in. */
@@ -48,12 +47,12 @@ export function PackingBox({
       const dx = box.x + box.width / 2 - spot.x - spot.width / 2;
       const dy = box.y + box.height * 0.3 - spot.y - spot.height / 2;
       const way = i % 2 ? 1 : -1;
-      // Up, over the edge, and in. Or the same thing backwards.
+      // Thrown in from the side: low over the edge, and in. Or the same thing backwards.
       print.animate(
         [
           { translate: "0 0", scale: 1, rotate: "0deg", opacity: 1 },
           {
-            translate: `${dx * 0.7}px ${dy - 150}px`,
+            translate: `${dx * 0.75}px ${dy - 64}px`,
             scale: 0.8,
             rotate: `${way * 25}deg`,
             opacity: 1,
@@ -119,7 +118,7 @@ export function PackingBox({
           }}
         />
       ))}
-      {/* Still going: they keep dropping in. */}
+      {/* Still going: they keep flying in, left and right. */}
       {state === "packing"
         ? photos.slice(0, 4).map((photo, i, all) => (
             <img
@@ -130,6 +129,7 @@ export function PackingBox({
               style={{
                 animationDuration: `${all.length * 0.7}s`,
                 animationDelay: `${0.9 + i * 0.7}s`,
+                ["--side" as string]: i % 2 ? 1 : -1,
               }}
             />
           ))

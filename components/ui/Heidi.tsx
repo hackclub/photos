@@ -1,3 +1,7 @@
+"use client";
+
+import { useStill } from "@/components/motion/useJiggle";
+
 /** Heidi, running. A GIF can't be paused, so with reduced motion she stands. */
 export function Heidi(props: {
   width: number;
@@ -5,13 +9,18 @@ export function Heidi(props: {
   className?: string;
   loading?: "lazy";
 }) {
+  const calm = useStill();
   return (
     <picture className="contents">
       <source
         media="(prefers-reduced-motion: reduce)"
         srcSet="/heidi-still.webp"
       />
-      <img src="/heidi-run-optimized.gif" alt="" {...props} />
+      <img
+        src={calm ? "/heidi-still.webp" : "/heidi-run-optimized.gif"}
+        alt=""
+        {...props}
+      />
     </picture>
   );
 }

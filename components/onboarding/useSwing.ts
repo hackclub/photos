@@ -1,7 +1,7 @@
 "use client";
 
 import { type RefObject, useCallback, useEffect, useRef } from "react";
-import { still } from "@/components/motion/flights";
+import { loose, plain } from "@/components/motion/jiggle";
 
 /** Loose sideways, tight up and down: something heavy on a cord. */
 const SWING = { k: 34, c: 2.3 };
@@ -66,7 +66,7 @@ export function useSwing(ref: RefObject<HTMLElement | null>, up: boolean) {
 
   useEffect(() => {
     const s = at.current;
-    if (still()) {
+    if (plain()) {
       if (ref.current) {
         ref.current.style.transform = up ? `translate3d(0,${UP}px,0)` : "none";
       }
@@ -87,9 +87,9 @@ export function useSwing(ref: RefObject<HTMLElement | null>, up: boolean) {
   /** Turn speed in degrees a second, and a push down in pixels a second. */
   const kick = useCallback(
     (turn: number, down = 0) => {
-      if (still()) return;
-      at.current.va += turn;
-      at.current.vy += down;
+      if (plain()) return;
+      at.current.va += turn * loose();
+      at.current.vy += down * loose();
       wake();
     },
     [wake],
@@ -97,7 +97,7 @@ export function useSwing(ref: RefObject<HTMLElement | null>, up: boolean) {
 
   const grab = {
     onPointerDown: (event: React.PointerEvent) => {
-      if (still() || event.button) return;
+      if (plain() || event.button) return;
       if ((event.target as HTMLElement).closest("input")) return;
       event.currentTarget.setPointerCapture(event.pointerId);
       pull.current = {

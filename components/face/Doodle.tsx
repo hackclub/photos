@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useStill } from "@/components/motion/useStill";
+import { usePlain } from "@/components/motion/useJiggle";
 import { cn } from "@/lib/cn";
 
 export type Mood =
@@ -26,7 +26,7 @@ export function Doodle({
   className?: string;
 }) {
   const face = useRef<SVGSVGElement>(null);
-  const calm = useStill();
+  const calm = usePlain();
   useEffect(() => {
     if (mood !== "hi" || calm) return;
     if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches)

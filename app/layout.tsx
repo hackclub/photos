@@ -2,10 +2,17 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { Metadata } from "next";
 import { Figtree, Geist_Mono } from "next/font/google";
+import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { preload } from "react-dom";
 import "./globals.css";
 import ComingSoon from "@/components/ComingSoon";
+import {
+  asJiggle,
+  CALM_SCRIPT,
+  DEFAULT_JIGGLE,
+  JIGGLE_COOKIE,
+} from "@/components/motion/jiggle";
 import { StatusCard } from "@/components/ui/StatusCard";
 import { comingSoon, maintenanceMode } from "@/flags";
 import { getSession } from "@/lib/auth";
@@ -52,6 +59,8 @@ export default async function RootLayout({
     comingSoon(),
     getSession(),
   ]);
+  const jiggle =
+    asJiggle((await cookies()).get(JIGGLE_COOKIE)?.value) ?? DEFAULT_JIGGLE;
   preload("/fonts/shantell-1.woff2", {
     as: "font",
     type: "font/woff2",
@@ -75,7 +84,17 @@ export default async function RootLayout({
     );
   }
   return (
-    <html lang="en" className={fonts}>
+    <html
+      lang="en"
+      className={fonts}
+      data-jiggle={jiggle}
+      // The script below marks it before React is there.
+      suppressHydrationWarning
+    >
+      <head>
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: our own constant */}
+        <script dangerouslySetInnerHTML={{ __html: CALM_SCRIPT }} />
+      </head>
       <body className="min-h-screen bg-canvas text-ink">
         <Suspense fallback={null}>
           <ClientLayout initialSession={session}>{children}</ClientLayout>

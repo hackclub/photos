@@ -196,7 +196,7 @@ export default function UserProfileClient({
             </Button>
             <ProfileMenu
               onPanel={togglePanel}
-              onExport={() => router.push("/settings/data-export")}
+              onExport={() => router.push("/settings#data")}
               onDelete={() => setShowDeleteModal(true)}
             />
           </>

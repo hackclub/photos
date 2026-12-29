@@ -120,7 +120,7 @@ export function ViewMenu({
                 aria-label={step < 0 ? "Smaller photos" : "Bigger photos"}
                 disabled={!PHOTO_SIZES[size + step]}
                 onClick={() => onResize(step)}
-                className="flex size-10 items-center justify-center rounded-full text-ink hover:bg-hover motion-safe:active:scale-90 disabled:opacity-30"
+                className="flex size-10 items-center justify-center rounded-full text-ink hover:bg-hover jiggly:active:scale-90 disabled:opacity-30"
               >
                 {step < 0 ? (
                   <IconMinus size={19} stroke={2.5} />
