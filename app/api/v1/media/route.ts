@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { events, media } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
 import { validCoordinates } from "@/lib/media/metadata-quality";
+import { withoutLocation } from "@/lib/media/without-location";
 export async function GET(req: NextRequest) {
   const auth = await validateApiKey();
   if (!auth) {
@@ -72,8 +73,11 @@ export async function GET(req: NextRequest) {
         location: validCoordinates(item.latitude, item.longitude)
           ? { latitude: item.latitude, longitude: item.longitude }
           : null,
-        exif: item.exifData,
-        metadata: item.metadata,
+        exif: auth.isAdminApiKey
+          ? item.exifData
+          : withoutLocation(item.exifData),
+        // Upload bookkeeping: who sent it, with which key.
+        ...(auth.isAdminApiKey ? { metadata: item.metadata } : {}),
         takenAt: item.takenAt,
         uploadedAt: item.uploadedAt,
         eventId: item.eventId,

@@ -43,12 +43,7 @@ type MergeEvent = {
 };
 
 type MergeField =
-  | "name"
-  | "preferredName"
-  | "handle"
-  | "bio"
-  | "socialLinks"
-  | "storageLimit";
+  "name" | "preferredName" | "handle" | "bio" | "socialLinks" | "storageLimit";
 
 type LoginBehavior = "unchanged" | "notice" | "alias";
 type MergeBucket =

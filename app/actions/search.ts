@@ -210,7 +210,8 @@ export async function globalSearch(query: string): Promise<{
 export async function searchPeople(query: string): Promise<PublicUser[]> {
   try {
     const session = await getSession();
-    if (!session) return [];
+    const viewer = await getUserContext(session?.id);
+    if (!viewer || viewer.isBanned) return [];
     const trimmed = query.trim();
     if (trimmed.length < 2) return [];
     const pattern = `%${trimmed.replace(/[%_]/g, "\\$&")}%`;
@@ -322,7 +323,7 @@ export async function advancedSearch(
     const trimmedQuery = query.trim();
     const searchPattern = `%${trimmedQuery}%`;
     let userResults: PublicUserRow[] = [];
-    if (session && trimmedQuery.length >= 2) {
+    if ((await getUserContext(session?.id)) && trimmedQuery.length >= 2) {
       userResults = await db.query.users.findMany({
         where: and(
           sql`${users.migrationMode} IS NULL`,

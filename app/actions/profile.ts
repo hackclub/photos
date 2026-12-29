@@ -161,7 +161,11 @@ export async function getUserProfileData(userId: string) {
         currentUser &&
           (await can(currentUser, "manage", "event", suggestion.media.eventId)),
       );
-      if (privacy?.hideAiSuggestions && !privilegedViewer && !eventAdmin)
+      if (
+        (privacy?.hideAiSuggestions ?? true) &&
+        !privilegedViewer &&
+        !eventAdmin
+      )
         continue;
       visibleSuggestionRows.push({
         suggestion,

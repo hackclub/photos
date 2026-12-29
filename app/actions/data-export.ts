@@ -10,6 +10,7 @@ import { dataExports } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
 import { deleteFromS3, uploadToS3 } from "@/lib/media/s3";
 import { getUserContext } from "@/lib/policy";
+import { rateLimit } from "@/lib/rate-limit";
 import { filesFor } from "@/lib/zip/album";
 import { removeZip, startZip, workOnZip, zipStatus } from "@/lib/zip/build";
 
@@ -45,6 +46,15 @@ export async function requestDataExport() {
       ) {
         return { success: false, error: "It's already packing." };
       }
+    }
+    // Deleting one doesn't give the go back, or this packs zips forever.
+    const limited = await rateLimit(`data_export:${user.id}`, {
+      limit: 3,
+      window: 7 * 24 * 60 * 60,
+      failOpen: false,
+    });
+    if (!limited.success) {
+      return { success: false, error: "Too many exports. Try next week." };
     }
     for (const row of old) await removeExport(row);
 

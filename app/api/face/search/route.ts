@@ -21,10 +21,25 @@ import {
   publishFaceSearchDone,
   publishFaceSearchProgress,
 } from "@/lib/face-search-stream";
+import { logger } from "@/lib/logger";
 import { can, getUserContext } from "@/lib/policy";
 import { rateLimit } from "@/lib/rate-limit";
+import { VisionRequestError } from "@/lib/vision-client";
 
 export async function POST(request: Request) {
+  try {
+    return await search(request);
+  } catch (error) {
+    if (!(error instanceof VisionRequestError)) throw error;
+    logger.error("Face search failed", error);
+    return NextResponse.json(
+      { error: "Face search isn't working right now. Try again later." },
+      { status: 503 },
+    );
+  }
+}
+
+async function search(request: Request) {
   const session = await getSession();
   const user = await getUserContext(session?.id);
   if (!session?.id || !user) {

@@ -2,6 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { hashApiKey } from "@/lib/api-key-hash";
 import { auditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -33,7 +34,7 @@ export async function createApiKey(
     const [newKey] = await db
       .insert(apiKeys)
       .values({
-        key,
+        key: hashApiKey(key),
         userId: user.id,
         name,
         canUpload: canUpload || isAdmin,

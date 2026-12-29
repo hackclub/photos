@@ -3,6 +3,7 @@
 import { and, count, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { z } from "zod";
 import { auditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -48,7 +49,7 @@ export async function getPrivacyOverview() {
       autoSuggestionsEnabled: true,
       hideProfile: false,
       hideMentions: false,
-      hideAiSuggestions: false,
+      hideAiSuggestions: true,
     },
     counts: {
       faceScans: scans?.count ?? 0,
@@ -66,6 +67,17 @@ export async function updatePrivacyPreferences(input: {
   hideAiSuggestions: boolean;
 }) {
   const userId = await requireUser();
+  // Anyone can call this with anything. Only the five switches get through, or
+  // a `userId` in there would change someone else's settings.
+  input = z
+    .object({
+      matchingEnabled: z.boolean(),
+      autoSuggestionsEnabled: z.boolean(),
+      hideProfile: z.boolean(),
+      hideMentions: z.boolean(),
+      hideAiSuggestions: z.boolean(),
+    })
+    .parse(input);
   const now = new Date();
   const previous = await db.query.facePrivacyPreferences.findFirst({
     where: eq(facePrivacyPreferences.userId, userId),

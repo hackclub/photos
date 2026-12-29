@@ -42,6 +42,20 @@ function redirectToSignin(request: NextRequest) {
   return NextResponse.redirect(url);
 }
 
+/**
+ * SameSite=Lax lets other *.hackclub.com pages send your cookie, so ask the
+ * browser where a request comes from. Scripts and Slack send neither header.
+ */
+function fromElsewhere(request: NextRequest) {
+  // Pages with no-referrer send "Origin: null", so this one goes first.
+  const site = request.headers.get("sec-fetch-site");
+  if (site) return site !== "same-origin" && site !== "none";
+  const origin = request.headers.get("origin");
+  return Boolean(
+    origin && URL.parse(origin)?.host !== request.headers.get("host"),
+  );
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (matchesPath(pathname, MEDIA_BYPASS_PATHS)) {
@@ -57,6 +71,14 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = `/preview${pathname}`;
     return NextResponse.rewrite(url);
+  }
+
+  if (
+    !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
+    request.cookies.has("session") &&
+    fromElsewhere(request)
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const needsAuth = matchesPath(pathname, AUTH_REQUIRED_PATHS);
@@ -87,7 +109,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/admin/:path*",
-    "/api/data-export/:path*",
+    "/api/:path*",
     "/developer/:path*",
     "/settings/:path*",
     "/users/:path*",

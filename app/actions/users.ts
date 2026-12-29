@@ -228,12 +228,7 @@ export async function getUserMergePreview(
 }
 
 type MergeUserDataField =
-  | "name"
-  | "preferredName"
-  | "handle"
-  | "bio"
-  | "socialLinks"
-  | "storageLimit";
+  "name" | "preferredName" | "handle" | "bio" | "socialLinks" | "storageLimit";
 
 export async function mergeUsers(options: {
   sourceUserId: string;
@@ -686,6 +681,12 @@ export async function banUser(
         await deleteBatchMedia(userMedia);
       if (successfulMediaIds.length > 0) {
         await db.delete(media).where(inArray(media.id, successfulMediaIds));
+        const { rebuildEventFaceIndex } = await import("@/lib/face-indexing");
+        for (const eventId of new Set(userMedia.map((item) => item.eventId))) {
+          await rebuildEventFaceIndex(eventId).catch((error) =>
+            logger.error("Failed to rebuild face index after a ban", error),
+          );
+        }
       }
       const userExports = await db.query.dataExports.findMany({
         where: eq(dataExports.userId, userId),
@@ -812,7 +813,7 @@ export async function updateUserProfile(
   try {
     const session = await getSession();
     const user = await getUserContext(session?.id);
-    if (!user) {
+    if (!user || user.isBanned) {
       return { success: false, error: "Unauthorized" };
     }
     if (user.id !== userId && !user.isGlobalAdmin) {
@@ -882,7 +883,8 @@ export async function deleteAccount() {
   try {
     const session = await getSession();
     const user = await getUserContext(session?.id);
-    if (!user) {
+    // Deleting wipes the ban, so a banned account can't delete itself.
+    if (!user || user.isBanned) {
       return { success: false, error: "Unauthorized" };
     }
     const userId = user.id;

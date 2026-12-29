@@ -10,7 +10,7 @@ import {
   getAccessibleEventIdsForUser,
   getUserContext,
 } from "@/lib/policy";
-import { publicSeries } from "@/lib/public-data";
+import { publicEvent, publicSeries } from "@/lib/public-data";
 import { toPublicUser } from "@/lib/user-display";
 
 function toSignageMedia(item: any, url: string) {
@@ -23,7 +23,8 @@ function toSignageMedia(item: any, url: string) {
     height: item.height,
     caption: item.caption,
     uploadedAt: item.uploadedAt,
-    event: item.event,
+    // Without the invite code.
+    event: publicEvent(item.event),
     uploadedBy: toPublicUser(item.uploadedBy),
     url,
     thumbnailUrl: getMediaProxyUrl(item.id, "thumbnail"),

@@ -95,7 +95,12 @@ export async function leaveEvent(eventId: string) {
   const userMedia = await db.query.media.findMany({
     where: and(eq(media.eventId, eventId), eq(media.uploadedById, user.id)),
   });
-  const { successfulIds } = await deleteBatchMedia(userMedia);
+  // Leaving isn't a way to delete what only admins may delete.
+  const { successfulIds } = await deleteBatchMedia(
+    userMedia.filter(
+      (item) => user.isGlobalAdmin || !item.globalAdminOnlyDelete,
+    ),
+  );
   if (successfulIds.length > 0) {
     await db.delete(media).where(inArray(media.id, successfulIds));
     await rebuildEventFaceIndex(eventId).catch((error) =>

@@ -4,10 +4,9 @@ import {
 } from "@aws-sdk/client-s3";
 import { eq } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
-import { verifySessionToken } from "@/lib/auth";
 import { getUserContext } from "@/lib/auth-api";
 import { db } from "@/lib/db";
-import { media, users } from "@/lib/db/schema";
+import { media } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
 import { mediaCachePolicy } from "@/lib/media/cache-policy";
 import {
@@ -55,49 +54,15 @@ async function fetchMediaObject(
   );
 }
 
-async function isAllowedToViewMedia(
-  mediaItem: {
-    id: string;
-    eventId?: string | null;
-    event?: { visibility: string };
-  },
-  request: NextRequest,
-) {
+async function isAllowedToViewMedia(mediaItem: {
+  id: string;
+  eventId?: string | null;
+  event?: { visibility: string };
+}) {
   if (mediaItem.event?.visibility === "public") {
     return true;
   }
-  let { user } = await getUserContext();
-  if (!user) {
-    const mobileToken = request.nextUrl.searchParams.get("mobileToken");
-    const sessionUser = mobileToken
-      ? await verifySessionToken(mobileToken)
-      : null;
-    if (sessionUser) {
-      const dbUser = await db.query.users.findFirst({
-        where: eq(users.id, sessionUser.id),
-        columns: {
-          id: true,
-          slackId: true,
-          isGlobalAdmin: true,
-          isBanned: true,
-        },
-        with: {
-          seriesAdminRoles: { columns: { seriesId: true } },
-          eventAdminRoles: { columns: { eventId: true } },
-        },
-      });
-      if (dbUser && !dbUser.isBanned) {
-        user = {
-          id: dbUser.id,
-          slackId: dbUser.slackId,
-          isGlobalAdmin: dbUser.isGlobalAdmin,
-          isBanned: dbUser.isBanned || false,
-          seriesAdmins: dbUser.seriesAdminRoles,
-          eventAdmins: dbUser.eventAdminRoles,
-        };
-      }
-    }
-  }
+  const { user } = await getUserContext();
   if (user) {
     return await can(user, "view", "media", mediaItem);
   }
@@ -246,6 +211,8 @@ export async function POST(
       mimeType: true,
       thumbnailS3Key: true,
       blurStatus: true,
+      uploadedById: true,
+      eventId: true,
     },
     with: {
       event: {
@@ -270,7 +237,13 @@ export async function POST(
       { status: 423 },
     );
   }
-  if (!(await isAllowedToViewMedia(mediaItem, request))) {
+  // Seeing a video isn't enough to choose its picture.
+  const { user } = await getUserContext();
+  if (
+    !user ||
+    (user.id !== mediaItem.uploadedById &&
+      !(await can(user, "manage", "event", mediaItem.eventId)))
+  ) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
   const canonicalThumbnailS3Key = getThumbnailS3Key(mediaItem.id);
@@ -379,8 +352,7 @@ export async function GET(
       { status: 423 },
     );
   }
-  const isAllowed =
-    signatureValid || (await isAllowedToViewMedia(mediaItem, request));
+  const isAllowed = signatureValid || (await isAllowedToViewMedia(mediaItem));
   if (!isAllowed) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
@@ -483,11 +455,12 @@ export async function GET(
     return new NextResponse("Failed to fetch media", { status: 502 });
   }
   const headers = new Headers();
+  // Never the type storage has: whoever uploaded the file picked that one.
   headers.set(
     "Content-Type",
-    s3Response.ContentType ||
-      (variant === "thumbnail" ? "image/jpeg" : mediaItem.mimeType),
+    variant === "thumbnail" ? "image/jpeg" : mediaItem.mimeType,
   );
+  headers.set("Content-Security-Policy", "sandbox");
   headers.set("X-Content-Type-Options", "nosniff");
   if (s3Response.ContentLength) {
     headers.set("Content-Length", String(s3Response.ContentLength));

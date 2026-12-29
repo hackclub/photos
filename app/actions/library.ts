@@ -574,6 +574,14 @@ export async function getTimeline(
   const session = await getSession();
   const ctx = await getUserContext(session?.id);
   if (ctx?.isBanned) return [];
+  if (
+    (scope.kind === "uploads" ||
+      scope.kind === "likes" ||
+      scope.kind === "mentions") &&
+    !(await canViewUserScope(ctx, scope.userId, scope.kind))
+  ) {
+    return [];
+  }
   const all = await db.query.events.findMany({
     columns: { id: true, visibility: true, seriesId: true },
     where:
@@ -713,7 +721,7 @@ export async function suggestSearch(
   const loose = `%${q}%`;
 
   if (kind === "person") {
-    if (!session) return [];
+    if (!ctx) return [];
     const rows = await db
       .select({
         id: users.id,

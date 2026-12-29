@@ -152,15 +152,17 @@ export async function setEventFaceIndexing(eventId: string, enabled: boolean) {
     const index = await db.query.eventFaceIndexes.findFirst({
       where: eq(eventFaceIndexes.eventId, eventId),
     });
+    // A row has to exist, or the next search turns the album back on.
+    const off = {
+      enabled: false,
+      status: "disabled" as const,
+      galleryId: null,
+      updatedAt: new Date(),
+    };
     await db
-      .update(eventFaceIndexes)
-      .set({
-        enabled: false,
-        status: "disabled",
-        galleryId: null,
-        updatedAt: new Date(),
-      })
-      .where(eq(eventFaceIndexes.eventId, eventId));
+      .insert(eventFaceIndexes)
+      .values({ eventId, ...off })
+      .onConflictDoUpdate({ target: eventFaceIndexes.eventId, set: off });
     const eventMedia = await db
       .select({ id: media.id })
       .from(media)

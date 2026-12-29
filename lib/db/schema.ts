@@ -532,7 +532,7 @@ export const facePrivacyPreferences = pgTable("face_privacy_preferences", {
     .default(true),
   hideProfile: boolean("hide_profile").notNull().default(false),
   hideMentions: boolean("hide_mentions").notNull().default(false),
-  hideAiSuggestions: boolean("hide_ai_suggestions").notNull().default(false),
+  hideAiSuggestions: boolean("hide_ai_suggestions").notNull().default(true),
   consentedAt: timestamp("consented_at"),
   revokedAt: timestamp("revoked_at"),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),

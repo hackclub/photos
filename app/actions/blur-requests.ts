@@ -119,7 +119,7 @@ async function renderBlurredPhotoInternal(
   const response = await fetch(sourceUrl);
   if (!response.ok) throw new Error("Failed to fetch source photo");
   const input = await readResponseBuffer(response);
-  const base = await createSharp(input).rotate().withMetadata({}).toBuffer();
+  const base = await createSharp(input).rotate().keepIccProfile().toBuffer();
   const metadata = await createSharp(base).metadata();
   const width = metadata.width ?? 0;
   const height = metadata.height ?? 0;
@@ -158,9 +158,9 @@ async function renderBlurredPhotoInternal(
     overlays.push({ input: inputBuffer, left, top });
   }
   const composited = overlays.length
-    ? await createSharp(base).composite(overlays).keepMetadata().toBuffer()
+    ? await createSharp(base).composite(overlays).keepIccProfile().toBuffer()
     : base;
-  const output = createSharp(composited).keepMetadata();
+  const output = createSharp(composited).keepIccProfile();
   if (mimeType === "image/png") {
     return { buffer: await output.png().toBuffer(), mimeType: "image/png" };
   }

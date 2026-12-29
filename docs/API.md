@@ -1,7 +1,6 @@
 # REST API
 
 Base: `https://photos.hackclub.com/api/v1`. Create a key at `/developer`.
-The unreleased mobile tRPC API (`/api/trpc/*`) is disabled and returns HTTP 410.
 The web app and this REST API remain available.
 Send `Authorization: Bearer YOUR_KEY`; keep keys server-side.
 Albums use literal `events` paths and `eventId` fields; folders use `series` and `seriesId`.

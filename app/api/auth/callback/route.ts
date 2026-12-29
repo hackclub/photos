@@ -21,7 +21,10 @@ export async function GET(request: NextRequest) {
   if (error) {
     logger.error({ error }, "OAuth error");
     return NextResponse.redirect(
-      new URL(`/auth/error?error=${error}`, process.env.NEXTAUTH_URL),
+      new URL(
+        `/auth/error?error=${encodeURIComponent(error)}`,
+        process.env.NEXTAUTH_URL,
+      ),
     );
   }
   if (!code) {

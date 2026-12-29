@@ -24,6 +24,7 @@ import {
   isUnsupportedImageBuffer,
   validateBannerFile,
 } from "@/lib/media/validation";
+import { withoutLocation } from "@/lib/media/without-location";
 import { can, getUserContext } from "@/lib/policy";
 
 const _MAX_DIRECT_ACTION_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -235,7 +236,7 @@ export async function updateMediaCaption(mediaId: string, caption: string) {
       return { success: false, error: "Unauthorized" };
     }
     const user = await getUserContext(session.id);
-    if (!user) {
+    if (!user || user.isBanned) {
       return { success: false, error: "Unauthorized" };
     }
     const mediaItem = await db.query.media.findFirst({
@@ -368,6 +369,7 @@ export async function getMediaExifData(mediaId: string) {
         exifData: true,
         eventId: true,
         blurStatus: true,
+        uploadedById: true,
       },
       with: {
         event: true,
@@ -382,9 +384,14 @@ export async function getMediaExifData(mediaId: string) {
         return { success: false as const, error: "Forbidden" };
       }
     }
+    const exifData = (mediaItem.exifData ?? null) as Record<
+      string,
+      unknown
+    > | null;
+    const mine = user?.id === mediaItem.uploadedById || user?.isGlobalAdmin;
     return {
       success: true as const,
-      exifData: (mediaItem.exifData ?? null) as Record<string, unknown> | null,
+      exifData: mine ? exifData : withoutLocation(exifData),
     };
   } catch (error) {
     logger.error("Error fetching media EXIF:", error);

@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { headers } from "next/headers";
+import { hashApiKey } from "@/lib/api-key-hash";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { apiKeys, users } from "@/lib/db/schema";
@@ -11,8 +12,9 @@ export function getClientIpFromHeaders(
   headersList: Headers,
   fallback: string = "anonymous",
 ): string {
+  // Vercel isn't Cloudflare: there, anyone can send cf-connecting-ip.
   const cfConnectingIp = headersList.get("cf-connecting-ip")?.trim();
-  if (cfConnectingIp) return cfConnectingIp;
+  if (cfConnectingIp && !process.env.VERCEL) return cfConnectingIp;
 
   const xRealIp = headersList.get("x-real-ip")?.trim();
   if (xRealIp) return xRealIp;
@@ -35,7 +37,10 @@ export async function validateApiKey(requireUpload: boolean = false) {
   const key = authHeader.split(" ")[1];
   try {
     const apiKey = await db.query.apiKeys.findFirst({
-      where: and(eq(apiKeys.key, key), eq(apiKeys.isRevoked, false)),
+      where: and(
+        eq(apiKeys.key, hashApiKey(key)),
+        eq(apiKeys.isRevoked, false),
+      ),
       with: {
         user: {
           columns: {

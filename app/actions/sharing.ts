@@ -6,6 +6,7 @@ import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { media, shareLinks } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
+import { withoutLocation } from "@/lib/media/without-location";
 import { can, getUserContext } from "@/lib/policy";
 import { toPublicUser } from "@/lib/user-display";
 export async function createShareLink(
@@ -137,11 +138,12 @@ export async function getSharedMedia(
             preferredName: true,
             handle: true,
             slackId: true,
+            isBanned: true,
           },
         },
       },
     });
-    if (!link?.media) {
+    if (!link?.media || link.createdBy.isBanned) {
       return { success: false, error: "Link not found or expired" };
     }
     if (link.media.event && link.media.event.allowPublicSharing === false) {
@@ -167,6 +169,7 @@ export async function getSharedMedia(
         ...link,
         media: {
           ...link.media,
+          exifData: withoutLocation(link.media.exifData),
           uploadedBy: toPublicUser(link.media.uploadedBy),
         },
         createdBy: toPublicUser(link.createdBy),

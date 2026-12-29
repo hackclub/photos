@@ -5,14 +5,7 @@ import { usePlain } from "@/components/motion/useJiggle";
 import { cn } from "@/lib/cn";
 
 export type Mood =
-  | "hi"
-  | "ahead"
-  | "left"
-  | "right"
-  | "happy"
-  | "oops"
-  | "sad"
-  | "asleep";
+  "hi" | "ahead" | "left" | "right" | "happy" | "oops" | "sad" | "asleep";
 
 /**
  * The little face that shows you what to do. It looks where you should look,

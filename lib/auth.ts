@@ -61,6 +61,8 @@ export function normalizeCallbackUrl(callbackUrl: string | null): string {
   try {
     const parsed = new URL(callbackUrl, "http://callback.local");
     if (parsed.origin !== "http://callback.local") return "/";
+    // "/.//evil.example" turns into "//evil.example", which is another site.
+    if (parsed.pathname.startsWith("//")) return "/";
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
     return "/";
@@ -104,12 +106,12 @@ export async function consumeOAuthState(state: string | null) {
 export async function createSession(user: SessionUser) {
   const token = await new SignJWT({ user })
     .setProtectedHeader({ alg: "HS256" })
-    .setExpirationTime("7d")
+    .setExpirationTime(`${SESSION_SECONDS}s`)
     .sign(JWT_SECRET);
   const cookieStore = await cookies();
   cookieStore.set("session", token, {
     ...SESSION_COOKIE_OPTIONS,
-    maxAge: 60 * 60 * 24 * 7,
+    maxAge: SESSION_SECONDS,
   });
   return token;
 }
@@ -125,13 +127,6 @@ export async function createOnboardingSession(user: OnboardingUser) {
   });
   return token;
 }
-export async function createMobileToken(user: SessionUser) {
-  const token = await new SignJWT({ user })
-    .setProtectedHeader({ alg: "HS256" })
-    .setExpirationTime("365d")
-    .sign(JWT_SECRET);
-  return token;
-}
 export async function getSession(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   let token = cookieStore.get("session")?.value;
@@ -142,19 +137,23 @@ export async function getSession(): Promise<SessionUser | null> {
       token = authHeader.substring(7);
     }
   }
-  if (!token) return null;
-  try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    return payload.user as SessionUser;
-  } catch (_error) {
-    return null;
-  }
+  return token ? verifySessionToken(token) : null;
 }
+
+/** No session lasts longer than this, so a longer one isn't one of ours. */
+const SESSION_SECONDS = 60 * 60 * 24 * 7;
+
 export async function verifySessionToken(
   token: string,
 ): Promise<SessionUser | null> {
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
+    const { payload } = await jwtVerify(token, JWT_SECRET, {
+      requiredClaims: ["exp"],
+    });
+    // The old mobile sign-in gave out year-long tokens. They're dead now.
+    if ((payload.exp ?? 0) - Date.now() / 1000 > SESSION_SECONDS + 60) {
+      return null;
+    }
     return payload.user as SessionUser;
   } catch (_error) {
     return null;

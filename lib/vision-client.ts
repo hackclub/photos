@@ -28,7 +28,7 @@ async function visionRequest<T>(path: string, init?: RequestInit): Promise<T> {
     | null;
   if (!response.ok) {
     throw new VisionRequestError(
-      body?.error ?? `Vision worker returned ${response.status}`,
+      `Vision worker ${init?.method ?? "GET"} ${path} returned ${response.status}: ${body?.error ?? "no details"}`,
       response.status,
     );
   }

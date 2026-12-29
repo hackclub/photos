@@ -48,7 +48,9 @@ export async function GET(
       return new NextResponse("Failed to fetch media", { status: 502 });
     }
     const headers = new Headers();
-    headers.set("Content-Type", s3Response.ContentType || media.mimeType);
+    headers.set("Content-Type", media.mimeType);
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.set("Content-Security-Policy", "sandbox");
     if (s3Response.ContentLength) {
       headers.set("Content-Length", String(s3Response.ContentLength));
     }

@@ -1,5 +1,8 @@
+import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { users } from "@/lib/db/schema";
 import {
   getFaceCaptureSession,
   revokeFaceCaptureSession,
@@ -20,8 +23,13 @@ export async function GET(
     }
     const session = await getSession();
     const owner = session?.id === capture.userId;
+    const account = await db.query.users.findFirst({
+      where: eq(users.id, capture.userId),
+      columns: { handle: true },
+    });
     return NextResponse.json({
       status: capture.status,
+      handle: account?.handle ?? null,
       eventName: capture.eventName,
       mode: capture.mode,
       expiresAt: capture.expiresAt,

@@ -93,10 +93,7 @@ export async function exportUserData(userId: string) {
   return JSON.stringify(
     {
       ...userData,
-      apiKeys: userData.apiKeys.map((key) => ({
-        ...key,
-        key: `${key.key.substring(0, 8)}...`,
-      })),
+      apiKeys: userData.apiKeys.map(({ key: _key, ...rest }) => rest),
     },
     (key, value) => (SECRET_KEYS.has(key) ? undefined : value),
     2,

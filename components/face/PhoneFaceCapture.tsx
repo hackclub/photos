@@ -18,6 +18,8 @@ import { FACE_PRIVACY } from "./FaceSetupView";
 type CaptureInfo = {
   status: "created" | "opened" | "processing" | "completed" | "failed";
   eventName: string;
+  /** Whose account the face is saved to. */
+  handle: string | null;
   mode: "filter" | "blur";
   error?: string;
 };
@@ -323,6 +325,11 @@ export default function PhoneFaceCapture({ token }: { token: string }) {
               ? `Show us your face and we'll look through ${info.eventName}.`
               : "Show us your face and we'll find the photos you're in."}
           </p>
+          {info.handle ? (
+            <p className="mt-4 text-pretty text-[15px] font-semibold text-ink">
+              This saves your face to @{info.handle}. Not you? Close this page.
+            </p>
+          ) : null}
           {error ? <p className="mt-4 text-sm text-danger">{error}</p> : null}
           <Button
             variant="primary"

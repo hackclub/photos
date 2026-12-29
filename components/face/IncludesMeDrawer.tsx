@@ -32,13 +32,7 @@ export type PhoneCapture = {
   error?: string;
 };
 export type Step =
-  | "loading"
-  | "intro"
-  | "method"
-  | "phone"
-  | "camera"
-  | "processing"
-  | "scans";
+  "loading" | "intro" | "method" | "phone" | "camera" | "processing" | "scans";
 const MAX_BLUR_SCAN_AGE = 30 * 24 * 60 * 60 * 1000;
 function canUseScan(scan: Scan, mode: "filter" | "blur") {
   return (

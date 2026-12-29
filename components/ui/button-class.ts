@@ -1,11 +1,7 @@
 import { cn } from "@/lib/cn";
 
 export type ButtonVariant =
-  | "primary"
-  | "secondary"
-  | "ghost"
-  | "danger"
-  | "delete";
+  "primary" | "secondary" | "ghost" | "danger" | "delete";
 export type ButtonSize = "sm" | "md" | "lg";
 
 /** Neutral, so no button outshines a photo. Red only ever means deleting. */
