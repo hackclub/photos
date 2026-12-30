@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { media } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
-import { ensureDerivative } from "@/lib/media/derivatives";
+import { derivativeKey, ensureDerivative } from "@/lib/media/derivatives";
 import { getDerivativeSourceTag } from "@/lib/media/thumbnail";
 import type { DerivativeJobPayload } from "@/lib/queues/topics";
 
@@ -15,10 +15,29 @@ export const POST = handleCallback<DerivativeJobPayload>(
     // and an unblurred copy must not come back.
     const photo = await db.query.media.findFirst({
       where: eq(media.id, mediaId),
-      columns: { s3Key: true, blurStatus: true },
+      columns: { s3Key: true, blurStatus: true, thumbnailS3Key: true },
+      extras: (row, { sql }) => ({
+        gridDerivativesKey: sql<
+          string | null
+        >`${row.metadata}->>'gridDerivativesKey'`.as("grid_derivatives_key"),
+      }),
     });
     if (!photo) return;
     const tag = getDerivativeSourceTag(photo.blurStatus);
+    const mediumKey = derivativeKey(mediaId, tag, "t");
+    if (
+      photo.thumbnailS3Key === mediumKey &&
+      photo.gridDerivativesKey === mediumKey
+    ) {
+      // Upload finalization already wrote both grid sizes for this blur state.
+      await ensureDerivative({
+        mediaId,
+        sourceKey: photo.s3Key,
+        tag,
+        kind: "d",
+      });
+      return;
+    }
     // The 720px size first; the 320px one is made from it.
     const tKey = await ensureDerivative({
       mediaId,

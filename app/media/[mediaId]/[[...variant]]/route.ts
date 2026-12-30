@@ -13,6 +13,7 @@ import {
   type DerivativeKind,
   derivativeKey,
   ensureDerivative,
+  isKnownDerivative,
 } from "@/lib/media/derivatives";
 import {
   getSignedDerivativeUrl,
@@ -92,6 +93,13 @@ const DIRECT_IMAGE_HEADERS = {
   "Cache-Control": "private, no-store",
   "CDN-Cache-Control": "no-store",
 };
+const CACHED_THUMBNAIL_HEADERS = {
+  ...DIRECT_IMAGE_HEADERS,
+  // Keep normal browser reuse while the shared cache stays behind the live
+  // media row and access check.
+  "Cache-Control": "private, max-age=60",
+  Vary: "X-Vercel-IP-Country",
+};
 
 // Image thumbnails and the lightbox size. The bytes live in storage. This
 // route only checks access, builds a missing size, and redirects. Public photos
@@ -123,8 +131,8 @@ async function serveDerivative({
   const tag = getDerivativeSourceTag(mediaItem.blurStatus);
   const key = derivativeKey(mediaItem.id, tag, kind);
   const search = request.nextUrl.searchParams;
-  const delivery =
-    search.get("_timing") === "1" ? search.get("_delivery") : null;
+  const diagnostic = search.get("_timing") === "1";
+  const delivery = diagnostic ? search.get("_delivery") : null;
   const retry = search.has("r");
   const grid = kind === "s" || kind === "t";
   const shared =
@@ -132,9 +140,15 @@ async function serveDerivative({
     mediaItem.blurStatus !== "approved";
   const cacheKey = thumbnailCacheKey(key, mediaItem.s3Key);
   const bytesCacheKey = `${cacheKey}:bytes`;
-  // Measure same-origin delivery through the regional cache on the same live
-  // objects, without changing delivery for clients outside the comparison.
-  const serveCachedBytes = delivery === "cache" && grid && shared && !direct;
+  // Frankfurt benefited on both cache hits and misses. Elsewhere the
+  // browser's direct storage connection can be faster than the proxy.
+  const useRegionalCache = diagnostic
+    ? delivery === "cache"
+    : request.headers.get("x-vercel-ip-country") === "DE";
+  const serveCachedBytes = useRegionalCache && grid && shared && !direct;
+  const directHeaders = serveCachedBytes
+    ? CACHED_THUMBNAIL_HEADERS
+    : DIRECT_IMAGE_HEADERS;
   const ensure = (missing = false) =>
     timeMediaStep("derivative", () =>
       ensureDerivative({
@@ -165,6 +179,7 @@ async function serveDerivative({
         "Cache-Control": shared ? "public, max-age=60" : "private, no-store",
         "CDN-Cache-Control": shared ? "public, max-age=60" : "no-store",
         "Referrer-Policy": "no-referrer",
+        ...(grid && shared ? { Vary: "X-Vercel-IP-Country" } : {}),
       },
     });
   };
@@ -174,7 +189,7 @@ async function serveDerivative({
         const cached = await getCachedThumbnail(bytesCacheKey);
         if (typeof cached === "string") {
           return new NextResponse(Buffer.from(cached, "base64"), {
-            headers: DIRECT_IMAGE_HEADERS,
+            headers: directHeaders,
           });
         }
       }
@@ -200,10 +215,10 @@ async function serveDerivative({
         );
         const buffer = Buffer.from(bytes);
         after(() => cacheThumbnail(bytesCacheKey, buffer.toString("base64")));
-        return new NextResponse(buffer, { headers: DIRECT_IMAGE_HEADERS });
+        return new NextResponse(buffer, { headers: directHeaders });
       }
       return new NextResponse(file.Body as ReadableStream, {
-        headers: DIRECT_IMAGE_HEADERS,
+        headers: directHeaders,
       });
     }
 
@@ -212,7 +227,11 @@ async function serveDerivative({
       const ready =
         mediaItem.thumbnailS3Key === mediumKey &&
         (kind === "t" || mediaItem.gridDerivativesKey === mediumKey);
-      if (ready || (await getCachedThumbnail(cacheKey)) !== null) {
+      if (
+        ready ||
+        isKnownDerivative(key) ||
+        (await getCachedThumbnail(cacheKey)) !== null
+      ) {
         return await redirect();
       }
     }

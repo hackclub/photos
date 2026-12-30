@@ -53,6 +53,10 @@ function remember(key: string) {
   known.set(key, Date.now() + KNOWN_TTL_MS);
 }
 
+export function isKnownDerivative(key: string) {
+  return (known.get(key) ?? 0) > Date.now();
+}
+
 export function derivativeKey(
   mediaId: string,
   tag: string,
@@ -150,8 +154,7 @@ export async function ensureDerivative(options: {
     recheck,
   } = options;
   const key = derivativeKey(mediaId, tag, kind);
-  if (!force && !missing && !recheck && (known.get(key) ?? 0) > Date.now())
-    return key;
+  if (!force && !missing && !recheck && isKnownDerivative(key)) return key;
   const inFlight = flights.get(key);
   if (inFlight) return timeMediaStep(`deriv_${kind}_inflight`, () => inFlight);
 
