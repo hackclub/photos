@@ -19,6 +19,8 @@ import {
   extractMetadata,
   generateVideoPoster,
   getAdaptiveUploadLimits,
+  InvalidImageFileError,
+  inspectImageUpload,
   isCancelledError,
   isOnline,
   isRetryableError,
@@ -110,7 +112,7 @@ const PROCESSING_FAST_MS = 6000;
 const PROCESSING_SLOW_MS = 18000;
 const MULTIPART_THRESHOLD = 100 * 1024 * 1024;
 const DUPLICATE_CHECK_CHUNK = 2000;
-const MAX_HEIC_CONVERSIONS = 2;
+const MAX_HEIC_CONVERSIONS = 1;
 
 type Prepared = {
   file: File;
@@ -431,12 +433,14 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
     (id: string) =>
       retryWhere(
         (f) =>
-          f.id === id && (f.status === "error" || f.status === "cancelled"),
+          f.id === id &&
+          !f.invalidImage &&
+          (f.status === "error" || f.status === "cancelled"),
       ),
     [retryWhere],
   );
   const retryAll = useCallback(
-    () => retryWhere((f) => f.status === "error"),
+    () => retryWhere((f) => f.status === "error" && !f.invalidImage),
     [retryWhere],
   );
 
@@ -456,27 +460,19 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       const fileId = fileObj.id;
       const abortController = new AbortController();
       const { signal } = abortController;
-      const heic = looksLikeHeic(fileObj.file);
+      let imagePreparation: "inspection" | "heif_conversion" | undefined;
       progressRef.current.set(fileId, 0);
       patchFile(fileId, {
         status: "uploading",
         abortController,
-        converting: heic && !preparedRef.current.has(fileId),
+        converting:
+          looksLikeHeic(fileObj.file) && !preparedRef.current.has(fileId),
       });
       try {
         const startedAt = performance.now();
         let prepared = preparedRef.current.get(fileId);
         if (!prepared) {
-          if (heic) {
-            const converted = await heicLimiterRef.current(() =>
-              convertHeicToJpeg(fileObj.file, signal),
-            );
-            prepared = { ...converted, poster: null };
-            patchFile(fileId, {
-              preview: URL.createObjectURL(converted.file),
-              converting: false,
-            });
-          } else if (fileObj.kind === "video") {
+          if (fileObj.kind === "video") {
             const [poster, metadata] = await Promise.all([
               generateVideoPoster(fileObj.file, signal),
               extractMetadata(fileObj.file),
@@ -494,12 +490,30 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
               patchFile(fileId, { preview: URL.createObjectURL(poster.blob) });
             }
           } else {
-            // The server makes every image thumbnail; we only read metadata.
-            prepared = {
-              file: fileObj.file,
-              metadata: await extractMetadata(fileObj.file),
-              poster: null,
-            };
+            imagePreparation = "inspection";
+            const image = await inspectImageUpload(fileObj.file, signal);
+            if (image.convert) {
+              imagePreparation = "heif_conversion";
+              patchFile(fileId, { converting: true });
+              const converted = await heicLimiterRef.current(() =>
+                convertHeicToJpeg(image.file, signal),
+              );
+              prepared = { ...converted, poster: null };
+            } else {
+              prepared = {
+                file: image.file,
+                metadata: await extractMetadata(image.file),
+                poster: null,
+              };
+            }
+            if (signal.aborted) return;
+            patchFile(fileId, {
+              converting: false,
+              ...(prepared.file !== fileObj.file && {
+                preview: URL.createObjectURL(prepared.file),
+              }),
+            });
+            imagePreparation = undefined;
           }
           preparedRef.current.set(fileId, prepared);
         }
@@ -651,9 +665,15 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
           });
         }
       } catch (uploadError) {
-        if (isCancelledError(uploadError)) return;
+        if (signal.aborted || isCancelledError(uploadError)) return;
         logger.error("Upload error:", uploadError);
-        if (isOnline()) {
+        const invalidImage = uploadError instanceof InvalidImageFileError;
+        if (imagePreparation) {
+          track("upload_image_preparation_failed", {
+            stage: imagePreparation,
+            reason: invalidImage ? "invalid_image" : "preparation_error",
+          });
+        } else if (isOnline()) {
           const lower = (current: number) =>
             Math.max(
               MIN_LIVE_CONCURRENCY,
@@ -669,6 +689,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
         patchFile(fileId, {
           status: "error",
           converting: false,
+          invalidImage,
           error: readableError(uploadError),
         });
       }

@@ -1,24 +1,29 @@
 const CONVERSION_TIMEOUT_MS = 90_000;
 
+type DecodedHeic = { blob: Blob; width: number; height: number };
+export type HeicWorkerResponse =
+  { image: DecodedHeic } | { error: string; invalidInput?: boolean };
+
+export class HeicInputError extends Error {}
+
 /** A fresh, disposable decoder with bounded execution and immediate cancellation. */
 export function decodeHeic(
   original: File,
   signal?: AbortSignal,
-): Promise<Blob> {
+): Promise<DecodedHeic> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error("Upload cancelled"));
     let worker: Worker | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let settled = false;
-    const finish = (error?: Error, blob?: Blob) => {
+    const finish = (result: Error | DecodedHeic) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       signal?.removeEventListener("abort", cancel);
       worker?.terminate();
-      if (error) reject(error);
-      else if (blob) resolve(blob);
-      else reject(new Error("HEIC decoder returned no image"));
+      if (result instanceof Error) reject(result);
+      else resolve(result);
     };
     const cancel = () => finish(new Error("Upload cancelled"));
     signal?.addEventListener("abort", cancel, { once: true });
@@ -31,12 +36,11 @@ export function decodeHeic(
       worker = new Worker(new URL("./heic.worker.ts", import.meta.url), {
         type: "module",
       });
-      worker.onmessage = (
-        event: MessageEvent<{ blob?: Blob; error?: string }>,
-      ) =>
-        event.data.error
-          ? finish(new Error(event.data.error))
-          : finish(undefined, event.data.blob);
+      worker.onmessage = ({ data }: MessageEvent<HeicWorkerResponse>) => {
+        if ("image" in data) finish(data.image);
+        else if (data.invalidInput) finish(new HeicInputError(data.error));
+        else finish(new Error(data.error));
+      };
       worker.onerror = (event) => {
         event.preventDefault();
         finish(new Error(event.message || "HEIC decoder could not start"));

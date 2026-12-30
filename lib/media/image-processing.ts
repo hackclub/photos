@@ -1,7 +1,8 @@
 import sharp, { type SharpOptions } from "sharp";
 import { createLimiter } from "@/lib/concurrency";
+import { MAX_IMAGE_PIXELS } from "./validation";
 
-export const MAX_IMAGE_PIXELS = 64_000_000;
+export { MAX_IMAGE_PIXELS } from "./validation";
 export const MAX_BUFFERED_IMAGE_BYTES = 64 * 1024 * 1024;
 
 const MAX_CONCURRENT_IMAGE_JOBS = 2;

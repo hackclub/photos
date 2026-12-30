@@ -221,7 +221,9 @@ const Row = memo(function Row({
           {isWaiting(file) ? `, ${formatBytes(file.file.size)}` : null}
         </p>
       </div>
-      {failed ? button("Try again", retryFile, IconRefresh) : null}
+      {failed && !file.invalidImage
+        ? button("Try again", retryFile, IconRefresh)
+        : null}
       {running || file.status === "pending"
         ? button("Stop", cancelFile, IconX)
         : button("Hide", removeFile, IconX)}
@@ -462,7 +464,9 @@ export default function GlobalUploader() {
                 >
                   Stop
                 </button>
-              ) : failed > 0 ? (
+              ) : files.some(
+                  (file) => file.status === "error" && !file.invalidImage,
+                ) ? (
                 <button
                   type="button"
                   onClick={retryAll}

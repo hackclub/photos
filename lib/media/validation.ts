@@ -1,4 +1,5 @@
 export const MAX_IMAGE_SIZE = 50 * 1024 * 1024;
+export const MAX_IMAGE_PIXELS = 64_000_000;
 export const MAX_VIDEO_SIZE = 5 * 1024 * 1024 * 1024;
 export const MAX_BANNER_SIZE = 10 * 1024 * 1024;
 export const ALLOWED_IMAGE_TYPES = [

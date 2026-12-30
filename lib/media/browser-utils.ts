@@ -6,7 +6,9 @@ import {
 } from "@/app/actions/upload";
 import { logger } from "@/lib/client-logger";
 import type { ExifData } from "./exif";
-import { decodeHeic } from "./heic-client";
+import { decodeHeic, HeicInputError } from "./heic-client";
+import { detectImageFormat, IMAGE_HEADER_BYTES } from "./image-format";
+import { hasUnsupportedImageIdentity } from "./validation";
 
 export type UploadStatus =
   | "pending"
@@ -28,6 +30,7 @@ export interface UploadFile {
   /** performance.now() when it was done. */
   finishedAt?: number;
   error?: string;
+  invalidImage?: boolean;
   abortController?: AbortController;
   eventId: string;
   eventSlug?: string;
@@ -74,6 +77,8 @@ export class UploadError extends Error {
     this.status = options.status;
   }
 }
+
+export class InvalidImageFileError extends UploadError {}
 
 export function isCancelledError(error: unknown) {
   return error instanceof Error && error.message === "Upload cancelled";
@@ -654,19 +659,45 @@ const EXTENSION_MIME: Record<string, string> = {
 };
 
 export function looksLikeHeic(file: Pick<File, "name" | "type">) {
-  return (
-    /^image\/hei[cf]/i.test(file.type) || /\.(heic|heif)$/i.test(file.name)
-  );
+  return hasUnsupportedImageIdentity(file);
 }
 
 /** Some browsers hand over files with an empty type; recover it by extension. */
 export function withInferredType(file: File): File {
-  if (file.type) return file;
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (file.type && file.type !== "application/octet-stream") return file;
+  const ext = file.name.trimEnd().split(".").pop()?.toLowerCase() ?? "";
   const type = EXTENSION_MIME[ext];
   return type
     ? new File([file], file.name, { type, lastModified: file.lastModified })
     : file;
+}
+
+export async function inspectImageUpload(original: File, signal?: AbortSignal) {
+  const header = await original.slice(0, IMAGE_HEADER_BYTES).arrayBuffer();
+  if (signal?.aborted) throw new Error("Upload cancelled");
+  const format = detectImageFormat(new Uint8Array(header));
+  if (format === "heif") return { file: original, convert: true };
+
+  if (format === null) {
+    if (looksLikeHeic(original)) {
+      throw new InvalidImageFileError(
+        "This file isn’t a readable HEIC/HEIF image. Pick the original photo or export it as JPEG.",
+      );
+    }
+    return { file: original, convert: false };
+  }
+
+  const type = `image/${format}`;
+  if (type === original.type && !looksLikeHeic(original)) {
+    return { file: original, convert: false };
+  }
+  const stem = original.name.trimEnd().replace(/\.[^.]+$/, "") || "photo";
+  const extension = format === "jpeg" ? "jpg" : format;
+  const file = new File([original], `${stem}.${extension}`, {
+    type,
+    lastModified: original.lastModified,
+  });
+  return { file, convert: false };
 }
 
 export function isSupportedUploadType(file: Pick<File, "name" | "type">) {
@@ -707,31 +738,21 @@ export async function convertHeicToJpeg(
         metadataTimer = setTimeout(() => resolve(fallbackMetadata), 5000);
       }),
     ]).finally(() => clearTimeout(metadataTimer));
-    const [metadata, blob] = await Promise.all([
+    const [metadata, { blob, width, height }] = await Promise.all([
       metadataJob,
       decodeHeic(original, signal),
     ]);
     if (signal?.aborted) throw new Error("Upload cancelled");
     const file = new File(
       [blob],
-      `${original.name.replace(/\.(heic|heif)$/i, "")}.jpg`,
+      `${original.name.trimEnd().replace(/\.[^.]+$/, "") || "photo"}.jpg`,
       { type: "image/jpeg", lastModified: original.lastModified },
     );
-    let width: number | null = null;
-    let height: number | null = null;
-    try {
-      const bitmap = await createImageBitmap(file);
-      width = bitmap.width;
-      height = bitmap.height;
-      bitmap.close();
-    } catch {
-      // Dimensions are optional; the server reads them again anyway.
-    }
     const exifData = metadata.exifData
       ? {
           ...metadata.exifData,
-          width: width ?? undefined,
-          height: height ?? undefined,
+          width,
+          height,
           // Pixels are already upright after conversion.
           orientation: undefined,
         }
@@ -747,6 +768,8 @@ export async function convertHeicToJpeg(
     };
   } catch (error) {
     if (isCancelledError(error)) throw error;
+    if (error instanceof HeicInputError)
+      throw new InvalidImageFileError(error.message);
     logger.warn("HEIC conversion failed:", error);
     throw new UploadError(
       error instanceof Error && error.message.includes("timed out")
