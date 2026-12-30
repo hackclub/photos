@@ -3,7 +3,7 @@ import {
   type GetObjectCommandOutput,
 } from "@aws-sdk/client-s3";
 import { eq } from "drizzle-orm";
-import { type NextRequest, NextResponse } from "next/server";
+import { after, type NextRequest, NextResponse } from "next/server";
 import { getUserContext } from "@/lib/auth-api";
 import { db } from "@/lib/db";
 import { media } from "@/lib/db/schema";
@@ -21,10 +21,16 @@ import {
   S3_BUCKET_NAME,
   s3Client,
 } from "@/lib/media/s3";
+import { isMissingObject } from "@/lib/media/storage-errors";
 import {
   getDerivativeSourceTag,
   getThumbnailS3Key,
 } from "@/lib/media/thumbnail";
+import {
+  cacheThumbnail,
+  getCachedThumbnail,
+  thumbnailCacheKey,
+} from "@/lib/media/thumbnail-cache";
 import { collectMediaTiming, timeMediaStep } from "@/lib/media/timing";
 import {
   type MediaVariant,
@@ -79,6 +85,13 @@ const BROWSER_SAFE_IMAGE_TYPES = new Set([
   "image/gif",
   "image/avif",
 ]);
+const MAX_CACHED_THUMBNAIL_BYTES = 512 * 1024;
+const DIRECT_IMAGE_HEADERS = {
+  "Content-Type": "image/jpeg",
+  "X-Content-Type-Options": "nosniff",
+  "Cache-Control": "private, no-store",
+  "CDN-Cache-Control": "no-store",
+};
 
 // Image thumbnails and the lightbox size. The bytes live in storage. This
 // route only checks access, builds a missing size, and redirects. Public photos
@@ -102,34 +115,30 @@ async function serveDerivative({
     mimeType: string;
     s3Key: string;
     blurStatus: string | null;
+    thumbnailS3Key: string | null;
+    gridDerivativesKey: string | null;
     event: { visibility: string };
   };
 }) {
   const tag = getDerivativeSourceTag(mediaItem.blurStatus);
   const key = derivativeKey(mediaItem.id, tag, kind);
-  const redirect = async () => {
-    const url = await timeMediaStep("sign_url", () =>
-      getSignedDerivativeUrl(key),
-    );
-    const shared = mediaCachePolicy(
-      mediaItem.event.visibility,
-      mediaItem.blurStatus,
-    ).startsWith("public");
-    return NextResponse.redirect(url, {
-      status: 307,
-      headers: {
-        "Cache-Control": shared ? "public, max-age=60" : "private, no-store",
-        "CDN-Cache-Control": shared ? "public, max-age=60" : "no-store",
-        "Referrer-Policy": "no-referrer",
-      },
-    });
-  };
-  try {
-    await timeMediaStep("derivative", () =>
+  const search = request.nextUrl.searchParams;
+  const delivery =
+    search.get("_timing") === "1" ? search.get("_delivery") : null;
+  const retry = search.has("r");
+  const grid = kind === "s" || kind === "t";
+  const shared =
+    mediaItem.event.visibility === "public" &&
+    mediaItem.blurStatus !== "approved";
+  const cacheKey = thumbnailCacheKey(key, mediaItem.s3Key);
+  const bytesCacheKey = `${cacheKey}:bytes`;
+  // Measure same-origin delivery through the regional cache on the same live
+  // objects, without changing delivery for clients outside the comparison.
+  const serveCachedBytes = delivery === "cache" && grid && shared && !direct;
+  const ensure = (missing = false) =>
+    timeMediaStep("derivative", () =>
       ensureDerivative({
         mediaId: mediaItem.id,
-        // Small thumbnails can be made from the stored 720px derivative, avoiding
-        // another full original download/decode on a cold request.
         sourceKey:
           kind === "s"
             ? () =>
@@ -142,18 +151,81 @@ async function serveDerivative({
             : mediaItem.s3Key,
         tag,
         kind,
+        missing,
+        recheck: retry,
       }),
     );
+  const redirect = async () => {
+    const url = await timeMediaStep("sign_url", () =>
+      getSignedDerivativeUrl(key),
+    );
+    return NextResponse.redirect(url, {
+      status: 307,
+      headers: {
+        "Cache-Control": shared ? "public, max-age=60" : "private, no-store",
+        "CDN-Cache-Control": shared ? "public, max-age=60" : "no-store",
+        "Referrer-Policy": "no-referrer",
+      },
+    });
+  };
+  try {
+    if (serveCachedBytes || (direct && delivery !== "legacy")) {
+      if (serveCachedBytes && !retry) {
+        const cached = await getCachedThumbnail(bytesCacheKey);
+        if (typeof cached === "string") {
+          return new NextResponse(Buffer.from(cached, "base64"), {
+            headers: DIRECT_IMAGE_HEADERS,
+          });
+        }
+      }
+
+      let file: GetObjectCommandOutput;
+      try {
+        file = await fetchMediaObject(key, request);
+      } catch (error) {
+        if (!isMissingObject(error)) throw error;
+        // GET already proved the derivative missing; don't ask storage again.
+        await ensure(true);
+        file = await fetchMediaObject(key, request);
+      }
+      const body = file.Body;
+      if (
+        serveCachedBytes &&
+        file.ContentLength &&
+        file.ContentLength <= MAX_CACHED_THUMBNAIL_BYTES &&
+        body
+      ) {
+        const bytes = await timeMediaStep("thumbnail_buffer", () =>
+          body.transformToByteArray(),
+        );
+        const buffer = Buffer.from(bytes);
+        after(() => cacheThumbnail(bytesCacheKey, buffer.toString("base64")));
+        return new NextResponse(buffer, { headers: DIRECT_IMAGE_HEADERS });
+      }
+      return new NextResponse(file.Body as ReadableStream, {
+        headers: DIRECT_IMAGE_HEADERS,
+      });
+    }
+
+    if (grid && !retry && delivery !== "legacy") {
+      const mediumKey = derivativeKey(mediaItem.id, tag, "t");
+      const ready =
+        mediaItem.thumbnailS3Key === mediumKey &&
+        (kind === "t" || mediaItem.gridDerivativesKey === mediumKey);
+      if (ready || (await getCachedThumbnail(cacheKey)) !== null) {
+        return await redirect();
+      }
+    }
+
+    await ensure();
     if (direct) {
       const file = await fetchMediaObject(key, request);
       return new NextResponse(file.Body as ReadableStream, {
-        headers: {
-          "Content-Type": "image/jpeg",
-          "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "private, no-store",
-          "CDN-Cache-Control": "no-store",
-        },
+        headers: DIRECT_IMAGE_HEADERS,
       });
+    }
+    if (grid && !retry && delivery !== "legacy") {
+      after(() => cacheThumbnail(cacheKey, true));
     }
     return await redirect();
   } catch (error) {
@@ -368,6 +440,11 @@ async function getMedia(
         uploadedById: true,
         eventId: true,
       },
+      extras: (row, { sql }) => ({
+        gridDerivativesKey: sql<
+          string | null
+        >`${row.metadata}->>'gridDerivativesKey'`.as("grid_derivatives_key"),
+      }),
       with: {
         event: {
           columns: {

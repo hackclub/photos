@@ -134,16 +134,31 @@ export async function ensureDerivative(options: {
   kind: DerivativeKind;
   sourceBuffer?: Buffer;
   force?: boolean;
+  /** The route just received a storage 404 for this exact key. */
+  missing?: boolean;
+  /** A client retried after failing to read the signed object. */
+  recheck?: boolean;
 }): Promise<string> {
-  const { mediaId, sourceKey, tag, kind, sourceBuffer, force } = options;
+  const {
+    mediaId,
+    sourceKey,
+    tag,
+    kind,
+    sourceBuffer,
+    force,
+    missing,
+    recheck,
+  } = options;
   const key = derivativeKey(mediaId, tag, kind);
-  if (!force && (known.get(key) ?? 0) > Date.now()) return key;
+  if (!force && !missing && !recheck && (known.get(key) ?? 0) > Date.now())
+    return key;
   const inFlight = flights.get(key);
   if (inFlight) return timeMediaStep(`deriv_${kind}_inflight`, () => inFlight);
 
   const flight = (async () => {
     if (
       !force &&
+      !missing &&
       (await timeMediaStep(`deriv_${kind}_head`, () => objectExists(key)))
     ) {
       remember(key);

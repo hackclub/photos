@@ -3,6 +3,10 @@ import { AsyncLocalStorage } from "node:async_hooks";
 type TimingEntry = { name: string; duration: number };
 const mediaTiming = new AsyncLocalStorage<TimingEntry[]>();
 
+export function recordMediaTiming(name: string, start: number) {
+  mediaTiming.getStore()?.push({ name, duration: performance.now() - start });
+}
+
 /**
  * Collects timings only for an explicitly requested diagnostic. Entries
  * contain fixed operation names and durations, never identifiers or URLs.

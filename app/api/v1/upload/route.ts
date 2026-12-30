@@ -346,6 +346,7 @@ async function handlePost(req: NextRequest) {
             ...(placeholderColor ? { color: placeholderColor } : {}),
             blurDataURL: placeholderBlur,
             placeholderTag: "none",
+            gridDerivativesKey: thumbnailS3Key,
             uploadedVia: "api",
             apiKeyId,
             apiKeyName,
