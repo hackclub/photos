@@ -40,6 +40,7 @@ import {
   s3Client,
 } from "@/lib/media/s3";
 import { getThumbnailS3Key } from "@/lib/media/thumbnail";
+import { timeMediaStep } from "@/lib/media/timing";
 import {
   isUnsupportedImageBuffer,
   validateMediaFile,
@@ -379,15 +380,21 @@ export async function finalizeUpload(
   skipRevalidation = false,
 ) {
   try {
-    const session = await getSession();
-    const user = await getUserContext(session?.id);
+    const session = await timeMediaStep("session", () => getSession());
+    const user = await timeMediaStep("user_db", () =>
+      getUserContext(session?.id),
+    );
     if (!user) {
       return { success: false, error: "Unauthorized" };
     }
     if (!UUID_PATTERN.test(eventId) || !UUID_PATTERN.test(mediaId)) {
       return { success: false, error: "Invalid upload identity" };
     }
-    if (!(await can(user, "upload", "event", eventId))) {
+    if (
+      !(await timeMediaStep("upload_access", () =>
+        can(user, "upload", "event", eventId),
+      ))
+    ) {
       return { success: false, error: "Forbidden" };
     }
     const validation = validateMediaFile({
@@ -469,11 +476,17 @@ export async function finalizeUpload(
         Bucket: S3_BUCKET_NAME,
         Key: data.s3Key,
       });
-      const s3Metadata = await s3Client.send(headCommand);
+      const s3Metadata = await timeMediaStep("original_head", () =>
+        s3Client.send(headCommand),
+      );
       if (s3Metadata.ContentLength) {
         realFileSize = s3Metadata.ContentLength;
       }
-      if (await storedObjectHasUnsupportedImageFormat(data.s3Key)) {
+      if (
+        await timeMediaStep("original_sniff", () =>
+          storedObjectHasUnsupportedImageFormat(data.s3Key),
+        )
+      ) {
         await deleteFromS3(data.s3Key).catch((deleteError) => {
           logger.error("Failed to delete rejected image upload:", deleteError);
         });
@@ -493,7 +506,9 @@ export async function finalizeUpload(
       if (realFileSize > data.fileSize + 1024 * 1024) {
         return { success: false, error: "Uploaded file size mismatch" };
       }
-      const storageCheck = await checkStorageLimit(user.id, realFileSize, user);
+      const storageCheck = await timeMediaStep("quota", () =>
+        checkStorageLimit(user.id, realFileSize, user),
+      );
       if (!storageCheck.allowed) {
         await deleteFromS3(data.s3Key).catch((deleteError) => {
           logger.error("Failed to delete over-quota upload:", deleteError);
@@ -505,46 +520,62 @@ export async function finalizeUpload(
         }
         return { success: false, error: "Storage limit exceeded" };
       }
-      if (data.thumbnailS3Key && !(await objectExists(data.thumbnailS3Key))) {
+      const providedThumbnail = data.thumbnailS3Key;
+      if (
+        providedThumbnail &&
+        !(await timeMediaStep("poster_head", () =>
+          objectExists(providedThumbnail),
+        ))
+      ) {
         thumbnailS3Key = null;
       }
-      if (!thumbnailS3Key && (await objectExists(canonicalThumbnailS3Key))) {
+      if (
+        !thumbnailS3Key &&
+        (await timeMediaStep("canonical_poster_head", () =>
+          objectExists(canonicalThumbnailS3Key),
+        ))
+      ) {
         thumbnailS3Key = canonicalThumbnailS3Key;
       }
       if (data.mimeType.startsWith("image/")) {
-        await withFinalizeSlot(async () => {
-          try {
-            const getCommand = new GetObjectCommand({
-              Bucket: S3_BUCKET_NAME,
-              Key: data.s3Key,
-            });
-            const s3Object = await s3Client.send(getCommand);
-            if (s3Object.Body) {
-              const originalBuffer = await streamToBuffer(
-                s3Object.Body as Readable,
-              );
-              const processed = await processImage({
-                mediaId,
-                buffer: originalBuffer,
-                mimeType: data.mimeType,
+        await timeMediaStep("image_work", () =>
+          withFinalizeSlot(async () => {
+            try {
+              const getCommand = new GetObjectCommand({
+                Bucket: S3_BUCKET_NAME,
+                Key: data.s3Key,
               });
-              thumbnailS3Key = processed.thumbKey;
-              placeholderColor = processed.color;
-              placeholderBlur = processed.blurDataURL;
-              serverExifData = mergeExifData(
-                {
-                  ...(processed.exif ?? {}),
-                  width: processed.width ?? undefined,
-                  height: processed.height ?? undefined,
-                },
-                null,
+              const s3Object = await timeMediaStep("original_get_headers", () =>
+                s3Client.send(getCommand),
               );
+              if (s3Object.Body) {
+                const originalBuffer = await timeMediaStep(
+                  "original_download",
+                  () => streamToBuffer(s3Object.Body as Readable),
+                );
+                const processed = await processImage({
+                  mediaId,
+                  buffer: originalBuffer,
+                  mimeType: data.mimeType,
+                });
+                thumbnailS3Key = processed.thumbKey;
+                placeholderColor = processed.color;
+                placeholderBlur = processed.blurDataURL;
+                serverExifData = mergeExifData(
+                  {
+                    ...(processed.exif ?? {}),
+                    width: processed.width ?? undefined,
+                    height: processed.height ?? undefined,
+                  },
+                  null,
+                );
+              }
+            } catch (e) {
+              logger.error("Failed to process image server-side:", e);
+              imageUnreadable = true;
             }
-          } catch (e) {
-            logger.error("Failed to process image server-side:", e);
-            imageUnreadable = true;
-          }
-        });
+          }),
+        );
         if (imageUnreadable) {
           await deleteFromS3(data.s3Key).catch(() => {});
           return {
@@ -576,36 +607,38 @@ export async function finalizeUpload(
       uploadedAt,
       album: eventRow,
     });
-    const [insertedMedia] = await db
-      .insert(media)
-      .values({
-        id: mediaId,
-        eventId,
-        uploadedById: user.id,
-        s3Key: data.s3Key,
-        s3Url: data.s3Key,
-        thumbnailS3Key: thumbnailS3Key,
-        filename: cleanString(data.filename),
-        mimeType: data.mimeType,
-        fileSize: realFileSize,
-        exifData: finalExifData,
-        width: (finalExifData?.width as number | undefined) || data.width,
-        height: (finalExifData?.height as number | undefined) || data.height,
-        duration: (finalExifData?.duration as number | undefined) ?? null,
-        latitude: quality.latitude,
-        longitude: quality.longitude,
-        takenAt: quality.takenAt,
-        uploadedAt,
-        metadata: {
-          ...(placeholderColor ? { color: placeholderColor } : {}),
-          blurDataURL: placeholderBlur,
-          placeholderTag: "none",
-          metadataQuality: quality.metadataQuality,
-          clientExif,
-          clientTakenAt: data.takenAt,
-        },
-      })
-      .returning();
+    const [insertedMedia] = await timeMediaStep("media_insert", async () =>
+      db
+        .insert(media)
+        .values({
+          id: mediaId,
+          eventId,
+          uploadedById: user.id,
+          s3Key: data.s3Key,
+          s3Url: data.s3Key,
+          thumbnailS3Key: thumbnailS3Key,
+          filename: cleanString(data.filename),
+          mimeType: data.mimeType,
+          fileSize: realFileSize,
+          exifData: finalExifData,
+          width: (finalExifData?.width as number | undefined) || data.width,
+          height: (finalExifData?.height as number | undefined) || data.height,
+          duration: (finalExifData?.duration as number | undefined) ?? null,
+          latitude: quality.latitude,
+          longitude: quality.longitude,
+          takenAt: quality.takenAt,
+          uploadedAt,
+          metadata: {
+            ...(placeholderColor ? { color: placeholderColor } : {}),
+            blurDataURL: placeholderBlur,
+            placeholderTag: "none",
+            metadataQuality: quality.metadataQuality,
+            clientExif,
+            clientTakenAt: data.takenAt,
+          },
+        })
+        .returning(),
+    );
     after(async () => {
       // Heavy, non-blocking work happens after the upload is already visible.
       if (data.mimeType.startsWith("image/")) {

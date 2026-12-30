@@ -25,6 +25,7 @@ import {
   getDerivativeSourceTag,
   getThumbnailS3Key,
 } from "@/lib/media/thumbnail";
+import { collectMediaTiming, timeMediaStep } from "@/lib/media/timing";
 import {
   type MediaVariant,
   parseMediaImageFormat,
@@ -40,17 +41,19 @@ async function fetchMediaObject(
   request: NextRequest,
   range?: string,
 ) {
-  return await s3Client.send(
-    new GetObjectCommand({
-      Bucket: S3_BUCKET_NAME,
-      Key: key,
-      Range: range,
-      IfNoneMatch: request.headers.get("if-none-match") ?? undefined,
-      IfModifiedSince: request.headers.get("if-modified-since")
-        ? new Date(request.headers.get("if-modified-since") as string)
-        : undefined,
-    }),
-    { abortSignal: request.signal },
+  return timeMediaStep("storage_get_headers", () =>
+    s3Client.send(
+      new GetObjectCommand({
+        Bucket: S3_BUCKET_NAME,
+        Key: key,
+        Range: range,
+        IfNoneMatch: request.headers.get("if-none-match") ?? undefined,
+        IfModifiedSince: request.headers.get("if-modified-since")
+          ? new Date(request.headers.get("if-modified-since") as string)
+          : undefined,
+      }),
+      { abortSignal: request.signal },
+    ),
   );
 }
 
@@ -105,7 +108,9 @@ async function serveDerivative({
   const tag = getDerivativeSourceTag(mediaItem.blurStatus);
   const key = derivativeKey(mediaItem.id, tag, kind);
   const redirect = async () => {
-    const url = await getSignedDerivativeUrl(key);
+    const url = await timeMediaStep("sign_url", () =>
+      getSignedDerivativeUrl(key),
+    );
     const shared = mediaCachePolicy(
       mediaItem.event.visibility,
       mediaItem.blurStatus,
@@ -120,23 +125,25 @@ async function serveDerivative({
     });
   };
   try {
-    await ensureDerivative({
-      mediaId: mediaItem.id,
-      // Small thumbnails can be made from the stored 720px derivative, avoiding
-      // another full original download/decode on a cold request.
-      sourceKey:
-        kind === "s"
-          ? () =>
-              ensureDerivative({
-                mediaId: mediaItem.id,
-                sourceKey: mediaItem.s3Key,
-                tag,
-                kind: "t",
-              })
-          : mediaItem.s3Key,
-      tag,
-      kind,
-    });
+    await timeMediaStep("derivative", () =>
+      ensureDerivative({
+        mediaId: mediaItem.id,
+        // Small thumbnails can be made from the stored 720px derivative, avoiding
+        // another full original download/decode on a cold request.
+        sourceKey:
+          kind === "s"
+            ? () =>
+                ensureDerivative({
+                  mediaId: mediaItem.id,
+                  sourceKey: mediaItem.s3Key,
+                  tag,
+                  kind: "t",
+                })
+            : mediaItem.s3Key,
+        tag,
+        kind,
+      }),
+    );
     if (direct) {
       const file = await fetchMediaObject(key, request);
       return new NextResponse(file.Body as ReadableStream, {
@@ -285,6 +292,30 @@ export async function POST(
 
 export async function GET(
   request: NextRequest,
+  context: Parameters<typeof getMedia>[1],
+) {
+  if (request.nextUrl.searchParams.get("_timing") !== "1") {
+    return getMedia(request, context);
+  }
+
+  let publicMedia = false;
+  const { result, header } = await collectMediaTiming(() =>
+    getMedia(request, context, () => {
+      publicMedia = true;
+    }),
+  );
+  // Only public media responses may expose dependency timings. Keep these
+  // diagnostic requests out of shared caches; the regular URL is unaffected.
+  if (publicMedia) {
+    result.headers.set("Server-Timing", header);
+    result.headers.set("Cache-Control", "private, no-store");
+    result.headers.set("CDN-Cache-Control", "no-store");
+  }
+  return result;
+}
+
+async function getMedia(
+  request: NextRequest,
   {
     params,
   }: {
@@ -293,6 +324,7 @@ export async function GET(
       variant?: string[];
     }>;
   },
+  exposeTiming?: () => void,
 ) {
   const { mediaId, variant: variantPath } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(mediaId)) {
@@ -323,26 +355,28 @@ export async function GET(
   if (requestRange && !/^bytes=\d*-\d*(,\d*-\d*)?$/.test(requestRange)) {
     return new NextResponse("Invalid range", { status: 416 });
   }
-  const mediaItem = await db.query.media.findFirst({
-    where: eq(media.id, mediaId),
-    columns: {
-      id: true,
-      mimeType: true,
-      thumbnailS3Key: true,
-      blurStatus: true,
-      s3Key: true,
-      filename: true,
-      uploadedById: true,
-      eventId: true,
-    },
-    with: {
-      event: {
-        columns: {
-          visibility: true,
+  const mediaItem = await timeMediaStep("media_db", () =>
+    db.query.media.findFirst({
+      where: eq(media.id, mediaId),
+      columns: {
+        id: true,
+        mimeType: true,
+        thumbnailS3Key: true,
+        blurStatus: true,
+        s3Key: true,
+        filename: true,
+        uploadedById: true,
+        eventId: true,
+      },
+      with: {
+        event: {
+          columns: {
+            visibility: true,
+          },
         },
       },
-    },
-  });
+    }),
+  );
   if (!mediaItem) {
     return new NextResponse("Media not found", { status: 404 });
   }
@@ -352,9 +386,19 @@ export async function GET(
       { status: 423 },
     );
   }
-  const isAllowed = signatureValid || (await isAllowedToViewMedia(mediaItem));
+  const isAllowed =
+    signatureValid ||
+    (await timeMediaStep("access", () => isAllowedToViewMedia(mediaItem)));
   if (!isAllowed) {
     return new NextResponse("Unauthorized", { status: 401 });
+  }
+  if (
+    mediaCachePolicy(
+      mediaItem.event.visibility,
+      mediaItem.blurStatus,
+    ).startsWith("public")
+  ) {
+    exposeTiming?.();
   }
   if (
     mediaItem.mimeType.startsWith("image/") &&
@@ -406,13 +450,15 @@ export async function GET(
   // video then goes straight to storage too.
   if (variant !== "thumbnail") {
     try {
-      const url = await getSignedOriginalUrl(s3Key, {
-        contentType: mediaItem.mimeType,
-        disposition: download
-          ? `attachment; filename="${filename}"`
-          : `inline; filename="${filename}"`,
-        expiresIn: 3600,
-      });
+      const url = await timeMediaStep("sign_url", () =>
+        getSignedOriginalUrl(s3Key, {
+          contentType: mediaItem.mimeType,
+          disposition: download
+            ? `attachment; filename="${filename}"`
+            : `inline; filename="${filename}"`,
+          expiresIn: 3600,
+        }),
+      );
       return NextResponse.redirect(url, {
         status: 307,
         headers: {

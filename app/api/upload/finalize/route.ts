@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { finalizeUpload } from "@/app/actions/upload";
+import { collectMediaTiming } from "@/lib/media/timing";
 
 // Finalizing decodes the original and builds its thumbnails. As a Server
 // Action it would run strictly one at a time per browser (Next dispatches them
@@ -36,13 +37,19 @@ export async function POST(request: NextRequest) {
       { status: 400 },
     );
   }
-  const result = await finalizeUpload(
-    body.mediaId,
-    body.eventId,
-    body.data as Parameters<typeof finalizeUpload>[2],
-    true,
-  );
-  return NextResponse.json(result, {
-    headers: { "Cache-Control": "no-store" },
-  });
+  const { mediaId, eventId, data } = body;
+  const finalize = () =>
+    finalizeUpload(
+      mediaId,
+      eventId,
+      data as Parameters<typeof finalizeUpload>[2],
+      true,
+    );
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  if (request.headers.get("X-Photos-Timing") === "1") {
+    const { result, header } = await collectMediaTiming(finalize);
+    if (result.success) headers.set("Server-Timing", header);
+    return NextResponse.json(result, { headers });
+  }
+  return NextResponse.json(await finalize(), { headers });
 }

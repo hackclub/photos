@@ -9,6 +9,7 @@ import { type ExifData, extractExifData } from "./exif";
 import { createSharp, MAX_BUFFERED_IMAGE_BYTES } from "./image-processing";
 import { deleteFromS3Batch, S3_BUCKET_NAME, s3Client, uploadToS3 } from "./s3";
 import { isMissingObject } from "./storage-errors";
+import { timeMediaStep } from "./timing";
 
 /**
  * One server-owned image pipeline.
@@ -138,21 +139,32 @@ export async function ensureDerivative(options: {
   const key = derivativeKey(mediaId, tag, kind);
   if (!force && (known.get(key) ?? 0) > Date.now()) return key;
   const inFlight = flights.get(key);
-  if (inFlight) return await inFlight;
+  if (inFlight) return timeMediaStep(`deriv_${kind}_inflight`, () => inFlight);
 
   const flight = (async () => {
-    if (!force && (await objectExists(key))) {
+    if (
+      !force &&
+      (await timeMediaStep(`deriv_${kind}_head`, () => objectExists(key)))
+    ) {
       remember(key);
       return key;
     }
     // Resolved before taking a slot: building the source needs one too.
     const from = typeof sourceKey === "string" ? sourceKey : await sourceKey();
-    await withSlot(async () => {
-      const source = sourceBuffer ?? (await readObject(from));
-      const { data } = await encodeDerivative(source, kind);
-      await uploadToS3(data, key, "image/jpeg");
-      if (kind === "t") await storeImagePlaceholder(mediaId, data, tag);
-    });
+    await timeMediaStep(`deriv_${kind}_work`, () =>
+      withSlot(async () => {
+        const source =
+          sourceBuffer ??
+          (await timeMediaStep(`deriv_${kind}_get`, () => readObject(from)));
+        const { data } = await timeMediaStep(`deriv_${kind}_encode`, () =>
+          encodeDerivative(source, kind),
+        );
+        await timeMediaStep(`deriv_${kind}_put`, () =>
+          uploadToS3(data, key, "image/jpeg"),
+        );
+        if (kind === "t") await storeImagePlaceholder(mediaId, data, tag);
+      }),
+    );
     remember(key);
     return key;
   })();
@@ -290,15 +302,21 @@ export async function processImage(options: {
   tag?: string;
 }): Promise<ProcessedImage> {
   const { mediaId, buffer, mimeType, tag = "none" } = options;
-  const thumb = await withSlot(() => encodeDerivative(buffer, "t"));
+  const thumb = await timeMediaStep("thumbnail_md_encode", () =>
+    withSlot(() => encodeDerivative(buffer, "t")),
+  );
   // Build the grid thumbnail now from the decoded 720px copy. Otherwise the
   // first gallery visit must decode and upload one derivative per legacy photo.
-  const small = await withSlot(() => encodeDerivative(thumb.data, "s"));
+  const small = await timeMediaStep("thumbnail_sm_encode", () =>
+    withSlot(() => encodeDerivative(thumb.data, "s")),
+  );
   const thumbKey = derivativeKey(mediaId, tag, "t");
-  await Promise.all([
-    uploadToS3(thumb.data, thumbKey, "image/jpeg"),
-    uploadToS3(small.data, derivativeKey(mediaId, tag, "s"), "image/jpeg"),
-  ]);
+  await timeMediaStep("thumbnail_puts", () =>
+    Promise.all([
+      uploadToS3(thumb.data, thumbKey, "image/jpeg"),
+      uploadToS3(small.data, derivativeKey(mediaId, tag, "s"), "image/jpeg"),
+    ]),
+  );
   const [color, blurDataURL, meta, exif] = await Promise.all([
     averageColor(thumb.data).catch(() => null),
     createBlurDataURL(thumb.data).catch(() => null),
