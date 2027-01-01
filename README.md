@@ -98,7 +98,7 @@ Built with Next.js and hosted on Vercel.
 You need [Bun](https://bun.sh), PostgreSQL, an S3-compatible bucket (AWS S3, Garage, etc.), and Hack Club OAuth + Slack credentials.
 
 ```bash
-git clone [https://github.com/hackclub/photos.git](https://github.com/hackclub/photos.git)
+git clone https://github.com/hackclub/photos.git
 cd photos
 bun install
 cp .env.example .env
