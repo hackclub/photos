@@ -62,6 +62,7 @@ export const media = pgTable(
   },
   (t) => [
     index("media_event_uploaded_at_idx").on(t.eventId, t.uploadedAt.desc()),
+    index("media_uploaded_at_idx").on(t.uploadedAt),
     index("media_timeline_idx").on(
       sql`coalesce(${t.takenAt}, ${t.uploadedAt}) desc`,
       t.id.desc().nullsFirst(),
@@ -101,6 +102,7 @@ export const mediaLikes = pgTable(
   (t) => [
     uniqueIndex("media_likes_media_user_key").on(t.mediaId, t.userId),
     index("media_likes_user_created_idx").on(t.userId, t.createdAt.desc()),
+    index("media_likes_created_idx").on(t.createdAt),
   ],
 );
 
@@ -122,6 +124,7 @@ export const mediaComments = pgTable(
       t.mediaId,
       t.createdAt.desc(),
     ),
+    index("media_comments_created_idx").on(t.createdAt),
   ],
 );
 
@@ -148,6 +151,7 @@ export const mediaMentions = pgTable(
   (t) => [
     primaryKey({ columns: [t.mediaId, t.userId] }),
     index("media_mentions_user_created_idx").on(t.userId, t.createdAt.desc()),
+    index("media_mentions_created_idx").on(t.createdAt),
   ],
 );
 

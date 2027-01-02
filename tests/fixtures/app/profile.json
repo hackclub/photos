@@ -1,0 +1,14 @@
+{
+  "id": "93cf80c3-0040-4b0e-90be-224254f81088",
+  "name": "Maya",
+  "handle": "fixture_maya",
+  "slackId": "UMAYA",
+  "avatarUrl": "https://cachet.dunkirk.sh/users/UMAYA/r",
+  "preferredName": "Maya",
+  "bio": "Hi!",
+  "socialLinks": {
+    "github": "maya"
+  },
+  "isBanned": false,
+  "banReason": null
+}

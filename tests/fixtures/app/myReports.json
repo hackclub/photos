@@ -1,0 +1,13 @@
+[
+  {
+    "id": "e3d8acd6-5341-4625-b89c-502ea8860fa7",
+    "reason": "Too nice",
+    "status": "pending",
+    "resolutionNotes": null,
+    "createdAt": "2027-01-02T14:54:21.685Z",
+    "media": {
+      "id": "82ab5eb7-30e7-4b88-8b87-8efae02ccde2",
+      "filename": "fixture.jpg"
+    }
+  }
+]

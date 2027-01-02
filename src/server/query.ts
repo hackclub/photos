@@ -40,3 +40,10 @@ export const nothing = z.undefined();
 export const searchText = z.string().trim().max(200);
 
 export const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
+
+/** For pages that don't exist, or not for this person. */
+export const found = async <T>(wanted: Promise<T | null>) => {
+  const result = await wanted;
+  ensure(result, "Not found", 404);
+  return result;
+};

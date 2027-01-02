@@ -3,6 +3,7 @@ import { forgetViewer } from "@/server/auth/viewer";
 import { db } from "@/server/db";
 import {
   apiKeys,
+  appSessions,
   commentLikes,
   dataExports,
   eventFaceIndexes,
@@ -101,6 +102,7 @@ export async function deleteUserContent(userId: string) {
     await tx.delete(mediaLikes).where(eq(mediaLikes.userId, userId));
     await tx.delete(commentLikes).where(eq(commentLikes.userId, userId));
     await deleteFaceData(tx, userId);
+    await tx.delete(appSessions).where(eq(appSessions.userId, userId));
     await tx
       .update(apiKeys)
       .set({ isRevoked: true })

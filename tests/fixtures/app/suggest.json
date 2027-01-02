@@ -1,0 +1,26 @@
+[
+  {
+    "value": "@fixture_maya",
+    "label": "Maya",
+    "hint": "@fixture_maya",
+    "user": {
+      "id": "93cf80c3-0040-4b0e-90be-224254f81088",
+      "name": "Maya",
+      "handle": "fixture_maya",
+      "slackId": "UMAYA",
+      "avatarUrl": "https://cachet.dunkirk.sh/users/UMAYA/r"
+    }
+  },
+  {
+    "value": "@fixture_omar",
+    "label": "Omar",
+    "hint": "@fixture_omar",
+    "user": {
+      "id": "c6beb8b7-7ab8-45a7-8939-b024a667ada2",
+      "name": "Omar",
+      "handle": "fixture_omar",
+      "slackId": null,
+      "avatarUrl": null
+    }
+  }
+]

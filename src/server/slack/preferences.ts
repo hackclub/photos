@@ -123,17 +123,34 @@ export async function publishHome(slackId: string) {
   });
 }
 
-export async function setPreference(
+export async function getPreferences(userId: string) {
+  const wants = await choicesOf([userId]);
+  return CATEGORIES.map((category) => ({
+    key: category.key,
+    label: category.label,
+    enabled: wants(userId, category),
+  }));
+}
+
+export async function setSlackPreference(
   slackId: string,
   category: unknown,
   enabled: boolean,
 ) {
   const user = await userBySlackId(slackId);
-  if (!user || !isCategory(category)) return;
+  if (user) await setPreference(user.id, category, enabled);
+}
+
+export async function setPreference(
+  userId: string,
+  category: unknown,
+  enabled: boolean,
+) {
+  if (!isCategory(category)) return;
   const updatedAt = new Date();
   await db
     .insert(slackNotificationPreferences)
-    .values({ userId: user.id, category, enabled, updatedAt })
+    .values({ userId, category, enabled, updatedAt })
     .onConflictDoUpdate({
       target: [
         slackNotificationPreferences.userId,

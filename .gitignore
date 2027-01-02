@@ -23,3 +23,10 @@ mobile/
 recap/
 roc-*/
 services/
+
+# Made by `xcodegen` from ios/project.yml
+ios/*.xcodeproj/
+ios/Support/
+
+# The iPhone app is on its own branch for now
+/ios/

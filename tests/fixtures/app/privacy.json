@@ -1,0 +1,14 @@
+{
+  "preferences": {
+    "matchingEnabled": false,
+    "autoSuggestionsEnabled": true,
+    "hideProfile": false,
+    "hideMentions": false,
+    "hideAiSuggestions": true
+  },
+  "counts": {
+    "scans": 1,
+    "suggestions": 1,
+    "mentions": 0
+  }
+}

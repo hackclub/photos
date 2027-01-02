@@ -1,0 +1,36 @@
+{
+  "id": "53a88bd9-69d6-4cae-8b98-4ff9797c3687",
+  "name": "Fixture album",
+  "slug": "fixture-album",
+  "description": "For tests",
+  "bannerUrl": null,
+  "eventDate": "2026-06-20T00:00:00.000Z",
+  "location": "Vienna, Austria",
+  "visibility": "public",
+  "requiresInvite": false,
+  "folder": {
+    "name": "Fixtures",
+    "slug": "fixtures"
+  },
+  "members": [
+    {
+      "id": "93cf80c3-0040-4b0e-90be-224254f81088",
+      "name": "Maya",
+      "handle": "fixture_maya",
+      "slackId": "UMAYA",
+      "avatarUrl": "https://cachet.dunkirk.sh/users/UMAYA/r"
+    },
+    {
+      "id": "c6beb8b7-7ab8-45a7-8939-b024a667ada2",
+      "name": "Omar",
+      "handle": "fixture_omar",
+      "slackId": null,
+      "avatarUrl": null
+    }
+  ],
+  "memberCount": 2,
+  "photoCount": 1,
+  "myPhotoCount": 1,
+  "isMember": true,
+  "canEdit": false
+}

@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "id": "82ab5eb7-30e7-4b88-8b87-8efae02ccde2",
+      "filename": "fixture.jpg",
+      "mimeType": "image/jpeg",
+      "width": 4000,
+      "height": 3000,
+      "duration": null,
+      "uploadedAt": "2027-01-02T14:54:21.676Z",
+      "takenAt": "2026-06-20T12:00:00.000Z",
+      "caption": "Hello",
+      "latitude": 48.2,
+      "longitude": 16.37,
+      "likeCount": 1,
+      "canDelete": true,
+      "thumbnailUrl": "/media/82ab5eb7-30e7-4b88-8b87-8efae02ccde2/thumbnail?sig=st9x9b9Zu99ePBJIvS9Ec4KecQG7F318xgi66U2x6NQ&size=sm&v=none",
+      "thumbnailLargeUrl": "/media/82ab5eb7-30e7-4b88-8b87-8efae02ccde2/thumbnail?sig=t1eBY-sxvWcQY9MYPW0WdS--U1l9jvHmMiCNCWDgCoE&size=md&v=none",
+      "displayUrl": "/media/82ab5eb7-30e7-4b88-8b87-8efae02ccde2?sig=DW2fzLMb4QizJ55vbnKwihax2Ymvppq0xtUEi7yuOoo&size=lg&v=none",
+      "color": "#123456",
+      "blurDataURL": null,
+      "event": {
+        "id": "53a88bd9-69d6-4cae-8b98-4ff9797c3687",
+        "name": "Fixture album",
+        "slug": "fixture-album"
+      },
+      "uploadedBy": {
+        "id": "93cf80c3-0040-4b0e-90be-224254f81088",
+        "name": "Maya",
+        "handle": "fixture_maya",
+        "slackId": "UMAYA",
+        "avatarUrl": "https://cachet.dunkirk.sh/users/UMAYA/r"
+      }
+    }
+  ],
+  "nextCursor": null
+}

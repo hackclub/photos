@@ -5,7 +5,6 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { id, publicAction, userAction } from "@/server/action";
 import { auditLog } from "@/server/audit";
-import { claimPending } from "@/server/auth/pending";
 import {
   createSession,
   deleteSessions,
@@ -18,6 +17,7 @@ import { ensure } from "@/server/errors";
 import { refreshPages } from "@/server/revalidate";
 import { deleteUserContent } from "./deletion";
 import { ensureHandleIsFree, handle } from "./handle";
+import { finishOnboarding } from "./onboarding";
 
 export const signOut = publicAction("Failed to sign out", [], async () => {
   await deleteSessions();
@@ -29,40 +29,14 @@ export const checkHandle = publicAction(
   async (_viewer, wanted, userId) => ensureHandleIsFree(wanted, userId),
 );
 
-/** The last step of signing up: an account only exists once it has a handle. */
 export const completeOnboarding = publicAction(
   "Failed to complete onboarding",
   [handle],
   async (viewer, wanted) => {
-    ensure(!viewer?.isBanned, "Unauthorized");
     const fresh = viewer ? null : await getOnboardingSession();
-    ensure(viewer || fresh, "Unauthorized");
-    await ensureHandleIsFree(wanted, viewer?.id);
-
-    const named = { handle: wanted, preferredName: null };
-    const [user] = viewer
-      ? await db
-          .update(users)
-          .set({ ...named, updatedAt: new Date() })
-          .where(eq(users.id, viewer.id))
-          .returning()
-      : await db
-          .insert(users)
-          .values({ ...named, ...fresh!, name: wanted })
-          .onConflictDoUpdate({
-            target: users.hackclubId,
-            set: { ...named, updatedAt: new Date() },
-          })
-          .returning();
+    const user = await finishOnboarding(viewer, fresh, wanted);
     await deleteSessions();
     await createSession(user.id);
-    await claimPending(user);
-    forgetViewer(user.id);
-    await auditLog(user.id, viewer ? "update" : "create", "user", user.id, {
-      action: "onboarding",
-      handle: wanted,
-    });
-    refreshPages();
   },
 );
 

@@ -1,69 +1,52 @@
-import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import type { NextRequest } from "next/server";
-import { updateAccount } from "@/server/auth/account";
-import { exchangeCode, fetchIdentity } from "@/server/auth/hack-club";
+import { finishAppSignIn, refuseAppSignIn } from "@/features/app/sign-in";
 import {
   consumeOAuthState,
   createOnboardingSession,
   createSession,
   deleteSessions,
 } from "@/server/auth/session";
-import { db } from "@/server/db";
-import { users } from "@/server/db/schema";
+import { resolveSignIn } from "@/server/auth/sign-in";
 import { logger } from "@/server/logger";
 
 const failed = (reason: string) =>
   `/auth/error?error=${encodeURIComponent(reason)}`;
 
 async function finishSignIn(code: string, callbackUrl: string) {
-  const identity = await fetchIdentity(await exchangeCode(code));
-  if (!identity) return failed("auth_failed");
-
-  const account = await db.query.users.findFirst({
-    where: eq(users.hackclubId, identity.hackclubId),
-  });
-  if (!account) {
-    await createOnboardingSession(identity);
-    return "/onboarding";
+  const result = await resolveSignIn(code);
+  switch (result.kind) {
+    case "refused":
+      return failed(result.reason);
+    case "moved":
+      return `/auth/migrated?message=${encodeURIComponent(result.message)}`;
+    case "new":
+      await createOnboardingSession(result.identity);
+      return "/onboarding";
+    case "member":
+      if (result.user.isBanned) return "/";
+      await createSession(result.user.id);
+      return result.user.handle ? callbackUrl : "/onboarding";
   }
-
-  let user = account;
-  if (account.migrationMode && account.migratedToUserId) {
-    const target = await db.query.users.findFirst({
-      where: eq(users.id, account.migratedToUserId),
-    });
-    if (!target || target.isBanned || target.deletedAt) {
-      return failed("migration_target_unavailable");
-    }
-    if (account.migrationMode === "notify") {
-      const message =
-        account.migrationMessage ??
-        "You have been migrated. Please log in with your other account.";
-      return `/auth/migrated?message=${encodeURIComponent(message)}`;
-    }
-    user = target;
-  } else {
-    if (account.deletedAt) return failed("account_deleted");
-    user = await updateAccount(account, identity);
-  }
-  if (user.isBanned) return "/";
-  await createSession(user.id);
-  return user.handle ? callbackUrl : "/onboarding";
 }
 
 export async function GET(request: NextRequest) {
   const search = request.nextUrl.searchParams;
-  const callbackUrl = await consumeOAuthState(search.get("state"));
+  const state = await consumeOAuthState(search.get("state"));
   const code = search.get("code");
+  const app = state?.app;
   const error =
     search.get("error") ??
-    (code ? (callbackUrl ? null : "invalid_state") : "no_code");
-  let next = failed(error ?? "auth_failed");
-  await deleteSessions();
-  if (!error && code && callbackUrl) {
+    (code ? (state ? null : "invalid_state") : "no_code");
+  const refuse = app ? refuseAppSignIn : failed;
+  let next = refuse(error ?? "auth_failed");
+  // Signing in on a phone leaves its browser as it was.
+  if (!app) await deleteSessions();
+  if (!error && code && state) {
     try {
-      next = await finishSignIn(code, callbackUrl);
+      next = app
+        ? await finishAppSignIn(await resolveSignIn(code), app)
+        : await finishSignIn(code, state.callbackUrl);
     } catch (reason) {
       logger.error("Signing in failed", reason);
     }

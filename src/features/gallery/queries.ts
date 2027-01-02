@@ -88,9 +88,9 @@ const cardExtras = {
       "card_metadata",
     ),
   likeCount:
-    sql<number>`(select count(*) from media_likes l where l.media_id = ${media.id})`
-      .mapWith(Number)
-      .as("like_count"),
+    sql<number>`(select count(*)::int from media_likes l where l.media_id = ${media.id})`.as(
+      "like_count",
+    ),
 };
 
 const findCards = (

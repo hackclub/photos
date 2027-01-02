@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { EncryptJWT, jwtDecrypt, jwtVerify, SignJWT } from "jose";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { cache } from "react";
+import { appSessionUserId, readAppToken } from "./app-session";
 import { authSecret } from "./secret";
 
 const WEEK = 60 * 60 * 24 * 7;
@@ -39,6 +40,8 @@ export async function createSession(userId: string) {
 }
 
 export const getSessionUserId = cache(async (): Promise<string | null> => {
+  const appToken = readAppToken(await headers());
+  if (appToken) return appSessionUserId(appToken);
   const token = (await cookies()).get("session")?.value;
   if (!token) return null;
   try {
@@ -55,24 +58,36 @@ export const getSessionUserId = cache(async (): Promise<string | null> => {
   }
 });
 
-/** Encrypted, because it has their Hack Club tokens in it. */
-export async function createOnboardingSession(onboardingUser: OnboardingUser) {
-  const token = await new EncryptJWT({ onboardingUser })
+/** Encrypted, because these can have Hack Club tokens in them. */
+export const encrypt = (payload: Record<string, unknown>, seconds: number) =>
+  new EncryptJWT(payload)
     .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
-    .setExpirationTime("1h")
+    .setExpirationTime(`${seconds}s`)
     .encrypt(encryptionKey);
-  await setCookie("onboarding_session", token, 60 * 60);
+
+export async function decrypt<T>(token: string): Promise<Partial<T> | null> {
+  try {
+    return (await jwtDecrypt(token, encryptionKey)).payload as Partial<T>;
+  } catch {
+    return null;
+  }
+}
+
+export const onboardingToken = (onboardingUser: OnboardingUser) =>
+  encrypt({ onboardingUser }, 60 * 60);
+
+export async function readOnboardingToken(token: string) {
+  const found = await decrypt<{ onboardingUser: OnboardingUser }>(token);
+  return found?.onboardingUser ?? null;
+}
+
+export async function createOnboardingSession(user: OnboardingUser) {
+  await setCookie("onboarding_session", await onboardingToken(user), 60 * 60);
 }
 
 export async function getOnboardingSession(): Promise<OnboardingUser | null> {
   const token = (await cookies()).get("onboarding_session")?.value;
-  if (!token) return null;
-  try {
-    const { payload } = await jwtDecrypt(token, encryptionKey);
-    return payload.onboardingUser as OnboardingUser;
-  } catch {
-    return null;
-  }
+  return token ? readOnboardingToken(token) : null;
 }
 
 export async function deleteSessions() {
@@ -90,10 +105,14 @@ export function safeCallbackUrl(callbackUrl: unknown) {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-export async function createOAuthState(callbackUrl: string | null) {
+/** `app` is the challenge of a phone that's signing in. See `app-session.ts`. */
+export async function createOAuthState(
+  callbackUrl: string | null,
+  app?: string,
+) {
   const nonce = crypto.randomUUID();
   const token = await sign(
-    { nonce, callbackUrl: safeCallbackUrl(callbackUrl) },
+    { nonce, callbackUrl: safeCallbackUrl(callbackUrl), app },
     600,
   );
   await setCookie("oauth_state", token, 600);
@@ -108,7 +127,10 @@ export async function consumeOAuthState(state: string | null) {
   try {
     const { payload } = await jwtVerify(token, signingKey);
     return payload.nonce === state
-      ? safeCallbackUrl(payload.callbackUrl)
+      ? {
+          callbackUrl: safeCallbackUrl(payload.callbackUrl),
+          app: typeof payload.app === "string" ? payload.app : null,
+        }
       : null;
   } catch {
     return null;

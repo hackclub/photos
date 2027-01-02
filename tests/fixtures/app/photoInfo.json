@@ -1,0 +1,97 @@
+{
+  "likeCount": 1,
+  "liked": true,
+  "people": [
+    {
+      "id": "c6beb8b7-7ab8-45a7-8939-b024a667ada2",
+      "name": "Omar",
+      "handle": "fixture_omar",
+      "slackId": null,
+      "avatarUrl": null
+    }
+  ],
+  "suggestions": [
+    {
+      "id": "03d97b36-eeb9-4343-bf7a-8df1d72f009d",
+      "user": {
+        "id": "93cf80c3-0040-4b0e-90be-224254f81088",
+        "name": "Maya",
+        "handle": "fixture_maya",
+        "slackId": "UMAYA",
+        "avatarUrl": "https://cachet.dunkirk.sh/users/UMAYA/r"
+      },
+      "canConfirm": true
+    }
+  ],
+  "comments": [
+    {
+      "id": "1e93aa3f-f07e-46c9-9c47-bc264766c244",
+      "content": "Nice!",
+      "createdAt": "2027-01-02T14:54:21.683Z",
+      "user": {
+        "id": "c6beb8b7-7ab8-45a7-8939-b024a667ada2",
+        "name": "Omar",
+        "handle": "fixture_omar",
+        "slackId": null,
+        "avatarUrl": null
+      },
+      "likeCount": 0,
+      "hasLiked": false,
+      "replies": [
+        {
+          "id": "6c0a3f08-9990-430b-a81c-1edbaece9867",
+          "content": "Thanks",
+          "createdAt": "2027-01-02T14:54:21.684Z",
+          "user": {
+            "id": "93cf80c3-0040-4b0e-90be-224254f81088",
+            "name": "Maya",
+            "handle": "fixture_maya",
+            "slackId": "UMAYA",
+            "avatarUrl": "https://cachet.dunkirk.sh/users/UMAYA/r"
+          },
+          "likeCount": 0,
+          "hasLiked": false,
+          "replies": []
+        }
+      ]
+    }
+  ],
+  "around": [
+    {
+      "id": "93cf80c3-0040-4b0e-90be-224254f81088",
+      "name": "Maya",
+      "handle": "fixture_maya",
+      "slackId": "UMAYA",
+      "avatarUrl": "https://cachet.dunkirk.sh/users/UMAYA/r"
+    },
+    {
+      "id": "c6beb8b7-7ab8-45a7-8939-b024a667ada2",
+      "name": "Omar",
+      "handle": "fixture_omar",
+      "slackId": null,
+      "avatarUrl": null
+    }
+  ],
+  "camera": "Canon EOS R6",
+  "lens": "RF 35mm",
+  "settings": [
+    {
+      "label": "Aperture",
+      "value": "f/1.8"
+    },
+    {
+      "label": "Shutter",
+      "value": "1/100s"
+    },
+    {
+      "label": "Zoom",
+      "value": "35mm"
+    },
+    {
+      "label": "ISO",
+      "value": "200"
+    }
+  ],
+  "lat": 48.2,
+  "lng": 16.37
+}

@@ -1,0 +1,12 @@
+[
+  {
+    "id": "41f8ea00-8074-4d39-abb9-e2b642586d43",
+    "status": "rejected",
+    "source": "manual",
+    "createdAt": "2027-01-02T14:54:21.686Z",
+    "media": {
+      "id": "82ab5eb7-30e7-4b88-8b87-8efae02ccde2",
+      "filename": "fixture.jpg"
+    }
+  }
+]

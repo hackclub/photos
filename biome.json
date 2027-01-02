@@ -11,6 +11,7 @@
       "**",
       "!roc-*",
       "!mobile",
+      "!ios",
       "!drizzle/meta",
       "!public/mediapipe"
     ]

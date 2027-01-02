@@ -1,0 +1,30 @@
+{
+  "photos": [
+    {
+      "id": "82ab5eb7-30e7-4b88-8b87-8efae02ccde2",
+      "albumId": "53a88bd9-69d6-4cae-8b98-4ff9797c3687",
+      "lng": 16.37,
+      "lat": 48.2,
+      "src": "/media/82ab5eb7-30e7-4b88-8b87-8efae02ccde2/thumbnail?sig=st9x9b9Zu99ePBJIvS9Ec4KecQG7F318xgi66U2x6NQ&size=sm&v=none",
+      "isVideo": false
+    }
+  ],
+  "albums": [
+    {
+      "id": "53a88bd9-69d6-4cae-8b98-4ff9797c3687",
+      "name": "Fixture album",
+      "slug": "fixture-album",
+      "city": "Vienna",
+      "country": "Austria",
+      "photoCount": 1,
+      "lat": 48.2,
+      "lng": 16.37,
+      "photos": [
+        {
+          "id": "82ab5eb7-30e7-4b88-8b87-8efae02ccde2",
+          "src": "/media/82ab5eb7-30e7-4b88-8b87-8efae02ccde2/thumbnail?sig=st9x9b9Zu99ePBJIvS9Ec4KecQG7F318xgi66U2x6NQ&size=sm&v=none"
+        }
+      ]
+    }
+  ]
+}

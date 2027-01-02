@@ -1,0 +1,35 @@
+{
+  "id": "dd882fb8-beaf-434f-9a41-1c1749e73eba",
+  "name": "Fixtures",
+  "slug": "fixtures",
+  "description": "For tests",
+  "visibility": "public",
+  "bannerUrl": null,
+  "albums": [
+    {
+      "id": "53a88bd9-69d6-4cae-8b98-4ff9797c3687",
+      "name": "Fixture album",
+      "slug": "fixture-album",
+      "eventDate": "2026-06-20T00:00:00.000Z",
+      "location": "Vienna, Austria",
+      "previews": [
+        {
+          "id": "82ab5eb7-30e7-4b88-8b87-8efae02ccde2",
+          "src": "/media/82ab5eb7-30e7-4b88-8b87-8efae02ccde2/thumbnail?sig=st9x9b9Zu99ePBJIvS9Ec4KecQG7F318xgi66U2x6NQ&size=sm&v=none",
+          "ratio": 1.3333333333333333,
+          "blurDataURL": null
+        }
+      ],
+      "photoCount": 1,
+      "lastActivityAt": "2027-01-02T14:54:21.676Z",
+      "visibility": "public",
+      "folder": {
+        "name": "Fixtures",
+        "slug": "fixtures"
+      },
+      "isMember": true,
+      "isAdmin": false
+    }
+  ],
+  "canEdit": false
+}

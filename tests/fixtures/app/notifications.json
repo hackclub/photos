@@ -1,0 +1,37 @@
+[
+  {
+    "key": "mention",
+    "label": "Tagged in photos",
+    "enabled": false
+  },
+  {
+    "key": "comment_on_upload",
+    "label": "Comments on your uploads",
+    "enabled": true
+  },
+  {
+    "key": "comment_on_mention",
+    "label": "Comments on photos you are in",
+    "enabled": true
+  },
+  {
+    "key": "reply_to_comment",
+    "label": "Replies to your comments",
+    "enabled": true
+  },
+  {
+    "key": "like_on_upload",
+    "label": "Likes on your uploads",
+    "enabled": true
+  },
+  {
+    "key": "like_on_mention",
+    "label": "Likes on photos you are in",
+    "enabled": false
+  },
+  {
+    "key": "comment_like",
+    "label": "Likes on your comments",
+    "enabled": true
+  }
+]

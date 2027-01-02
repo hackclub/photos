@@ -1,7 +1,7 @@
 import { ensure } from "@/server/errors";
 import { publicRoute } from "@/server/http";
 import { isFromSlack } from "@/server/slack/api";
-import { publishHome, setPreference } from "@/server/slack/preferences";
+import { publishHome, setSlackPreference } from "@/server/slack/preferences";
 
 const MAX_BYTES = 1024 * 1024;
 
@@ -24,7 +24,7 @@ export const POST = publicRoute("Slack request", async ({ request }) => {
   const action = payload.type === "block_actions" && payload.actions?.[0];
   if (action?.action_id === "slack_notification_toggle") {
     // Turning it off selects nothing, so only the block says which one it is.
-    await setPreference(
+    await setSlackPreference(
       payload.user.id,
       action.block_id,
       Boolean(action.selected_options?.length),

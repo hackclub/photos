@@ -3,6 +3,8 @@ import { getUserDisplayName } from "@/lib/user-display";
 import { inBackground } from "@/server/background";
 import { db } from "@/server/db";
 import { media, mediaComments, mediaMentions, users } from "@/server/db/schema";
+import { logger } from "@/server/logger";
+import { push } from "@/server/push";
 import { type PersonalCategory, pickRecipients } from "./preferences";
 import { enqueue } from "./queue";
 
@@ -63,6 +65,13 @@ async function tell(happening: Happening) {
   for (const [recipientUserId, category] of recipients) {
     await enqueue({ ...shared, recipientUserId, category, actionKey });
   }
+  // Slack waits for a quiet moment. A phone hears it right away.
+  await push([...recipients], {
+    actor: getUserDisplayName(actor),
+    album: item.event.name,
+    mediaId,
+    comment: comment?.content,
+  }).catch((error) => logger.error("Sending to phones failed", error));
   if (happening.feedFollowsPeople && recipients.size === 0) return;
   if (item.event.visibility === "unlisted" || item.blurStatus) return;
   await enqueue({

@@ -1,0 +1,11 @@
+[
+  {
+    "id": "03d97b36-eeb9-4343-bf7a-8df1d72f009d",
+    "mediaId": "82ab5eb7-30e7-4b88-8b87-8efae02ccde2",
+    "filename": "fixture.jpg",
+    "width": 4000,
+    "height": 3000,
+    "album": "Fixture album",
+    "slug": "fixture-album"
+  }
+]

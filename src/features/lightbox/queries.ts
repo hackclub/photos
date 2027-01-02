@@ -78,9 +78,9 @@ async function findComments(viewer: Viewer | null, mediaId: string) {
   const user = { columns: publicUserColumns } as const;
   const extras = {
     likeCount:
-      sql<number>`(select count(*) from ${commentLikes} l where l.comment_id = ${mediaComments.id})`
-        .mapWith(Number)
-        .as("like_count"),
+      sql<number>`(select count(*)::int from ${commentLikes} l where l.comment_id = ${mediaComments.id})`.as(
+        "like_count",
+      ),
     hasLiked:
       sql<boolean>`exists (select 1 from ${commentLikes} l where l.comment_id = ${mediaComments.id} and l.user_id = ${viewer?.id ?? null}::uuid)`.as(
         "has_liked",

@@ -2,6 +2,7 @@ import {
   type AnyPgColumn,
   bigint,
   boolean,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -65,6 +66,24 @@ export const apiKeys = pgTable("api_keys", {
   isAdmin: boolean("is_admin").notNull().default(false),
   createdAt: now("created_at"),
 });
+
+/** Phones with the app that are signed in. Deleting a row signs one out. */
+export const appSessions = pgTable(
+  "app_sessions",
+  {
+    id: id(),
+    /** A hash. The token itself only exists on the phone. */
+    token: text("token").notNull().unique(),
+    userId: belongsTo("user_id", () => users.id),
+    device: text("device").notNull(),
+    pushToken: text("push_token").unique(),
+    /** Apps run from Xcode get their messages from another server. */
+    pushSandbox: boolean("push_sandbox").notNull().default(false),
+    lastUsedAt: now("last_used_at"),
+    createdAt: now("created_at"),
+  },
+  (t) => [index("app_sessions_user_idx").on(t.userId)],
+);
 
 export const dataExports = pgTable("data_exports", {
   id: id(),
