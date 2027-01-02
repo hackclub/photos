@@ -1,85 +1,56 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import { rateLimitBuckets } from "@/server/db/schema";
-import { logger } from "./logger";
+import { AppError, fail } from "@/server/errors";
+import { logger } from "@/server/logger";
 
-export interface RateLimitConfig {
+type Options = {
   limit: number;
+  /** In seconds. */
   window: number;
-  failOpen?: boolean;
-}
-
-function shouldFailOpen(config: RateLimitConfig): boolean {
-  if (typeof config.failOpen === "boolean") return config.failOpen;
-  return process.env.RATE_LIMIT_FAIL_OPEN === "true";
-}
+  message?: string | ((minutesLeft: number) => string);
+};
 
 /**
- * Fixed-window rate limiter backed by `rate_limit_buckets`.
- * For high-volume public routes, prefer Vercel Firewall / WAF rate limiting
- * at the edge before requests invoke functions.
- * Expired rows are pruned by `/api/cron/derivatives`.
+ * Fixed windows in Postgres. Throws when the limit is reached, or when the
+ * database can't tell. Expired rows are removed by the derivatives cron.
  */
-export async function rateLimit(
-  identifier: string,
-  config: RateLimitConfig,
-): Promise<{
-  success: boolean;
-  remaining: number;
-  resetAt: number;
-  backendAvailable: boolean;
-}> {
-  const nowMs = Date.now();
-  const windowMs = Math.max(1000, config.window * 1000);
-  const windowBucket = Math.floor(nowMs / windowMs);
-  const computedResetAt = (windowBucket + 1) * windowMs;
-  const expiresAt = new Date(computedResetAt);
-  const key = `${identifier}:${windowBucket}`;
-
+export async function enforceRateLimit(
+  name: string,
+  { limit, window, message = "Too many requests. Try again later." }: Options,
+) {
+  const windowMs = window * 1000;
+  const bucket = Math.floor(Date.now() / windowMs);
+  const expiresAt = new Date((bucket + 1) * windowMs);
+  let count: number;
   try {
     const [row] = await db
       .insert(rateLimitBuckets)
-      .values({ key, count: 1, expiresAt })
+      .values({ key: `${name}:${bucket}`, count: 1, expiresAt })
       .onConflictDoUpdate({
         target: rateLimitBuckets.key,
-        set: {
-          count: sql`${rateLimitBuckets.count} + 1`,
-          expiresAt,
-        },
+        set: { count: sql`${rateLimitBuckets.count} + 1` },
       })
       .returning({ count: rateLimitBuckets.count });
-
-    const count = Number(row?.count ?? 1);
-    if (count > config.limit) {
-      return {
-        success: false,
-        remaining: 0,
-        resetAt: computedResetAt,
-        backendAvailable: true,
-      };
-    }
-
-    return {
-      success: true,
-      remaining: config.limit - count,
-      resetAt: computedResetAt,
-      backendAvailable: true,
-    };
-  } catch (err) {
-    logger.error("[rate-limit] database error:", err);
-    if (shouldFailOpen(config)) {
-      return {
-        success: true,
-        remaining: config.limit,
-        resetAt: computedResetAt,
-        backendAvailable: false,
-      };
-    }
-    return {
-      success: false,
-      remaining: 0,
-      resetAt: computedResetAt,
-      backendAvailable: false,
-    };
+    count = row.count;
+  } catch (error) {
+    logger.error("Rate limit check failed", error);
+    if (process.env.RATE_LIMIT_FAIL_OPEN === "true") return;
+    fail("This isn't working right now. Try again later.", 503);
   }
+  if (count <= limit) return;
+  const minutes = Math.ceil((expiresAt.getTime() - Date.now()) / 60_000);
+  throw new AppError(
+    typeof message === "string" ? message : message(minutes),
+    429,
+  );
+}
+
+/** Who to count a request against when nobody is signed in. */
+export function clientIp(headers: Headers) {
+  // Vercel isn't Cloudflare: there, anyone can send cf-connecting-ip.
+  const cloudflare = process.env.VERCEL
+    ? null
+    : headers.get("cf-connecting-ip")?.trim();
+  return cloudflare || headers.get("x-real-ip")?.trim() || "anonymous";
 }

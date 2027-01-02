@@ -1,15 +1,16 @@
-import { count, eq, inArray, sql } from "drizzle-orm";
-import { getMediaThumbnailUrl } from "@/lib/media-urls";
+import "server-only";
+import { and, count, eq, max, sql } from "drizzle-orm";
+import { bannerUrl, mediaThumbnailUrl } from "@/lib/media-urls";
 import { readBlurDataURL } from "@/lib/placeholder";
 import {
-  can,
-  getAccessibleEventIds,
-  getUserContext,
-} from "@/server/auth/policy";
-import { getSession } from "@/server/auth/session";
+  canCreateEvents,
+  canManageEvent,
+  eventVisibleTo,
+  seriesVisibleTo,
+} from "@/server/auth/permissions";
+import type { Viewer } from "@/server/auth/viewer";
 import { db } from "@/server/db";
 import { eventParticipants, media } from "@/server/db/schema";
-import { getAssetProxyUrl } from "@/server/media/storage";
 import { compareAlbums } from "./album-order";
 
 export type AlbumPreview = {
@@ -27,9 +28,7 @@ export type AlbumCard = {
   slug: string;
   eventDate: string | null;
   location: string | null;
-  cover: string | null;
-  coverBlurDataURL?: string | null;
-  /** The cover, then a few more to flip through. */
+  /** The cover first, then a few more to flip through. */
   previews: AlbumPreview[];
   photoCount: number;
   lastActivityAt: string | null;
@@ -44,187 +43,143 @@ export type FolderCard = {
   name: string;
   slug: string;
   description: string | null;
-  cover: string | null;
-  coverBlurDataURL?: string | null;
   previews: AlbumPreview[];
   albumCount: number;
 };
 
 const PREVIEWS = 5;
 
-/** The newest viewable photos of each album, newest first. */
+/** The newest photos of each album that aren't under review. */
 export async function latestPhotosByEvent(eventIds: string[], most = PREVIEWS) {
-  const byEvent = new Map<string, AlbumPreview[]>();
-  if (eventIds.length === 0) return byEvent;
-  const rows = (await db.execute(sql`
-    select p.* from unnest(array[${sql.join(
-      eventIds.map((id) => sql`${id}`),
-      sql`, `,
-    )}]::uuid[]) as e(id)
-    cross join lateral (
-      select m.id, m.event_id, m.blur_status, m.width, m.height,
-        m.metadata->>'blurDataURL' as blur_data_url,
-        m.metadata->>'placeholderTag' as placeholder_tag
-      from ${media} m
-      where m.event_id = e.id
-        and m.mime_type like 'image/%'
-        and (m.blur_status is null or m.blur_status <> 'pending')
-      order by m.uploaded_at desc
-      limit ${most}
-    ) p
-  `)) as unknown as {
+  if (eventIds.length === 0) return new Map<string, AlbumPreview[]>();
+  const rows = await db.execute<{
     id: string;
     event_id: string;
     blur_status: string | null;
     width: number | null;
     height: number | null;
-    blur_data_url: string | null;
-    placeholder_tag: string | null;
-  }[];
-  for (const row of rows) {
-    const list = byEvent.get(row.event_id) ?? [];
-    list.push({
-      id: row.id,
-      src: getMediaThumbnailUrl(row.id, "sm", null, row.blur_status ?? "none"),
-      ratio: row.width && row.height ? row.width / row.height : undefined,
-      blurDataURL: readBlurDataURL(
-        {
-          blurDataURL: row.blur_data_url,
-          placeholderTag: row.placeholder_tag,
-        },
-        row.blur_status,
+    preview: unknown;
+  }>(sql`
+    select p.* from unnest(${sql.param(eventIds)}::uuid[]) as e(id)
+    cross join lateral (
+      select m.id, m.event_id, m.blur_status, m.width, m.height,
+        jsonb_build_object(
+          'blurDataURL', m.metadata->'blurDataURL',
+          'placeholderTag', m.metadata->'placeholderTag'
+        ) as preview
+      from ${media} m
+      where m.event_id = e.id
+        and m.mime_type like 'image/%'
+        and m.blur_status is distinct from 'pending'
+      order by m.uploaded_at desc nulls last
+      limit ${most}
+    ) p`);
+  const byEvent = Map.groupBy([...rows], (row) => row.event_id);
+  return new Map(
+    [...byEvent].map(([eventId, photos]) => [
+      eventId,
+      photos.map(
+        (photo): AlbumPreview => ({
+          id: photo.id,
+          src: mediaThumbnailUrl(photo.id, "sm", photo.blur_status),
+          ratio:
+            photo.width && photo.height
+              ? photo.width / photo.height
+              : undefined,
+          blurDataURL: readBlurDataURL(photo.preview, photo.blur_status),
+        }),
       ),
-    });
-    byEvent.set(row.event_id, list);
-  }
-  return byEvent;
-}
-
-export async function getAlbumsAndFolders(): Promise<{
-  albums: AlbumCard[];
-  folders: FolderCard[];
-  canCreate: boolean;
-}> {
-  const session = await getSession();
-  const ctx = await getUserContext(session?.id);
-  if (ctx?.isBanned) return { albums: [], folders: [], canCreate: false };
-
-  const allEvents = await db.query.events.findMany({
-    with: { series: true },
-  });
-  const accessible = await getAccessibleEventIds(ctx?.id, allEvents);
-  const events = allEvents.filter((event) => accessible.has(event.id));
-  const eventIds = events.map((event) => event.id);
-
-  const [counts, memberships, latest] = await Promise.all([
-    eventIds.length
-      ? db
-          .select({
-            eventId: media.eventId,
-            value: count(),
-            lastActivityAt: sql<string | null>`max(${media.uploadedAt})`,
-          })
-          .from(media)
-          .where(inArray(media.eventId, eventIds))
-          .groupBy(media.eventId)
-      : Promise.resolve([]),
-    ctx
-      ? db
-          .select({ eventId: eventParticipants.eventId })
-          .from(eventParticipants)
-          .where(eq(eventParticipants.userId, ctx.id))
-      : Promise.resolve([]),
-    latestPhotosByEvent(eventIds),
-  ]);
-  const countMap = new Map(counts.map((row) => [row.eventId, row.value]));
-  const activityMap = new Map(
-    counts.map((row) => [
-      row.eventId,
-      row.lastActivityAt ? new Date(row.lastActivityAt).toISOString() : null,
     ]),
   );
-  const memberSet = new Set(memberships.map((row) => row.eventId));
+}
 
-  const adminEventIds = new Set<string>();
-  if (ctx) {
-    for (const admin of ctx.eventAdmins) adminEventIds.add(admin.eventId);
-    for (const event of events) {
-      if (
-        ctx.isGlobalAdmin ||
-        ctx.seriesAdmins.some((admin) => admin.seriesId === event.seriesId)
-      ) {
-        adminEventIds.add(event.id);
-      }
-    }
-  }
+export const placeOf = (event: {
+  locationCity: string | null;
+  locationCountry: string | null;
+  location: string | null;
+}) =>
+  [event.locationCity, event.locationCountry].filter(Boolean).join(", ") ||
+  event.location;
 
-  const previewsFor = (event: (typeof events)[number]): AlbumPreview[] => {
-    const photos = latest.get(event.id) ?? [];
-    return event.bannerS3Key
-      ? [
-          { src: getAssetProxyUrl("event-banner", event.id, true) },
-          ...photos.slice(0, PREVIEWS - 1),
-        ]
-      : photos;
-  };
+/** Every album and folder this person may open, or those of one member. */
+export async function getAlbumsAndFolders(
+  viewer: Viewer | null,
+  { memberId }: { memberId?: string } = {},
+) {
+  const joinedBy = (userId: string) =>
+    db
+      .select({ id: eventParticipants.eventId })
+      .from(eventParticipants)
+      .where(eq(eventParticipants.userId, userId));
+  const events = await db.query.events.findMany({
+    where: (event, { inArray }) =>
+      and(
+        eventVisibleTo(viewer),
+        memberId ? inArray(event.id, joinedBy(memberId)) : undefined,
+      ),
+    with: { series: { columns: { name: true, slug: true } } },
+  });
+  const [stats, joined, photos, series] = await Promise.all([
+    db
+      .select({
+        eventId: media.eventId,
+        photoCount: count(),
+        lastActivityAt: max(media.uploadedAt),
+      })
+      .from(media)
+      .groupBy(media.eventId),
+    viewer ? joinedBy(viewer.id) : [],
+    latestPhotosByEvent(events.map((event) => event.id)),
+    memberId
+      ? []
+      : db.query.series.findMany({ where: () => seriesVisibleTo(viewer) }),
+  ]);
+  const statsOf = new Map(stats.map((row) => [row.eventId, row]));
+  const joinedIds = new Set(joined.map((row) => row.id));
 
-  const albums: AlbumCard[] = events
-    .map((event) => ({ event, previews: previewsFor(event) }))
-    .map(({ event, previews }) => ({
-      id: event.id,
-      name: event.name,
-      slug: event.slug,
-      eventDate: event.eventDate ? event.eventDate.toISOString() : null,
-      location:
-        [event.locationCity, event.locationCountry]
-          .filter(Boolean)
-          .join(", ") || event.location,
-      cover: previews[0]?.src ?? null,
-      coverBlurDataURL: previews[0]?.blurDataURL ?? null,
-      previews,
-      photoCount: countMap.get(event.id) ?? 0,
-      lastActivityAt: activityMap.get(event.id) ?? null,
-      visibility: event.visibility,
-      folder: event.series
-        ? { name: event.series.name, slug: event.series.slug }
-        : null,
-      isMember: memberSet.has(event.id),
-      isAdmin: adminEventIds.has(event.id),
-    }))
+  const albums = events
+    .map((event): AlbumCard => {
+      const banner = event.bannerS3Key
+        ? [{ src: bannerUrl("event-banner", event.id, true) }]
+        : [];
+      const { photoCount = 0, lastActivityAt } = statsOf.get(event.id) ?? {};
+      return {
+        id: event.id,
+        name: event.name,
+        slug: event.slug,
+        eventDate: event.eventDate?.toISOString() ?? null,
+        location: placeOf(event),
+        previews: [...banner, ...(photos.get(event.id) ?? [])].slice(
+          0,
+          PREVIEWS,
+        ),
+        photoCount,
+        lastActivityAt: lastActivityAt?.toISOString() ?? null,
+        visibility: event.visibility,
+        folder: event.series,
+        isMember: joinedIds.has(event.id),
+        isAdmin: canManageEvent(viewer, event),
+      };
+    })
     .sort(compareAlbums);
 
-  const allSeries = await db.query.series.findMany();
-  const visibleSeries = (
-    await Promise.all(
-      allSeries.map(async (item) =>
-        (await can(ctx, "view", "series", item)) ? item : null,
-      ),
-    )
-  ).filter((item): item is (typeof allSeries)[number] => item !== null);
-
-  const folders: FolderCard[] = visibleSeries.map((item) => {
-    const inside = albums.filter((album) => album.folder?.slug === item.slug);
-    // One print from each album, so a folder looks like what's inside it.
-    const previews: AlbumPreview[] = [
-      ...(item.bannerS3Key
-        ? [{ src: getAssetProxyUrl("series-banner", item.id) }]
-        : []),
-      ...inside.flatMap((album) => album.previews.slice(0, 1)),
-    ].slice(0, PREVIEWS);
+  const folders = series.map((folder): FolderCard => {
+    const inside = albums.filter((album) => album.folder?.slug === folder.slug);
+    const banner = folder.bannerS3Key
+      ? [{ src: bannerUrl("series-banner", folder.id) }]
+      : [];
     return {
-      id: item.id,
-      name: item.name,
-      slug: item.slug,
-      description: item.description,
-      cover: previews[0]?.src ?? null,
-      coverBlurDataURL: previews[0]?.blurDataURL ?? null,
-      previews,
+      id: folder.id,
+      name: folder.name,
+      slug: folder.slug,
+      description: folder.description,
+      // One print from each album, so a folder looks like what's inside it.
+      previews: [
+        ...banner,
+        ...inside.flatMap((album) => album.previews.slice(0, 1)),
+      ].slice(0, PREVIEWS),
       albumCount: inside.length,
     };
   });
-
-  const canCreate = Boolean(
-    ctx && (ctx.isGlobalAdmin || ctx.seriesAdmins.length > 0),
-  );
-  return { albums, folders, canCreate };
+  return { albums, folders, canCreate: canCreateEvents(viewer) };
 }

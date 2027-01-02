@@ -1,56 +1,30 @@
 import { eq } from "drizzle-orm";
-import { type NextRequest, NextResponse } from "next/server";
-import { toPublicUser } from "@/lib/user-display";
+import { redirect } from "next/navigation";
+import { authorizeUrl } from "@/server/auth/hack-club";
 import {
   createOAuthState,
   createSession,
-  normalizeCallbackUrl,
+  safeCallbackUrl,
 } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { users } from "@/server/db/schema";
+import { publicRoute } from "@/server/http";
 
-// Local development only: DEV_LOGIN=true signs in as the seeded admin
-// (scripts/seed-dev.mjs) without going through Hack Club Auth.
-async function devLogin(request: NextRequest) {
-  const admin = await db.query.users.findFirst({
-    where: eq(users.hackclubId, "dev-admin"),
-  });
-  if (!admin) return null;
-  await createSession({
-    ...toPublicUser(admin),
-    id: admin.id,
-    email: admin.email,
-    hackclubId: admin.hackclubId,
-    isGlobalAdmin: admin.isGlobalAdmin,
-    isBanned: admin.isBanned,
-    slackId: admin.slackId,
-  });
-  const callbackUrl = normalizeCallbackUrl(
-    request.nextUrl.searchParams.get("callbackUrl"),
-  );
-  return NextResponse.redirect(
-    new URL(callbackUrl, process.env.NEXTAUTH_URL ?? request.nextUrl.origin),
-  );
-}
+/** Signs in as the seeded admin, so nobody needs OAuth keys to run this. */
+const canSkipLogin =
+  process.env.DEV_LOGIN === "true" && process.env.NODE_ENV !== "production";
 
-export async function GET(request: NextRequest) {
-  if (
-    process.env.DEV_LOGIN === "true" &&
-    process.env.NODE_ENV !== "production"
-  ) {
-    const response = await devLogin(request);
-    if (response) return response;
+export const GET = publicRoute("Starting a sign-in", async ({ request }) => {
+  const callbackUrl = request.nextUrl.searchParams.get("callbackUrl");
+  const admin =
+    canSkipLogin &&
+    (await db.query.users.findFirst({
+      where: eq(users.hackclubId, "dev-admin"),
+      columns: { id: true },
+    }));
+  if (admin) {
+    await createSession(admin.id);
+    redirect(safeCallbackUrl(callbackUrl));
   }
-
-  const searchParams = request.nextUrl.searchParams;
-  const state = await createOAuthState(searchParams.get("callbackUrl"));
-  const params = new URLSearchParams({
-    client_id: process.env.HACKCLUB_CLIENT_ID!,
-    redirect_uri: `${process.env.NEXTAUTH_URL}/api/auth/callback`,
-    response_type: "code",
-    scope: "email name slack_id verification_status",
-    state,
-  });
-  const authUrl = `https://account.hackclub.com/oauth/authorize?${params.toString()}`;
-  return NextResponse.redirect(authUrl);
-}
+  redirect(authorizeUrl(await createOAuthState(callbackUrl)));
+});

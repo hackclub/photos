@@ -1,10 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import {
-  GetObjectCommand,
-  HeadObjectCommand,
-  UploadPartCommand,
-} from "@aws-sdk/client-s3";
 import { and, eq, gt, lte, sql } from "drizzle-orm";
+import { forEachLimit } from "@/lib/concurrency";
 import { db } from "@/server/db";
 import {
   dataExports,
@@ -18,10 +14,11 @@ import {
   abortMultipartUpload,
   completeMultipartUpload,
   createMultipartUpload,
-  deleteFromS3,
-  getSignedOriginalUrl,
-  S3_BUCKET_NAME,
-  s3Client,
+  deleteObject,
+  getObject,
+  headObject,
+  signDownload,
+  uploadPart,
 } from "@/server/media/storage";
 import {
   type Layout,
@@ -55,23 +52,6 @@ export type ZipSource = Pick<
   "id" | "key" | "path" | "date" | "ours"
 >;
 type Build = typeof zipBuilds.$inferSelect;
-
-/** Runs `work` on everything, a few at a time. */
-async function each<T>(
-  list: T[],
-  atOnce: number,
-  work: (item: T, index: number) => Promise<void>,
-) {
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(atOnce, list.length) }, async () => {
-      while (next < list.length) {
-        const index = next++;
-        await work(list[index], index);
-      }
-    }),
-  );
-}
 
 function fingerprintOf(scope: string, files: ZipSource[]) {
   const hash = createHash("sha256").update(scope);
@@ -136,23 +116,10 @@ export async function startZip({
 async function plan(build: Build) {
   const found: (StoredZipFile | null)[] = build.files.map(() => null);
   const missing: string[] = [];
-  await each(build.files, 48, async (file, index) => {
-    try {
-      const head = await s3Client.send(
-        new HeadObjectCommand({ Bucket: S3_BUCKET_NAME, Key: file.key }),
-      );
-      found[index] = {
-        ...file,
-        size: head.ContentLength ?? 0,
-        etag: head.ETag,
-      };
-    } catch (error) {
-      const status = (error as { $metadata?: { httpStatusCode?: number } })
-        .$metadata?.httpStatusCode;
-      // Anything else is storage having a moment, not a photo that's gone.
-      if (status !== 404) throw error;
-      missing.push(file.id);
-    }
+  await forEachLimit(build.files, 48, async (file, index) => {
+    const head = await headObject(file.key);
+    if (head) found[index] = { ...file, ...head };
+    else missing.push(file.id);
   });
   if (missing.length > 0) {
     logger.error({ zip: build.id, missing }, "photos missing from storage");
@@ -215,15 +182,11 @@ function reader(
   signal: AbortSignal,
 ) {
   const ask = (file: StoredZipFile, start: number, end: number) => {
-    const answer = s3Client.send(
-      new GetObjectCommand({
-        Bucket: S3_BUCKET_NAME,
-        Key: file.key,
-        IfMatch: file.etag,
-        Range: `bytes=${start}-${end - 1}`,
-      }),
-      { abortSignal: signal },
-    );
+    const answer = getObject(file.key, {
+      IfMatch: file.etag,
+      Range: `bytes=${start}-${end - 1}`,
+      signal,
+    });
     // It may fail before anyone is waiting for it.
     answer.catch(() => {});
     return answer;
@@ -286,19 +249,11 @@ async function makePiece(
   const etags: Record<number, string> = {};
   const crcs: Record<number, number> = {};
   const upload = async (part: number, body: Buffer) => {
-    const { ETag } = await s3Client.send(
-      new UploadPartCommand({
-        Bucket: S3_BUCKET_NAME,
-        Key: build.s3Key,
-        UploadId: build.uploadId,
-        PartNumber: part + 1,
-        Body: body,
-        ContentLength: body.length,
-      }),
-      { abortSignal: stop.signal },
+    etags[part] = await uploadPart(
+      { key: build.s3Key, uploadId: build.uploadId, partNumber: part + 1 },
+      body,
+      stop.signal,
     );
-    if (!ETag) throw new Error("Storage didn't confirm a part");
-    etags[part] = ETag;
   };
   const queue = async (part: number, body: Buffer) => {
     while (uploads.size >= UPLOADS) await Promise.race(uploads);
@@ -369,12 +324,6 @@ async function finish(
     ...done.map((piece) => piece.etags),
     lastEtags,
   );
-  const sizeInStorage = async () =>
-    (
-      await s3Client.send(
-        new HeadObjectCommand({ Bucket: S3_BUCKET_NAME, Key: build.s3Key }),
-      )
-    ).ContentLength;
   try {
     await completeMultipartUpload(
       build.s3Key,
@@ -385,7 +334,8 @@ async function finish(
     );
   } catch (error) {
     // Maybe it worked the time before, and only the answer got lost.
-    if ((await sizeInStorage().catch(() => null)) !== total) throw error;
+    const stored = await headObject(build.s3Key).catch(() => null);
+    if (stored?.size !== total) throw error;
   }
   const now = new Date();
   await db
@@ -407,7 +357,7 @@ async function finish(
 /** Files we only wrote to put them in the zip. */
 async function removeOurs(build: Pick<Build, "files">) {
   for (const file of build.files) {
-    if (file.ours) await deleteFromS3(file.key).catch(() => {});
+    if (file.ours) await deleteObject(file.key).catch(() => {});
   }
 }
 
@@ -525,7 +475,7 @@ export async function zipLink(
     return null;
   }
   return {
-    url: await getSignedOriginalUrl(build.s3Key, {
+    url: await signDownload(build.s3Key, {
       contentType: "application/zip",
       disposition: `attachment; filename="${filename}"`,
       expiresIn: LINK_GOOD_FOR / 1000,
@@ -544,7 +494,7 @@ export async function removeZip(id: string) {
   if (build.status === "building" && build.uploadId) {
     await abortMultipartUpload(build.s3Key, build.uploadId).catch(() => {});
   }
-  await deleteFromS3(build.s3Key);
+  await deleteObject(build.s3Key);
   await removeOurs(build);
   await db.delete(zipBuilds).where(eq(zipBuilds.id, id));
 }

@@ -1,67 +1,54 @@
 import { eq } from "drizzle-orm";
-import { NextResponse } from "next/server";
-import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { users } from "@/server/db/schema";
+import { ensure } from "@/server/errors";
 import {
-  getFaceCaptureSession,
-  revokeFaceCaptureSession,
+  findCaptureSession,
+  markCaptureOpened,
+  revokeCaptureSession,
 } from "@/server/faces/capture-sessions";
+import { publicRoute, userRoute } from "@/server/http";
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ token: string }> },
-) {
-  try {
-    const { token } = await params;
-    const capture = await getFaceCaptureSession(token);
-    if (!capture) {
-      return NextResponse.json(
-        { error: "Capture link expired" },
-        { status: 404 },
-      );
-    }
-    const session = await getSession();
-    const owner = session?.id === capture.userId;
-    const account = await db.query.users.findFirst({
-      where: eq(users.id, capture.userId),
+type Params = { token: string };
+const EXPIRED = "Capture link expired";
+
+/** Both the computer and the phone ask this while the scan is going on. */
+export const GET = publicRoute<Params>(
+  "Checking a phone link",
+  async ({ params, viewer }) => {
+    const session = await findCaptureSession(params.token);
+    ensure(session, EXPIRED, 404);
+    const owner = await db.query.users.findFirst({
+      where: eq(users.id, session.userId),
       columns: { handle: true },
     });
-    return NextResponse.json({
-      status: capture.status,
-      handle: account?.handle ?? null,
-      eventName: capture.eventName,
-      mode: capture.mode,
-      expiresAt: capture.expiresAt,
-      error: capture.error,
-      ...(owner && capture.scanId ? { scanId: capture.scanId } : {}),
-    });
-  } catch {
-    return NextResponse.json(
-      { error: "Capture status unavailable" },
-      { status: 503 },
-    );
-  }
-}
+    return {
+      status: session.status,
+      handle: owner?.handle ?? null,
+      eventName: session.eventName,
+      mode: session.mode,
+      expiresAt: session.expiresAt.getTime(),
+      error: session.error,
+      // The phone isn't signed in, and has no business with this.
+      scanId: viewer?.id === session.userId ? session.scanId : undefined,
+    };
+  },
+);
 
-export async function DELETE(
-  _request: Request,
-  { params }: { params: Promise<{ token: string }> },
-) {
-  const session = await getSession();
-  if (!session?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  try {
-    const { token } = await params;
-    const revoked = await revokeFaceCaptureSession(token, session.id);
-    return revoked
-      ? NextResponse.json({ ok: true })
-      : NextResponse.json({ error: "Capture link not found" }, { status: 404 });
-  } catch {
-    return NextResponse.json(
-      { error: "Capture status unavailable" },
-      { status: 503 },
-    );
-  }
-}
+/** The phone opened the link. */
+export const POST = publicRoute<Params>(
+  "Opening a phone link",
+  async ({ params }) => {
+    ensure(await markCaptureOpened(params.token), EXPIRED, 404);
+    return { ok: true };
+  },
+);
+
+export const DELETE = userRoute<Params>(
+  "Revoking a phone link",
+  async ({ params, viewer }) => {
+    const revoked = await revokeCaptureSession(params.token, viewer.id);
+    ensure(revoked, "Capture link not found", 404);
+    return { ok: true };
+  },
+);

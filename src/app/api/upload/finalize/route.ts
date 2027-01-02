@@ -1,55 +1,113 @@
-import { type NextRequest, NextResponse } from "next/server";
-import { finalizeUpload } from "@/features/uploads/actions";
-import { collectMediaTiming } from "@/server/media/timing";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import {
+  discardUpload,
+  processUpload,
+  saveUpload,
+} from "@/features/uploads/store";
+import { toClientMedia } from "@/lib/client-media";
+import { mediaFileProblem } from "@/lib/media-files";
+import { canUploadToEvent } from "@/server/auth/permissions";
+import { db } from "@/server/db";
+import { events, media } from "@/server/db/schema";
+import { AppError, ensure } from "@/server/errors";
+import { noStore, userRoute } from "@/server/http";
+import { MAX_BUFFERED_BYTES, withFinalizeSlot } from "@/server/media/images";
+import { mediaIdFromKey, posterKey } from "@/server/media/keys";
+import { remainingStorage } from "@/server/media/quota";
+import { getObject, headObject, readBody } from "@/server/media/storage";
 
-// Finalizing decodes the original and builds its thumbnails. As a Server
-// Action it would run strictly one at a time per browser (Next dispatches them
-// serially), so a large upload queued behind itself. A route handler lets the
-// browser's own concurrency limit decide how many run in parallel.
+// A route and not a server action: those run one at a time per browser.
 export const maxDuration = 300;
 
-export async function POST(request: NextRequest) {
-  // Same-origin only: cookie-authenticated, state-changing.
-  const origin = request.headers.get("origin");
-  if (origin && new URL(origin).host !== request.headers.get("host")) {
-    return NextResponse.json(
-      { success: false, error: "Forbidden" },
-      { status: 403 },
+const body = z.object({
+  mediaId: z.guid(),
+  eventId: z.guid(),
+  key: z.string(),
+  filename: z.string().min(1).max(500),
+  mimeType: z.string().max(100),
+  exif: z.record(z.string(), z.unknown()).nullish(),
+});
+
+/** The file is in storage. Checks it, and makes it a photo in the album. */
+export const POST = userRoute("Finalizing an upload", async (input) => {
+  const { request, viewer } = input;
+  const parsed = body.safeParse(await request.json().catch(() => null));
+  ensure(parsed.success, "Invalid request");
+  const { mediaId, eventId, key, filename, mimeType, exif } = parsed.data;
+  ensure(mediaIdFromKey(key) === mediaId, "Invalid upload key");
+
+  const [album, existing] = await Promise.all([
+    db.query.events.findFirst({ where: eq(events.id, eventId) }),
+    db.query.media.findFirst({ where: eq(media.id, mediaId) }),
+  ]);
+  ensure(album, "Album not found", 404);
+  ensure(await canUploadToEvent(viewer, album), "Forbidden", 403);
+
+  const respond = (row: typeof media.$inferSelect) =>
+    Response.json(
+      {
+        item: toClientMedia({
+          ...row,
+          event: album,
+          uploadedBy: { ...viewer, preferredName: viewer.name },
+          canDelete: true,
+        }),
+      },
+      { headers: noStore },
     );
-  }
-  let body: { mediaId?: unknown; eventId?: unknown; data?: unknown };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { success: false, error: "Invalid request" },
-      { status: 400 },
+  // Trying twice, or pressing twice, doesn't make two photos.
+  if (existing) {
+    ensure(
+      existing.eventId === eventId && existing.uploadedById === viewer.id,
+      "Invalid upload",
+      403,
     );
+    return respond(existing);
   }
-  if (
-    typeof body.mediaId !== "string" ||
-    typeof body.eventId !== "string" ||
-    typeof body.data !== "object" ||
-    body.data === null
-  ) {
-    return NextResponse.json(
-      { success: false, error: "Invalid request" },
-      { status: 400 },
-    );
-  }
-  const { mediaId, eventId, data } = body;
-  const finalize = () =>
-    finalizeUpload(
-      mediaId,
-      eventId,
-      data as Parameters<typeof finalizeUpload>[2],
-      true,
-    );
-  const headers = new Headers({ "Cache-Control": "no-store" });
-  if (request.headers.get("X-Photos-Timing") === "1") {
-    const { result, header } = await collectMediaTiming(finalize);
-    if (result.success) headers.set("Server-Timing", header);
-    return NextResponse.json(result, { headers });
-  }
-  return NextResponse.json(await finalize(), { headers });
-}
+
+  const row = await withFinalizeSlot(async () => {
+    const stored = await headObject(key);
+    ensure(stored, "Upload verification failed: File not found in storage");
+    const { size } = stored;
+    try {
+      // The browser said what it is and how big, before uploading anything.
+      const problem = mediaFileProblem({
+        name: filename,
+        type: mimeType,
+        size,
+      });
+      ensure(!problem, problem ?? "");
+      ensure(
+        size <= (await remainingStorage(viewer.id)),
+        "Storage limit exceeded",
+      );
+      const isImage = mimeType.startsWith("image/");
+      const image = isImage
+        ? await processUpload(
+            mediaId,
+            await readBody((await getObject(key)).Body, MAX_BUFFERED_BYTES),
+          )
+        : undefined;
+      const poster = posterKey(mediaId);
+      return await saveUpload({
+        id: mediaId,
+        album,
+        uploadedById: viewer.id,
+        actorId: viewer.id,
+        key,
+        filename,
+        mimeType,
+        fileSize: size,
+        image,
+        clientExif: exif,
+        posterKey: !isImage && (await headObject(poster)) ? poster : null,
+      });
+    } catch (error) {
+      // Anything else may work the next time, and then the file is needed.
+      if (error instanceof AppError) await discardUpload(mediaId, key);
+      throw error;
+    }
+  });
+  return respond(row);
+});

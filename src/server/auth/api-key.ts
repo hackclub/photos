@@ -1,175 +1,51 @@
-import { and, eq, isNull } from "drizzle-orm";
-import { headers } from "next/headers";
+import { createHash } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { inBackground } from "@/server/background";
 import { db } from "@/server/db";
-import { apiKeys, users } from "@/server/db/schema";
-import { logger } from "@/server/logger";
-import { rateLimit } from "@/server/rate-limit";
-import { hashApiKey } from "./api-key-hash";
-import type { UserContext } from "./policy";
-import { getSession } from "./session";
+import { apiKeys } from "@/server/db/schema";
+import { ensure } from "@/server/errors";
+import { enforceRateLimit } from "@/server/rate-limit";
+import { getViewerById, type Viewer } from "./viewer";
 
-export function getClientIpFromHeaders(
-  headersList: Headers,
-  fallback: string = "anonymous",
-): string {
-  // Vercel isn't Cloudflare: there, anyone can send cf-connecting-ip.
-  const cfConnectingIp = headersList.get("cf-connecting-ip")?.trim();
-  if (cfConnectingIp && !process.env.VERCEL) return cfConnectingIp;
+export type ApiKeyAuth = {
+  viewer: Viewer;
+  keyId: string;
+  keyName: string | null;
+  /** An admin key only counts while its owner is a global admin. */
+  isAdmin: boolean;
+};
 
-  const xRealIp = headersList.get("x-real-ip")?.trim();
-  if (xRealIp) return xRealIp;
+const HOUR = 60 * 60;
 
-  return fallback;
-}
+/** Keys are long and random, so a plain fast hash is enough. */
+export const hashApiKey = (key: string) =>
+  createHash("sha256").update(key).digest("hex");
 
-const RATE_LIMIT_MAX_REQUESTS = 5000;
-const RATE_LIMIT_UPLOAD_MAX_REQUESTS = 1000;
-const RATE_LIMIT_ADMIN_MAX_REQUESTS = 50000;
-const RATE_LIMIT_ADMIN_UPLOAD_MAX_REQUESTS = 10000;
-const RATE_LIMIT_WINDOW_SECONDS = 60 * 60; // 1 hour
+export async function authenticateApiKey(
+  headers: Headers,
+  { upload = false } = {},
+): Promise<ApiKeyAuth> {
+  const key = /^Bearer (\S+)$/.exec(headers.get("authorization") ?? "")?.[1];
+  ensure(key, "Missing API key", 401);
 
-export async function validateApiKey(requireUpload: boolean = false) {
-  const headersList = await headers();
-  const authHeader = headersList.get("authorization");
-  if (!authHeader?.startsWith("Bearer ")) {
-    return null;
-  }
-  const key = authHeader.split(" ")[1];
-  try {
-    const apiKey = await db.query.apiKeys.findFirst({
-      where: and(
-        eq(apiKeys.key, hashApiKey(key)),
-        eq(apiKeys.isRevoked, false),
-      ),
-      with: {
-        user: {
-          columns: {
-            id: true,
-            email: true,
-            name: true,
-            preferredName: true,
-            handle: true,
-            hackclubId: true,
-            slackId: true,
-            isGlobalAdmin: true,
-            isBanned: true,
-            deletedAt: true,
-            storageLimit: true,
-          },
-        },
-      },
-    });
-    if (!apiKey) {
-      return null;
-    }
-    if (apiKey.user.isBanned || apiKey.user.deletedAt) {
-      return null;
-    }
-    if (requireUpload && !apiKey.canUpload) {
-      return null;
-    }
-
-    const isAdminApiKey = apiKey.isAdmin && apiKey.user.isGlobalAdmin;
-    const limit = isAdminApiKey
-      ? requireUpload
-        ? RATE_LIMIT_ADMIN_UPLOAD_MAX_REQUESTS
-        : RATE_LIMIT_ADMIN_MAX_REQUESTS
-      : requireUpload
-        ? RATE_LIMIT_UPLOAD_MAX_REQUESTS
-        : RATE_LIMIT_MAX_REQUESTS;
-
-    const rateLimitResult = await rateLimit(`api_key:${apiKey.id}`, {
-      limit,
-      window: RATE_LIMIT_WINDOW_SECONDS,
-      failOpen: false,
-    });
-
-    if (!rateLimitResult.success) {
-      return null;
-    }
-
-    db.update(apiKeys)
-      .set({
-        lastUsedAt: new Date(),
-      })
-      .where(eq(apiKeys.id, apiKey.id))
-      .catch((err) => logger.error("Failed to update API key stats:", err));
-    return {
-      user: apiKey.user,
-      apiKeyId: apiKey.id,
-      apiKeyName: apiKey.name,
-      isAdminApiKey,
-    };
-  } catch (error) {
-    logger.error("Error validating API key:", error);
-    return null;
-  }
-}
-export async function validateAdminApiKey(requireUpload: boolean = false) {
-  const auth = await validateApiKey(requireUpload);
-  if (!auth?.isAdminApiKey || !auth.user.isGlobalAdmin) return null;
-  return auth;
-}
-export function unauthorizedResponse() {
-  return Response.json(
-    {
-      error: "Unauthorized",
-      message: "Invalid, missing, or rate-limited API key",
-    },
-    { status: 401 },
-  );
-}
-export async function getUserContext(): Promise<{
-  user: UserContext | null;
-  error?: Response;
-}> {
-  const session = await getSession();
-  if (!session) {
-    return {
-      user: null,
-      error: Response.json({ error: "Unauthorized" }, { status: 401 }),
-    };
-  }
-  const user = await db.query.users.findFirst({
-    where: and(eq(users.id, session.id), isNull(users.deletedAt)),
-    columns: {
-      id: true,
-      slackId: true,
-      isGlobalAdmin: true,
-      isBanned: true,
-    },
-    with: {
-      seriesAdminRoles: {
-        columns: { seriesId: true },
-      },
-      eventAdminRoles: {
-        columns: { eventId: true },
-      },
-    },
+  const row = await db.query.apiKeys.findFirst({
+    where: and(eq(apiKeys.key, hashApiKey(key)), eq(apiKeys.isRevoked, false)),
   });
-  if (!user) {
-    return {
-      user: null,
-      error: Response.json({ error: "Unauthorized" }, { status: 401 }),
-    };
-  }
-  if (user.isBanned) {
-    return {
-      user: null,
-      error: Response.json(
-        { error: "Forbidden", message: "User is banned" },
-        { status: 403 },
-      ),
-    };
-  }
-  return {
-    user: {
-      id: user.id,
-      slackId: user.slackId,
-      isGlobalAdmin: user.isGlobalAdmin,
-      isBanned: user.isBanned || false,
-      seriesAdmins: user.seriesAdminRoles,
-      eventAdmins: user.eventAdminRoles,
-    },
-  };
+  const viewer = row && (await getViewerById(row.userId));
+  ensure(viewer && !viewer.isBanned, "Invalid API key", 401);
+  ensure(!upload || row.canUpload, "This API key can't upload", 403);
+
+  const isAdmin = row.isAdmin && viewer.isGlobalAdmin;
+  await enforceRateLimit(`api_key:${row.id}`, {
+    limit: (upload ? 1_000 : 5_000) * (isAdmin ? 10 : 1),
+    window: HOUR,
+  });
+
+  inBackground("Updating API key usage", () =>
+    db
+      .update(apiKeys)
+      .set({ lastUsedAt: new Date() })
+      .where(eq(apiKeys.id, row.id)),
+  );
+  return { viewer, keyId: row.id, keyName: row.name, isAdmin };
 }

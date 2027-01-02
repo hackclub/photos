@@ -1,126 +1,46 @@
-import { and, desc, eq, ilike, or } from "drizzle-orm";
-import type { NextRequest } from "next/server";
-import { APP_URL } from "@/lib/constants";
-import { unauthorizedResponse, validateApiKey } from "@/server/auth/api-key";
+import { z } from "zod";
+import { albumInput } from "@/features/albums/input";
+import { getApiEvent, listApiEvents } from "@/features/api/albums";
+import { parseBody, parseList } from "@/features/api/list";
+import { auditLog } from "@/server/audit";
 import { db } from "@/server/db";
 import { events } from "@/server/db/schema";
-import { logger } from "@/server/logger";
-export async function GET(req: NextRequest) {
-  const auth = await validateApiKey();
-  if (!auth) {
-    return unauthorizedResponse();
-  }
-  const searchParams = req.nextUrl.searchParams;
-  const page = parseInt(searchParams.get("page") || "1", 10);
-  const limit = Math.min(parseInt(searchParams.get("limit") || "20", 10), 50);
-  const offset = (page - 1) * limit;
-  const search = searchParams.get("search");
-  try {
-    const conditions = auth.isAdminApiKey
-      ? []
-      : [eq(events.visibility, "public")];
-    if (search) {
-      conditions.push(
-        or(
-          ilike(events.name, `%${search}%`),
-          ilike(events.description, `%${search}%`),
-          ilike(events.location, `%${search}%`),
-        )!,
-      );
-    }
-    const publicEvents = await db
-      .select({
-        id: events.id,
-        name: events.name,
-        slug: events.slug,
-        description: events.description,
-        bannerS3Key: events.bannerS3Key,
-        eventDate: events.eventDate,
-        location: events.location,
-        locationCity: events.locationCity,
-        latitude: events.latitude,
-        longitude: events.longitude,
-        createdAt: events.createdAt,
-      })
-      .from(events)
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(events.eventDate))
-      .limit(limit)
-      .offset(offset);
-    const eventsWithUrls = publicEvents.map((event) => {
-      const baseUrl = `${APP_URL}/api/v1/download/${event.id}`;
-      return {
-        id: event.id,
-        name: event.name,
-        slug: event.slug,
-        description: event.description,
-        bannerUrl: event.bannerS3Key ? `${baseUrl}?type=event` : null,
-        eventDate: event.eventDate,
-        location: event.location,
-        locationCity: event.locationCity,
-        latitude: event.latitude,
-        longitude: event.longitude,
-        detailUrl: `${APP_URL}/api/v1/events/${event.slug}`,
-        mediaUrl: `${APP_URL}/api/v1/media?event=${event.slug}`,
-        createdAt: event.createdAt,
-      };
-    });
-    return Response.json({
-      data: eventsWithUrls,
-      pagination: {
-        page,
-        limit,
-      },
-    });
-  } catch (error) {
-    logger.error("Error fetching events:", error);
-    return Response.json({ error: "Internal Server Error" }, { status: 500 });
-  }
-}
+import { AppError, isDuplicate } from "@/server/errors";
+import { apiAdminRoute, apiRoute } from "@/server/http";
 
-export async function POST(req: NextRequest) {
-  const auth = await validateApiKey();
-  if (!auth) return unauthorizedResponse();
-  if (!auth.isAdminApiKey || !auth.user.isGlobalAdmin) {
-    return Response.json({ error: "Forbidden" }, { status: 403 });
-  }
-  try {
-    const body = await req.json();
-    const name = String(body.name ?? "").trim();
-    const slug = String(body.slug ?? "").trim();
-    if (!name || !/^[a-z0-9][a-z0-9-]{1,80}$/.test(slug)) {
-      return Response.json(
-        { error: "Valid name and slug are required" },
-        { status: 400 },
-      );
-    }
-    const visibility = ["public", "auth_required", "unlisted"].includes(
-      body.visibility,
-    )
-      ? body.visibility
-      : "auth_required";
+export const GET = apiRoute("Listing events", async ({ request, auth }) => {
+  const query = parseList(request, 50, {
+    search: z.string().max(200).optional(),
+  });
+  return {
+    data: await listApiEvents(auth, query),
+    pagination: query.pagination,
+  };
+});
+
+const body = albumInput.extend({
+  slug: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{1,80}$/, "Use lowercase letters and dashes"),
+});
+
+export const POST = apiAdminRoute(
+  "Creating an event",
+  async ({ request, auth }) => {
+    const input = await parseBody(request, body);
     const [event] = await db
       .insert(events)
-      .values({
-        name,
-        slug,
-        description: body.description ?? null,
-        visibility,
-        allowPublicSharing: body.allowPublicSharing ?? true,
-        requiresInvite: body.requiresInvite ?? false,
-        eventDate: body.eventDate ? new Date(body.eventDate) : null,
-        location: body.location ?? null,
-        locationCity: body.locationCity ?? null,
-        locationCountry: body.locationCountry ?? null,
-        latitude: body.latitude ?? null,
-        longitude: body.longitude ?? null,
-        seriesId: body.seriesId ?? null,
-        createdById: auth.user.id,
-      })
-      .returning();
-    return Response.json({ data: event }, { status: 201 });
-  } catch (error) {
-    logger.error("Error creating event via API:", error);
-    return Response.json({ error: "Internal Server Error" }, { status: 500 });
-  }
-}
+      .values({ ...input, createdById: auth.viewer.id })
+      .returning({ id: events.id, slug: events.slug })
+      .catch((error) => {
+        if (!isDuplicate(error)) throw error;
+        throw new AppError("An event with this slug already exists", 409);
+      });
+    await auditLog(auth.viewer.id, "create", "event", event.id, {
+      apiKeyId: auth.keyId,
+      name: input.name,
+    });
+    const data = await getApiEvent(auth, event.slug);
+    return Response.json({ data }, { status: 201 });
+  },
+);

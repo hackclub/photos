@@ -1,139 +1,73 @@
 import { eq } from "drizzle-orm";
-import { type NextRequest, NextResponse } from "next/server";
+import { redirect } from "next/navigation";
+import type { NextRequest } from "next/server";
+import { updateAccount } from "@/server/auth/account";
+import { exchangeCode, fetchIdentity } from "@/server/auth/hack-club";
 import {
   consumeOAuthState,
   createOnboardingSession,
-  createOrUpdateUser,
   createSession,
-  deleteSession,
-  exchangeCodeForToken,
-  fetchHackClubUser,
-  parseHackClubUser,
+  deleteSessions,
 } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { users } from "@/server/db/schema";
 import { logger } from "@/server/logger";
-export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams;
-  const code = searchParams.get("code");
-  const state = searchParams.get("state");
-  const error = searchParams.get("error");
-  if (error) {
-    logger.error({ error }, "OAuth error");
-    return NextResponse.redirect(
-      new URL(
-        `/auth/error?error=${encodeURIComponent(error)}`,
-        process.env.NEXTAUTH_URL,
-      ),
-    );
-  }
-  if (!code) {
-    logger.error("No code provided");
-    return NextResponse.redirect(
-      new URL("/auth/error?error=no_code", process.env.NEXTAUTH_URL),
-    );
-  }
-  const callbackUrl = await consumeOAuthState(state);
-  if (!callbackUrl) {
-    logger.error("Invalid OAuth state");
-    return NextResponse.redirect(
-      new URL("/auth/error?error=invalid_state", process.env.NEXTAUTH_URL),
-    );
-  }
-  try {
-    const { accessToken, refreshToken } = await exchangeCodeForToken(
-      code,
-      `${process.env.NEXTAUTH_URL}/api/auth/callback`,
-    );
 
-    const hackclubUser = await fetchHackClubUser(accessToken);
-    const hackclubId = hackclubUser.identity.id;
-    const _email = hackclubUser.identity.primary_email;
+const failed = (reason: string) =>
+  `/auth/error?error=${encodeURIComponent(reason)}`;
 
-    const existingUser = await db.query.users.findFirst({
-      where: eq(users.hackclubId, hackclubId),
+/** Signs them in, and says which page is next. */
+async function finishSignIn(code: string, callbackUrl: string) {
+  const identity = await fetchIdentity(await exchangeCode(code));
+  if (!identity) return failed("auth_failed");
+
+  const account = await db.query.users.findFirst({
+    where: eq(users.hackclubId, identity.hackclubId),
+  });
+  if (!account) {
+    await createOnboardingSession(identity);
+    return "/onboarding";
+  }
+
+  let user = account;
+  if (account.migrationMode && account.migratedToUserId) {
+    const target = await db.query.users.findFirst({
+      where: eq(users.id, account.migratedToUserId),
     });
-
-    if (existingUser) {
-      if (existingUser.migrationMode && existingUser.migratedToUserId) {
-        const migratedTo = await db.query.users.findFirst({
-          where: eq(users.id, existingUser.migratedToUserId),
-        });
-        if (!migratedTo || migratedTo.isBanned || migratedTo.deletedAt) {
-          await deleteSession();
-          return NextResponse.redirect(
-            new URL(
-              "/auth/error?error=migration_target_unavailable",
-              process.env.NEXTAUTH_URL,
-            ),
-          );
-        }
-        if (existingUser.migrationMode === "notify") {
-          await deleteSession();
-          const message =
-            existingUser.migrationMessage ||
-            `You have been migrated to ${migratedTo.name}${migratedTo.slackId ? ` / ${migratedTo.slackId}` : ""} / ${migratedTo.hackclubId}. Please log in with that account.`;
-          return NextResponse.redirect(
-            new URL(
-              `/auth/migrated?message=${encodeURIComponent(message)}`,
-              process.env.NEXTAUTH_URL,
-            ),
-          );
-        }
-        await createSession({
-          id: migratedTo.id,
-          email: migratedTo.email,
-          name: migratedTo.name,
-          handle: migratedTo.handle,
-          hackclubId: migratedTo.hackclubId,
-          isGlobalAdmin: migratedTo.isGlobalAdmin,
-          isBanned: migratedTo.isBanned,
-          slackId: migratedTo.slackId,
-        });
-        if (!migratedTo.handle) {
-          return NextResponse.redirect(
-            new URL("/onboarding", process.env.NEXTAUTH_URL),
-          );
-        }
-        return NextResponse.redirect(
-          new URL(callbackUrl, process.env.NEXTAUTH_URL),
-        );
-      }
-      const user = await createOrUpdateUser(
-        hackclubUser,
-        accessToken,
-        refreshToken,
-      );
-      if (user.isBanned) {
-        await deleteSession();
-        return NextResponse.redirect(
-          new URL("/banned", process.env.NEXTAUTH_URL),
-        );
-      }
-      await createSession(user);
-      if (!user.handle) {
-        return NextResponse.redirect(
-          new URL("/onboarding", process.env.NEXTAUTH_URL),
-        );
-      }
-      return NextResponse.redirect(
-        new URL(callbackUrl, process.env.NEXTAUTH_URL),
-      );
-    } else {
-      const onboardingUser = parseHackClubUser(
-        hackclubUser,
-        accessToken,
-        refreshToken,
-      );
-      await createOnboardingSession(onboardingUser);
-      return NextResponse.redirect(
-        new URL("/onboarding", process.env.NEXTAUTH_URL),
-      );
+    if (!target || target.isBanned || target.deletedAt) {
+      return failed("migration_target_unavailable");
     }
-  } catch (error) {
-    logger.error("Authentication error:", error);
-    return NextResponse.redirect(
-      new URL("/auth/error?error=auth_failed", process.env.NEXTAUTH_URL),
-    );
+    if (account.migrationMode === "notify") {
+      const message =
+        account.migrationMessage ??
+        "You have been migrated. Please log in with your other account.";
+      return `/auth/migrated?message=${encodeURIComponent(message)}`;
+    }
+    user = target;
+  } else {
+    if (account.deletedAt) return failed("account_deleted");
+    user = await updateAccount(account, identity);
   }
+  if (user.isBanned) return "/banned";
+  await createSession(user.id);
+  return user.handle ? callbackUrl : "/onboarding";
+}
+
+export async function GET(request: NextRequest) {
+  const search = request.nextUrl.searchParams;
+  const callbackUrl = await consumeOAuthState(search.get("state"));
+  const code = search.get("code");
+  const error =
+    search.get("error") ??
+    (code ? (callbackUrl ? null : "invalid_state") : "no_code");
+  let next = failed(error ?? "auth_failed");
+  await deleteSessions();
+  if (!error && code && callbackUrl) {
+    try {
+      next = await finishSignIn(code, callbackUrl);
+    } catch (reason) {
+      logger.error("Signing in failed", reason);
+    }
+  } else logger.warn(`Sign-in was refused: ${error}`);
+  redirect(next);
 }

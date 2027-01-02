@@ -1,93 +1,49 @@
-type Waiter = {
-  resolve: () => void;
-  reject: (error: Error) => void;
-  signal?: AbortSignal;
-  onAbort?: () => void;
-};
+type State = { active: number; waiting: (() => void)[] };
 
-type LimiterState = {
-  active: number;
-  waiters: Waiter[];
-};
+const globals = globalThis as { photosLimiters?: Map<string, State> };
+globals.photosLimiters ??= new Map();
+const states = globals.photosLimiters;
 
-const limiterGlobal = globalThis as typeof globalThis & {
-  __photosLimiterStates?: Map<string, LimiterState>;
-};
-
-function getLimiterState(key: string): LimiterState {
-  let states = limiterGlobal.__photosLimiterStates;
-  if (!states) {
-    states = new Map();
-    limiterGlobal.__photosLimiterStates = states;
-  }
-  const existing = states.get(key);
-  if (existing) return existing;
-
-  const state: LimiterState = { active: 0, waiters: [] };
-  states.set(key, state);
-  return state;
-}
-
+/** Runs at most `maxActive` at once, and throws when more than `maxQueued` wait. */
 export function createLimiter(
+  name: string,
   maxActive: number,
-  maxQueued: number,
-  label: string,
-  key: string,
+  maxQueued = Number.POSITIVE_INFINITY,
 ) {
-  const state = getLimiterState(`photos:${key}`);
+  const state = states.get(name) ?? { active: 0, waiting: [] };
+  states.set(name, state);
 
-  function release() {
-    state.active--;
-    while (state.waiters.length > 0) {
-      const waiter = state.waiters.shift();
-      if (!waiter || waiter.signal?.aborted) continue;
-      if (waiter.onAbort) {
-        waiter.signal?.removeEventListener("abort", waiter.onAbort);
-      }
-      state.active++;
-      waiter.resolve();
-      return;
-    }
-  }
+  return async <T>(work: () => Promise<T>): Promise<T> => {
+    if (state.active < maxActive) state.active++;
+    else if (state.waiting.length >= maxQueued) {
+      throw new Error(`${name} is busy; retry later`);
+    } else await new Promise<void>((resolve) => state.waiting.push(resolve));
 
-  async function acquire(signal?: AbortSignal) {
-    if (signal?.aborted) throw new Error(`${label} aborted`);
-    if (state.active < maxActive) {
-      state.active++;
-      return;
-    }
-    if (state.waiters.length >= maxQueued) {
-      throw new Error(`${label} is busy; retry later`);
-    }
-
-    await new Promise<void>((resolve, reject) => {
-      const waiter: Waiter = { resolve, reject, signal };
-      waiter.onAbort = () => {
-        const index = state.waiters.indexOf(waiter);
-        if (index !== -1) state.waiters.splice(index, 1);
-        reject(new Error(`${label} aborted`));
-      };
-      signal?.addEventListener("abort", waiter.onAbort, { once: true });
-      state.waiters.push(waiter);
-    });
-  }
-
-  return async function withSlot<T>(
-    operation: () => Promise<T>,
-    signal?: AbortSignal,
-  ) {
-    await acquire(signal);
     try {
-      return await operation();
+      return await work();
     } finally {
-      release();
+      // Whoever waits next takes over this place.
+      const next = state.waiting.shift();
+      if (next) next();
+      else state.active--;
     }
   };
 }
 
-export const withDirectUploadSlot = createLimiter(
-  2,
-  2,
-  "Direct upload",
-  "direct-upload",
-);
+/** Runs `work` on everything, `atOnce` at a time. */
+export async function forEachLimit<T>(
+  items: readonly T[],
+  atOnce: number,
+  work: (item: T, index: number) => Promise<void>,
+  shouldContinue = () => true,
+) {
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(atOnce, items.length) }, async () => {
+      while (next < items.length && shouldContinue()) {
+        const index = next++;
+        await work(items[index], index);
+      }
+    }),
+  );
+}

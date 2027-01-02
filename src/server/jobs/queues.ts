@@ -1,29 +1,19 @@
 import { send } from "@vercel/queue";
 import { logger } from "@/server/logger";
 
-/** Each topic needs its route listed in vercel.json, or nothing picks it up. */
-const QUEUE_TOPICS = {
-  derivatives: "photo-derivatives",
-} as const;
+/** Its route has to be listed in vercel.json, or nothing picks it up. */
+const DERIVATIVES = "photo-derivatives";
+export type DerivativeJob = { mediaId: string };
 
-export type DerivativeJobPayload = {
-  mediaId: string;
-};
-
-export async function enqueueDerivatives(
-  payload: DerivativeJobPayload,
-): Promise<boolean> {
+/** False when there's no queue, so the caller has to do it. */
+export async function enqueueDerivatives(mediaId: string) {
   if (!process.env.VERCEL) return false;
   try {
-    await send(QUEUE_TOPICS.derivatives, payload, {
-      idempotencyKey: `deriv-${payload.mediaId}`,
-    });
+    const job: DerivativeJob = { mediaId };
+    await send(DERIVATIVES, job, { idempotencyKey: `deriv-${mediaId}` });
     return true;
   } catch (error) {
-    logger.error(
-      { mediaId: payload.mediaId, error },
-      "Failed to enqueue derivative job",
-    );
+    logger.error({ mediaId, error }, "could not queue derivatives");
     return false;
   }
 }

@@ -1,41 +1,43 @@
-import { CACHET_API_URL } from "./constants";
+type Names = { handle?: string | null; preferredName?: string | null };
 
-const DEFAULT_USER_HANDLE = "New user";
+/** All it takes to show someone. Select these columns from `users`. */
+export const publicUserColumns = {
+  id: true,
+  handle: true,
+  preferredName: true,
+  slackId: true,
+} as const;
 
-export function getSlackAvatarUrl(slackId?: string | null) {
-  if (!slackId) return null;
-  return `${CACHET_API_URL}/users/${encodeURIComponent(slackId)}/r`;
-}
+export const getSlackAvatarUrl = (slackId?: string | null) =>
+  slackId
+    ? `https://cachet.dunkirk.sh/users/${encodeURIComponent(slackId)}/r`
+    : null;
 
-type DisplayableUser = {
-  handle?: string | null;
-  preferredName?: string | null;
-};
+export const getUserDisplayName = (user?: Names | null) =>
+  user?.preferredName?.trim() || user?.handle?.trim() || "New user";
 
-function getUserHandle(user?: DisplayableUser | null) {
-  const handle = user?.handle?.trim();
-  return handle || DEFAULT_USER_HANDLE;
-}
-
-export function getUserDisplayName(user?: DisplayableUser | null) {
-  const preferredName = user?.preferredName?.trim();
-  return preferredName || getUserHandle(user);
-}
-
-type PublicUserInput = DisplayableUser & {
+export type PublicUser = {
   id: string;
-  slackId?: string | null;
-  isGlobalAdmin?: boolean;
+  name: string;
+  handle: string | null;
+  slackId: string | null;
+  avatarUrl: string | null;
 };
 
-export function toPublicUser(user: PublicUserInput) {
-  return {
-    id: user.id,
-    name: getUserDisplayName(user),
-    handle: user.handle ?? null,
-    slackId: user.slackId ?? null,
-    avatarUrl: getSlackAvatarUrl(user.slackId),
-  };
-}
+export const toPublicUser = (
+  user: Names & { id: string; slackId?: string | null },
+): PublicUser => ({
+  id: user.id,
+  name: getUserDisplayName(user),
+  handle: user.handle ?? null,
+  slackId: user.slackId ?? null,
+  avatarUrl: getSlackAvatarUrl(user.slackId),
+});
 
-export type PublicUser = ReturnType<typeof toPublicUser>;
+export const getInitials = (name: string) =>
+  name
+    .split(" ")
+    .map((word) => word[0] ?? "")
+    .join("")
+    .slice(0, 2)
+    .toUpperCase() || "?";

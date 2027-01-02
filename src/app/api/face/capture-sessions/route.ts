@@ -1,82 +1,37 @@
-import { eq } from "drizzle-orm";
-import { NextResponse } from "next/server";
 import { z } from "zod";
-import { can, getUserContext } from "@/server/auth/policy";
-import { getSession } from "@/server/auth/session";
-import { db } from "@/server/db";
-import { events } from "@/server/db/schema";
-import { createFaceCaptureSession } from "@/server/faces/capture-sessions";
-import { rateLimit } from "@/server/rate-limit";
+import { visibleEvent } from "@/features/albums/access";
+import { ensure } from "@/server/errors";
+import { createCaptureSession } from "@/server/faces/capture-sessions";
+import { userRoute } from "@/server/http";
+import { enforceRateLimit } from "@/server/rate-limit";
 
-const inputSchema = z
-  .object({
-    eventId: z.string().uuid().optional(),
-    mode: z.enum(["filter", "blur"]),
-    autoSuggestions: z.boolean().default(true),
-  })
-  .strict();
+const body = z.strictObject({
+  eventId: z.guid().optional(),
+  mode: z.enum(["filter", "blur"]),
+  autoSuggestions: z.boolean().default(true),
+});
 
-export async function POST(request: Request) {
-  const session = await getSession();
-  const user = await getUserContext(session?.id);
-  if (!user || user.isBanned)
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Invalid capture request" },
-      { status: 400 },
-    );
-  }
-  if (
-    parsed.data.eventId &&
-    !(await can(user, "view", "event", parsed.data.eventId))
-  ) {
-    return NextResponse.json({ error: "Event not found" }, { status: 404 });
-  }
-  const limited = await rateLimit(`face_capture_session:${user.id}`, {
+/** A link that lets a phone scan this person's face for them. */
+export const POST = userRoute("Creating a phone link", async (input) => {
+  const { request, viewer } = input;
+  const parsed = body.safeParse(await request.json().catch(() => null));
+  ensure(parsed.success, "Invalid capture request");
+  const { eventId } = parsed.data;
+  const event = eventId ? await visibleEvent(viewer, eventId) : null;
+  await enforceRateLimit(`face_capture_session:${viewer.id}`, {
     limit: 20,
-    window: 60 * 60,
-    failOpen: process.env.NODE_ENV !== "production",
+    window: 3600,
+    message: "Too many phone capture links",
   });
-  if (!limited.success) {
-    return NextResponse.json(
-      {
-        error: limited.backendAvailable
-          ? "Too many phone capture links"
-          : "Phone capture is temporarily unavailable",
-      },
-      { status: limited.backendAvailable ? 429 : 503 },
-    );
-  }
-  const event = parsed.data.eventId
-    ? await db.query.events.findFirst({
-        where: eq(events.id, parsed.data.eventId),
-        columns: { name: true },
-      })
-    : null;
-  if (parsed.data.eventId && !event)
-    return NextResponse.json({ error: "Event not found" }, { status: 404 });
-
-  try {
-    const { token, session: capture } = await createFaceCaptureSession({
-      userId: user.id,
-      eventId: parsed.data.eventId,
-      eventName: event?.name,
-      mode: parsed.data.mode,
-      autoSuggestions: parsed.data.autoSuggestions,
-    });
-    const origin =
-      process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
-    return NextResponse.json({
-      token,
-      url: new URL(`/face-capture/${token}`, origin).toString(),
-      expiresAt: capture.expiresAt,
-    });
-  } catch {
-    return NextResponse.json(
-      { error: "Phone capture is temporarily unavailable" },
-      { status: 503 },
-    );
-  }
-}
+  const { token, expiresAt } = await createCaptureSession({
+    ...parsed.data,
+    userId: viewer.id,
+    eventName: event?.name,
+  });
+  const origin = process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin;
+  return {
+    token,
+    url: new URL(`/face-capture/${token}`, origin).toString(),
+    expiresAt: expiresAt.getTime(),
+  };
+});

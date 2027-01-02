@@ -1,179 +1,124 @@
 import { and, desc, eq } from "drizzle-orm";
-import { NextResponse } from "next/server";
-import { getUserContext } from "@/server/auth/policy";
-import { getSession } from "@/server/auth/session";
+import { visibleEvent } from "@/features/albums/access";
+import { getViewer, getViewerById } from "@/server/auth/viewer";
 import { db } from "@/server/db";
 import { facePrivacyPreferences, faceScans } from "@/server/db/schema";
+import { AppError, ensure } from "@/server/errors";
 import {
-  claimFaceCaptureSession,
-  completeFaceCaptureSession,
-  failFaceCaptureSession,
+  claimCaptureSession,
+  finishCaptureSession,
 } from "@/server/faces/capture-sessions";
-import { createFaceScanForUser, FaceScanError } from "@/server/faces/scan";
+import { enrollFace } from "@/server/faces/enroll";
+import { publicRoute, userRoute } from "@/server/http";
 import { logger } from "@/server/logger";
-import { rateLimit } from "@/server/rate-limit";
+import { enforceRateLimit } from "@/server/rate-limit";
 
-const MAX_FRAME_BYTES = 15 * 1024 * 1024;
-const MAX_CAPTURE_BYTES = 60 * 1024 * 1024;
+const MB = 1024 * 1024;
+const MAX_FRAME_BYTES = 15 * MB;
+const MAX_CAPTURE_BYTES = 60 * MB;
 
-export async function GET() {
-  const session = await getSession();
-  if (!session?.id)
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+export const GET = userRoute("Listing face scans", async ({ viewer }) => {
   const [scans, preferences] = await Promise.all([
     db.query.faceScans.findMany({
       where: and(
-        eq(faceScans.userId, session.id),
+        eq(faceScans.userId, viewer.id),
         eq(faceScans.status, "ready"),
       ),
       columns: {
         id: true,
         isActive: true,
         highQuality: true,
-        quality: true,
-        spoofQuality: true,
         createdAt: true,
       },
       orderBy: [desc(faceScans.createdAt)],
       limit: 20,
     }),
     db.query.facePrivacyPreferences.findFirst({
-      where: eq(facePrivacyPreferences.userId, session.id),
+      where: eq(facePrivacyPreferences.userId, viewer.id),
       columns: { autoSuggestionsEnabled: true },
     }),
   ]);
-  return NextResponse.json({
+  return {
     scans,
     autoSuggestionsEnabled: preferences?.autoSuggestionsEnabled ?? true,
-  });
-}
+  };
+});
 
-export async function POST(request: Request) {
-  const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (contentLength > MAX_CAPTURE_BYTES + 2 * 1024 * 1024) {
-    return NextResponse.json(
-      { error: "Camera capture is too large" },
-      { status: 413 },
+async function readFrames(form: FormData) {
+  const files = form
+    .getAll("frames")
+    .filter((value): value is File => value instanceof File);
+  ensure(
+    files.length >= 2 && files.length <= 10,
+    "Capture between 2 and 10 camera frames",
+  );
+  for (const { type, size } of files) {
+    ensure(
+      type.startsWith("image/") && size <= MAX_FRAME_BYTES,
+      "Invalid camera frame",
     );
   }
+  const total = files.reduce((sum, file) => sum + file.size, 0);
+  ensure(total <= MAX_CAPTURE_BYTES, "Camera capture is too large", 413);
+  return Promise.all(
+    files.map(async (file) => Buffer.from(await file.arrayBuffer())),
+  );
+}
 
-  let captureToken: string | null = null;
-  let captureLease: string | null = null;
+/** From this browser, or from a phone that was handed a link by one. */
+export const POST = publicRoute("Scanning a face", async ({ request }) => {
+  const length = Number(request.headers.get("content-length"));
+  ensure(
+    length <= MAX_CAPTURE_BYTES + 2 * MB,
+    "Camera capture is too large",
+    413,
+  );
+  const token = request.headers.get("x-face-capture-token");
+  const session = token ? await claimCaptureSession(token) : null;
+  ensure(
+    !token || session,
+    "This phone capture link expired or is already in use",
+    409,
+  );
   try {
-    const browserSession = await getSession();
-    captureToken = request.headers.get("x-face-capture-token");
-    if (!browserSession?.id && !captureToken) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    const claimed = captureToken
-      ? await claimFaceCaptureSession(captureToken)
-      : null;
-    if (captureToken && !claimed) {
-      return NextResponse.json(
-        { error: "This phone capture link expired or is already in use" },
-        { status: 409 },
-      );
-    }
-    captureLease = claimed?.lease ?? null;
-    const handoff = claimed?.session ?? null;
-
-    const userId = handoff?.userId ?? browserSession?.id;
-    const user = await getUserContext(userId);
-    if (!user || user.isBanned) {
-      throw new FaceScanError("Unauthorized", 401);
-    }
-    const limited = await rateLimit(`face_scan:${user.id}`, {
+    const user = session
+      ? await getViewerById(session.userId)
+      : await getViewer();
+    ensure(user && !user.isBanned, "Unauthorized", 401);
+    await enforceRateLimit(`face_scan:${user.id}`, {
       limit: 10,
-      window: 60 * 60,
-      failOpen: process.env.NODE_ENV !== "production",
+      window: 3600,
+      message: "Too many face capture attempts",
     });
-    if (!limited.success) {
-      throw new FaceScanError(
-        limited.backendAvailable
-          ? "Too many face capture attempts"
-          : "Face capture is temporarily unavailable",
-        limited.backendAvailable ? 429 : 503,
-      );
-    }
     const form = await request.formData();
-
-    const eventId =
-      handoff?.eventId ?? (String(form.get("eventId") ?? "") || undefined);
-    const highQuality =
-      handoff?.mode === "blur" || form.get("highQuality") === "true";
-    const autoSuggestions =
-      handoff?.autoSuggestions ?? form.get("autoSuggestions") !== "false";
-    const files = form
-      .getAll("frames")
-      .filter((value): value is File => value instanceof File);
-    if (files.length < 2 || files.length > 10) {
-      throw new FaceScanError("Capture between 2 and 10 camera frames", 400);
-    }
-
-    let totalBytes = 0;
-    const frames: Buffer[] = [];
-    for (const file of files) {
-      if (!file.type.startsWith("image/") || file.size > MAX_FRAME_BYTES) {
-        throw new FaceScanError("Invalid camera frame", 400);
-      }
-      totalBytes += file.size;
-      if (totalBytes > MAX_CAPTURE_BYTES) {
-        throw new FaceScanError("Camera capture is too large", 413);
-      }
-      frames.push(Buffer.from(await file.arrayBuffer()));
-    }
-
-    const scan = await createFaceScanForUser({
-      user,
-      eventId,
-      frames,
-      highQuality,
-      autoSuggestions,
+    const eventId = session
+      ? session.eventId
+      : (form.get("eventId") as string | null);
+    if (eventId) await visibleEvent(user, eventId);
+    const scan = await enrollFace({
+      userId: user.id,
+      eventId: eventId || undefined,
+      frames: await readFrames(form),
+      highQuality: session
+        ? session.mode === "blur"
+        : form.get("highQuality") === "true",
+      autoSuggestions: session
+        ? session.autoSuggestions
+        : form.get("autoSuggestions") !== "false",
     });
-    if (captureToken && captureLease) {
-      let attached = false;
-      for (let attempt = 0; attempt < 3 && !attached; attempt++) {
-        try {
-          attached = await completeFaceCaptureSession(
-            captureToken,
-            scan.id,
-            captureLease,
-          );
-        } catch (attachError) {
-          if (attempt === 2) {
-            logger.error(
-              "Failed to attach completed phone face scan",
-              attachError,
-            );
-          } else {
-            await new Promise((resolve) =>
-              setTimeout(resolve, 150 * (attempt + 1)),
-            );
-          }
-        }
-      }
-      if (!attached) {
-        logger.error(
-          "Completed phone face scan could not update its handoff session",
-        );
-      }
-    }
-    return NextResponse.json({ scan }, { status: 201 });
-  } catch (error) {
-    const known = error instanceof FaceScanError;
-    const message = known ? error.message : "Face capture failed";
-    if (captureToken && captureLease) {
-      await failFaceCaptureSession(captureToken, message, captureLease).catch(
-        () => undefined,
+    if (session) {
+      await finishCaptureSession(session, { scanId: scan.id }).catch((error) =>
+        logger.error("A finished phone scan couldn't be handed over", error),
       );
     }
-    if (!known) logger.error("Face capture failed", error);
-    return NextResponse.json(
-      {
-        error: message,
-        ...(known && error.reason ? { reason: error.reason } : {}),
-      },
-      { status: known ? error.status : 500 },
-    );
+    return Response.json({ scan }, { status: 201 });
+  } catch (error) {
+    if (session) {
+      await finishCaptureSession(session, {
+        error:
+          error instanceof AppError ? error.message : "Face capture failed",
+      }).catch(() => undefined);
+    }
+    throw error;
   }
-}
+});

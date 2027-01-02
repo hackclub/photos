@@ -1,10 +1,9 @@
-import { cleanString } from "@/lib/json-safe";
-import {
-  assessMetadataQuality,
-  dateQualityIssue,
-} from "@/lib/metadata-quality";
+import exifr from "exifr";
+import { toSafeJson } from "@/lib/json-safe";
+import { logger } from "@/server/logger";
 
-export interface ExifData {
+/** Everything the camera wrote, plus these under names we can count on. */
+export type ExifData = {
   [key: string]: unknown;
   make?: string;
   model?: string;
@@ -19,151 +18,45 @@ export interface ExifData {
   gpsLongitude?: number;
   width?: number;
   height?: number;
+  duration?: number;
   orientation?: number | string;
+};
+
+const isEmpty = (value: unknown) => value == null || value === "";
+
+/** Later sources win, but never with an empty value. */
+export function mergeExif(...sources: (object | null | undefined)[]) {
+  const merged = Object.fromEntries(
+    sources.flatMap((source) =>
+      Object.entries(source ?? {}).filter(([, value]) => !isEmpty(value)),
+    ),
+  );
+  return Object.keys(merged).length > 0 ? (merged as ExifData) : null;
 }
 
-export function resolveTrustedDate(
-  candidate: string | Date | null | undefined,
-  fallback: string | Date | null | undefined,
-): Date | null {
-  if (candidate != null && candidate !== "") {
-    const d = new Date(candidate);
-    if (!dateQualityIssue(d, new Date())) {
-      return d;
-    }
-  }
-  if (fallback == null || fallback === "") return null;
-  const fb = new Date(fallback);
-  return Number.isNaN(fb.getTime()) ? null : fb;
+export function toIsoDate(value: unknown) {
+  if (isEmpty(value)) return undefined;
+  const date = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
-// Legacy read fallback; callers with a media row should prefer its persisted
-// takenAt / metadataQuality.effective (including explicit review overrides).
-export function resolveMediaDate(
-  exifData: Record<string, unknown> | null | undefined,
-  uploadedAt: Date | string,
-): Date {
-  return assessMetadataQuality({ exif: exifData, uploadedAt }).takenAt;
-}
+const EXIF_HEADER = Buffer.from("Exif\0\0");
 
-function toIsoDate(value: unknown) {
-  if (!value) return undefined;
-  if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return value.toISOString();
-  }
-  if (typeof value === "string") {
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
-  }
-  return undefined;
-}
-
-function toJsonSafeExifValue(value: unknown): unknown {
-  if (typeof value === "string") return cleanString(value);
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? undefined : value.toISOString();
-  }
-  if (typeof value === "bigint") {
-    return value.toString();
-  }
-  if (Array.isArray(value)) {
-    return value
-      .map((item) => toJsonSafeExifValue(item))
-      .filter((item) => item !== undefined);
-  }
-  if (value && typeof value === "object") {
-    const safeObject: Record<string, unknown> = {};
-    for (const [key, nestedValue] of Object.entries(value)) {
-      const safeValue = toJsonSafeExifValue(nestedValue);
-      if (safeValue !== undefined) safeObject[key] = safeValue;
-    }
-    return Object.keys(safeObject).length > 0 ? safeObject : undefined;
-  }
-  return value;
-}
-
-function toJsonSafeExif(exif: Record<string, unknown>) {
-  const safeExif: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(exif)) {
-    if (key === "Thumbnail" || key === "Screenshot") continue;
-    const safeValue = toJsonSafeExifValue(value);
-    if (safeValue !== undefined) safeExif[key] = safeValue;
-  }
-  return safeExif;
-}
-
-export async function extractExifData(
-  buffer: Buffer,
-  contextInfo?: string,
-): Promise<ExifData | null> {
-  const { logger } = await import("@/server/logger");
+export async function extractExifData(file: Buffer): Promise<ExifData | null> {
+  const buffer = file.subarray(0, 6).equals(EXIF_HEADER)
+    ? file.subarray(6)
+    : file;
   try {
-    let bufferToParse = buffer;
-    if (
-      buffer.length > 6 &&
-      buffer.toString("ascii", 0, 4) === "Exif" &&
-      buffer[4] === 0 &&
-      buffer[5] === 0
-    ) {
-      bufferToParse = buffer.subarray(6);
-    }
-    const attemptParse = async (buf: Buffer) => {
-      const exifr = await import("exifr");
-      const isTiff =
-        buf.length > 2 &&
-        ((buf[0] === 0x49 && buf[1] === 0x49) ||
-          (buf[0] === 0x4d && buf[1] === 0x4d));
-      return await exifr.parse(buf, {
-        gps: true,
-        mergeOutput: true,
-        xmp: true,
-        iptc: true,
-        ...(isTiff ? { tiff: true } : {}),
-      });
-    };
-    let exif = null;
-    try {
-      exif = await attemptParse(bufferToParse);
-    } catch (err) {
-      if (bufferToParse !== buffer) {
-        try {
-          exif = await attemptParse(buffer);
-        } catch (_retryErr) {
-          throw err;
-        }
-      } else {
-        throw err;
-      }
-    }
+    const exif = await exifr.parse(buffer, {
+      gps: true,
+      mergeOutput: true,
+      xmp: true,
+      iptc: true,
+    });
     if (!exif) return null;
-    let gpsLatitude: number | undefined = exif.latitude;
-    let gpsLongitude: number | undefined = exif.longitude;
-    if (
-      gpsLatitude === undefined &&
-      exif.GPSLatitude &&
-      Array.isArray(exif.GPSLatitude)
-    ) {
-      const lat = exif.GPSLatitude;
-      let latValue = lat[0] + lat[1] / 60 + lat[2] / 3600;
-      if (exif.GPSLatitudeRef === "S") {
-        latValue = -latValue;
-      }
-      gpsLatitude = latValue;
-    }
-    if (
-      gpsLongitude === undefined &&
-      exif.GPSLongitude &&
-      Array.isArray(exif.GPSLongitude)
-    ) {
-      const lon = exif.GPSLongitude;
-      let lonValue = lon[0] + lon[1] / 60 + lon[2] / 3600;
-      if (exif.GPSLongitudeRef === "W") {
-        lonValue = -lonValue;
-      }
-      gpsLongitude = lonValue;
-    }
+    const { Thumbnail: _, Screenshot: __, ...rest } = exif;
     return {
-      ...toJsonSafeExif(exif as Record<string, unknown>),
+      ...(toSafeJson(rest) as Record<string, unknown>),
       make: exif.Make,
       model: exif.Model,
       lensModel: exif.LensModel,
@@ -171,48 +64,19 @@ export async function extractExifData(
       fNumber: exif.FNumber,
       iso: exif.ISO,
       exposureTime: exif.ExposureTime,
-      flash: exif.Flash !== undefined ? exif.Flash > 0 : undefined,
+      flash: exif.Flash === undefined ? undefined : exif.Flash > 0,
       dateTimeOriginal:
-        toIsoDate(exif.DateTimeOriginal) ||
-        toIsoDate(exif.CreateDate) ||
+        toIsoDate(exif.DateTimeOriginal) ??
+        toIsoDate(exif.CreateDate) ??
         toIsoDate(exif.ModifyDate),
-      gpsLatitude,
-      gpsLongitude,
+      gpsLatitude: exif.latitude,
+      gpsLongitude: exif.longitude,
       width: exif.ImageWidth || exif.ExifImageWidth,
       height: exif.ImageHeight || exif.ExifImageHeight,
       orientation: exif.Orientation,
     };
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message.includes("Unknown file format")
-    ) {
-      logger.warn(
-        `EXIF extraction skipped (Unknown Format)${contextInfo ? ` for ${contextInfo}` : ""}`,
-      );
-    } else {
-      logger.error(
-        `Error extracting EXIF data${contextInfo ? ` for ${contextInfo}` : ""}:`,
-        error,
-      );
-    }
+    logger.warn("Reading EXIF data failed", error);
     return null;
   }
-}
-export function formatExposureTime(exposureTime?: number): string {
-  if (!exposureTime) return "N/A";
-  if (exposureTime >= 1) return `${exposureTime.toFixed(1)}s`;
-  return `1/${Math.round(1 / exposureTime)}s`;
-}
-export function formatFocalLength(focalLength?: number): string {
-  if (!focalLength) return "N/A";
-  return `${Math.round(focalLength)}mm`;
-}
-export function formatAperture(fNumber?: number): string {
-  if (!fNumber) return "N/A";
-  return `f/${fNumber.toFixed(1)}`;
-}
-export function formatISO(iso?: number): string {
-  if (!iso) return "N/A";
-  return `ISO ${iso}`;
 }

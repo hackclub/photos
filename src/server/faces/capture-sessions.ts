@@ -1,114 +1,56 @@
-import "server-only";
-
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNull, lte, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lte, or } from "drizzle-orm";
 import { db } from "@/server/db";
-import { faceCaptureSessions } from "@/server/db/schema";
+import { faceCaptureSessions as sessions } from "@/server/db/schema";
 
-const SESSION_TTL_MS = 10 * 60 * 1000;
+const TTL_MS = 10 * 60 * 1000;
+const inTenMinutes = () => new Date(Date.now() + TTL_MS);
 
-export type FaceCaptureSession = {
-  userId: string;
-  eventId?: string;
-  eventName?: string;
-  mode: "filter" | "blur";
-  autoSuggestions: boolean;
-  status: "created" | "opened" | "processing" | "completed" | "failed";
-  createdAt: number;
-  expiresAt: number;
-  scanId?: string;
-  error?: string;
-};
+/** Only the hash is stored: the token is all it takes to scan for someone. */
+const withToken = (token: string) =>
+  eq(sessions.tokenHash, createHash("sha256").update(token).digest("hex"));
 
-function hashToken(token: string) {
-  return createHash("sha256").update(token).digest("hex");
-}
+const notExpired = () => gt(sessions.expiresAt, new Date());
 
-function toSession(
-  row: typeof faceCaptureSessions.$inferSelect,
-): FaceCaptureSession {
-  return {
-    userId: row.userId,
-    eventId: row.eventId ?? undefined,
-    eventName: row.eventName ?? undefined,
-    mode: row.mode === "blur" ? "blur" : "filter",
-    autoSuggestions: row.autoSuggestions,
-    status: row.status as FaceCaptureSession["status"],
-    createdAt: row.createdAt.getTime(),
-    expiresAt: row.expiresAt.getTime(),
-    scanId: row.scanId ?? undefined,
-    error: row.error ?? undefined,
-  };
-}
+export type CaptureMode = "filter" | "blur";
 
-export async function createFaceCaptureSession(input: {
-  userId: string;
-  eventId?: string;
-  eventName?: string;
-  mode: "filter" | "blur";
-  autoSuggestions: boolean;
-}) {
+export async function createCaptureSession(
+  input: Pick<
+    typeof sessions.$inferInsert,
+    "userId" | "eventId" | "eventName" | "autoSuggestions"
+  > & { mode: CaptureMode },
+) {
   const token = randomBytes(32).toString("base64url");
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
-  const [row] = await db
-    .insert(faceCaptureSessions)
-    .values({
-      tokenHash: hashToken(token),
-      userId: input.userId,
-      eventId: input.eventId ?? null,
-      eventName: input.eventName ?? null,
-      mode: input.mode,
-      autoSuggestions: input.autoSuggestions,
-      status: "created",
-      createdAt: now,
-      expiresAt,
-    })
-    .returning();
-  return { token, session: toSession(row) };
+  const expiresAt = inTenMinutes();
+  await db.insert(sessions).values({
+    ...input,
+    tokenHash: createHash("sha256").update(token).digest("hex"),
+    status: "created",
+    createdAt: new Date(),
+    expiresAt,
+  });
+  return { token, expiresAt };
 }
 
-export async function getFaceCaptureSession(token: string) {
-  if (!token || token.length > 128) return null;
-  const [row] = await db
-    .select()
-    .from(faceCaptureSessions)
-    .where(
-      and(
-        eq(faceCaptureSessions.tokenHash, hashToken(token)),
-        gt(faceCaptureSessions.expiresAt, new Date()),
-      ),
-    )
-    .limit(1);
-  return row ? toSession(row) : null;
-}
+export const findCaptureSession = (token: string) =>
+  db.query.faceCaptureSessions.findFirst({
+    where: and(withToken(token), notExpired()),
+  });
 
-export async function markFaceCaptureOpened(token: string) {
-  if (!token || token.length > 128) return null;
-  const tokenHash = hashToken(token);
-  const now = new Date();
+export async function markCaptureOpened(token: string) {
   await db
-    .update(faceCaptureSessions)
+    .update(sessions)
     .set({ status: "opened" })
-    .where(
-      and(
-        eq(faceCaptureSessions.tokenHash, tokenHash),
-        eq(faceCaptureSessions.status, "created"),
-        gt(faceCaptureSessions.expiresAt, now),
-      ),
-    );
-  return getFaceCaptureSession(token);
+    .where(and(withToken(token), eq(sessions.status, "created"), notExpired()));
+  return findCaptureSession(token);
 }
 
-export async function claimFaceCaptureSession(token: string) {
-  if (!token || token.length > 128) return null;
-  const tokenHash = hashToken(token);
+/** One phone at a time. Gives back the session with a lease, or nothing. */
+export async function claimCaptureSession(token: string) {
+  const expiresAt = inTenMinutes();
   const lease = randomBytes(24).toString("base64url");
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
-
-  const [row] = await db
-    .update(faceCaptureSessions)
+  const [claimed] = await db
+    .update(sessions)
     .set({
       status: "processing",
       error: null,
@@ -118,84 +60,37 @@ export async function claimFaceCaptureSession(token: string) {
     })
     .where(
       and(
-        eq(faceCaptureSessions.tokenHash, tokenHash),
-        gt(faceCaptureSessions.expiresAt, now),
-        or(
-          isNull(faceCaptureSessions.lease),
-          lte(faceCaptureSessions.leaseExpiresAt, now),
-        ),
-        or(
-          eq(faceCaptureSessions.status, "created"),
-          eq(faceCaptureSessions.status, "opened"),
-          eq(faceCaptureSessions.status, "failed"),
-          eq(faceCaptureSessions.status, "processing"),
-        ),
+        withToken(token),
+        notExpired(),
+        or(isNull(sessions.lease), lte(sessions.leaseExpiresAt, new Date())),
+        inArray(sessions.status, ["created", "opened", "failed", "processing"]),
       ),
     )
     .returning();
-
-  if (!row) return null;
-  return { session: toSession(row), lease };
+  return claimed ? { ...claimed, lease } : null;
 }
 
-export async function completeFaceCaptureSession(
-  token: string,
-  scanId: string,
-  lease: string,
+/** Ends a claimed capture with the scan, or with what went wrong. */
+export async function finishCaptureSession(
+  { tokenHash, lease }: { tokenHash: string; lease: string },
+  result: { scanId: string } | { error: string },
 ) {
-  if (!token || token.length > 128) return false;
-  const updated = await db
-    .update(faceCaptureSessions)
-    .set({
-      status: "completed",
-      scanId,
-      error: null,
-      lease: null,
-      leaseExpiresAt: null,
-    })
-    .where(
-      and(
-        eq(faceCaptureSessions.tokenHash, hashToken(token)),
-        eq(faceCaptureSessions.lease, lease),
-        eq(faceCaptureSessions.status, "processing"),
-      ),
-    )
-    .returning({ tokenHash: faceCaptureSessions.tokenHash });
-  return updated.length > 0;
-}
-
-export async function failFaceCaptureSession(
-  token: string,
-  error: string,
-  lease: string,
-) {
-  if (!token || token.length > 128) return;
   await db
-    .update(faceCaptureSessions)
+    .update(sessions)
     .set({
-      status: "failed",
-      error,
+      status: "scanId" in result ? "completed" : "failed",
+      error: null,
+      ...result,
       lease: null,
       leaseExpiresAt: null,
     })
-    .where(
-      and(
-        eq(faceCaptureSessions.tokenHash, hashToken(token)),
-        eq(faceCaptureSessions.lease, lease),
-      ),
-    );
+    .where(and(eq(sessions.tokenHash, tokenHash), eq(sessions.lease, lease)));
 }
 
-export async function revokeFaceCaptureSession(token: string, userId: string) {
-  if (!token || token.length > 128) return false;
+export async function revokeCaptureSession(token: string, userId: string) {
   const deleted = await db
-    .delete(faceCaptureSessions)
-    .where(
-      and(
-        eq(faceCaptureSessions.tokenHash, hashToken(token)),
-        eq(faceCaptureSessions.userId, userId),
-      ),
-    )
-    .returning({ tokenHash: faceCaptureSessions.tokenHash });
+    .delete(sessions)
+    .where(and(withToken(token), eq(sessions.userId, userId)))
+    .returning({ id: sessions.tokenHash });
   return deleted.length > 0;
 }

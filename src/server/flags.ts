@@ -1,37 +1,36 @@
 import { vercelAdapter } from "@flags-sdk/vercel";
-import { flag } from "flags/next";
-import { type FlagEntities, identify } from "./flag-identity";
+import { dedupe, flag } from "flags/next";
+import { getViewer } from "@/server/auth/viewer";
 
-export const maintenanceMode = flag<boolean, FlagEntities>({
-  key: "maintenance-mode",
-  adapter: vercelAdapter,
-  defaultValue: false,
-  description: "Show the maintenance page instead of the application.",
-  options: [
-    { label: "Off", value: false },
-    { label: "On", value: true },
-  ],
-  identify,
+const identify = dedupe(async () => {
+  const viewer = await getViewer();
+  if (!viewer) return {};
+  const { id, email, name, hackclubId, isGlobalAdmin, slackId } = viewer;
+  return { user: { id, email, name, hackclubId, isGlobalAdmin, slackId } };
 });
-export const signage = flag<boolean, FlagEntities>({
-  key: "signage",
-  adapter: vercelAdapter,
-  defaultValue: false,
-  description: "Enable the event signage display routes.",
-  options: [
-    { label: "Off", value: false },
-    { label: "On", value: true },
-  ],
-  identify,
-});
-export const comingSoon = flag<boolean, FlagEntities>({
-  key: "coming-soon",
-  adapter: vercelAdapter,
-  defaultValue: false,
-  description: "Show the coming soon page instead of the application.",
-  options: [
-    { label: "Off", value: false },
-    { label: "On", value: true },
-  ],
-  identify,
-});
+
+const toggle = (key: string, description: string) =>
+  flag<boolean, Awaited<ReturnType<typeof identify>>>({
+    key,
+    description,
+    identify,
+    adapter: vercelAdapter,
+    defaultValue: false,
+    options: [
+      { label: "Off", value: false },
+      { label: "On", value: true },
+    ],
+  });
+
+export const maintenanceMode = toggle(
+  "maintenance-mode",
+  "Show the maintenance page instead of the application.",
+);
+export const signage = toggle(
+  "signage",
+  "Enable the event signage display routes.",
+);
+export const comingSoon = toggle(
+  "coming-soon",
+  "Show the coming soon page instead of the application.",
+);

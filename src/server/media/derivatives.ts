@@ -1,243 +1,155 @@
-import type { Readable } from "node:stream";
-import { GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { sql } from "drizzle-orm";
 import { createLimiter } from "@/lib/concurrency";
 import { db } from "@/server/db";
 import { media } from "@/server/db/schema";
 import { logger } from "@/server/logger";
 import { type ExifData, extractExifData } from "./exif";
-import { createSharp, MAX_BUFFERED_IMAGE_BYTES } from "./image-processing";
+import { MAX_BUFFERED_BYTES, openImage } from "./images";
 import {
-  deleteFromS3Batch,
-  S3_BUCKET_NAME,
-  s3Client,
-  uploadToS3,
+  type BlurTag,
+  type DerivativeKind,
+  derivativeKey,
+  derivativeKeys,
+} from "./keys";
+import {
+  deleteObjects,
+  getObject,
+  headObject,
+  putObject,
+  readBody,
 } from "./storage";
-import { isMissingObject } from "./storage-errors";
-import { timeMediaStep } from "./timing";
-
-/**
- * One server-owned image pipeline.
- *
- *  s = small thumbnail (fit inside 320px, aspect ratio preserved)
- *  t = large thumbnail (fit inside 720px)
- *  d = display image   (fit inside 2048px)
- *
- * Derivatives are generated from the original, stored in S3 and served by the
- * /media route. Missing derivatives are generated before responding; overload
- * and storage failures are reported as retryable responses.
- */
-export type DerivativeKind = "s" | "t" | "d";
 
 const SPECS: Record<DerivativeKind, { size: number; quality: number }> = {
   s: { size: 320, quality: 68 },
   t: { size: 720, quality: 72 },
   d: { size: 2048, quality: 82 },
 };
+const KNOWN_FOR_MS = 5 * 60_000;
 
-// Bound both processing and queued work. In particular, do not download all
-// original images while waiting for a decoder slot.
-const withSlot = createLimiter(3, 64, "Derivative generation", "derivs-v2");
+// Originals are only read once a slot is free, or waiting would fill memory.
+const withSlot = createLimiter("derivatives", 3, 64);
 
-const globalState = globalThis as typeof globalThis & {
-  __photosDerivativeFlights?: Map<string, Promise<string>>;
-  __photosKnownDerivatives?: Map<string, number>;
+const globals = globalThis as {
+  photosDerivatives?: {
+    flights: Map<string, Promise<string>>;
+    known: Map<string, number>;
+  };
 };
-globalState.__photosDerivativeFlights ??= new Map();
-const flights = globalState.__photosDerivativeFlights;
-
-// A gallery asks for the same thumbnails over and over. Remembering which ones
-// exist for a few minutes saves a storage round trip on each of them.
-const KNOWN_TTL_MS = 5 * 60_000;
-const KNOWN_MAX = 20_000;
-globalState.__photosKnownDerivatives ??= new Map();
-const known = globalState.__photosKnownDerivatives;
+globals.photosDerivatives ??= { flights: new Map(), known: new Map() };
+const { flights, known } = globals.photosDerivatives;
 
 function remember(key: string) {
-  if (known.size >= KNOWN_MAX) known.clear();
-  known.set(key, Date.now() + KNOWN_TTL_MS);
+  if (known.size >= 20_000) known.clear();
+  known.set(key, Date.now() + KNOWN_FOR_MS);
+  return key;
 }
 
-export function isKnownDerivative(key: string) {
-  return (known.get(key) ?? 0) > Date.now();
-}
+/** Saves asking storage about the same thumbnails over and over. */
+export const isKnownDerivative = (key: string) =>
+  (known.get(key) ?? 0) > Date.now();
 
-export function derivativeKey(
-  mediaId: string,
-  tag: string,
-  kind: DerivativeKind,
-) {
-  return `derived/${mediaId}/${tag}/${kind}.jpg`;
-}
+export const readImage = async (key: string) =>
+  readBody((await getObject(key)).Body, MAX_BUFFERED_BYTES);
 
-async function objectExists(key: string) {
-  try {
-    await s3Client.send(
-      new HeadObjectCommand({ Bucket: S3_BUCKET_NAME, Key: key }),
-    );
-    return true;
-  } catch (error) {
-    // Only a genuinely missing object is worth rebuilding. Permission,
-    // throttling and outage errors must not trigger repeated original decodes.
-    if (isMissingObject(error)) return false;
-    throw error;
-  }
-}
-
-export async function readObject(key: string): Promise<Buffer> {
-  const response = await s3Client.send(
-    new GetObjectCommand({ Bucket: S3_BUCKET_NAME, Key: key }),
-  );
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of response.Body as Readable) {
-    const buf = Buffer.from(chunk);
-    size += buf.length;
-    if (size > MAX_BUFFERED_IMAGE_BYTES) {
-      (response.Body as Readable).destroy();
-      throw new Error("Image source exceeds the server processing limit");
-    }
-    chunks.push(buf);
-  }
-  return Buffer.concat(chunks);
-}
-
-async function encodeDerivative(
-  source: Buffer,
-  kind: DerivativeKind,
-): Promise<{ data: Buffer; width: number; height: number }> {
+async function encode(source: Buffer, kind: DerivativeKind) {
   const { size, quality } = SPECS[kind];
   const attempt = (rotate: boolean) => {
-    let image = createSharp(source, { failOn: "none" });
-    if (rotate) image = image.rotate();
-    return image
-      .resize({
-        width: size,
-        height: size,
-        fit: "inside",
-        withoutEnlargement: true,
-      })
+    const image = openImage(source, { failOn: "none" });
+    return (rotate ? image.rotate() : image)
+      .resize(size, size, { fit: "inside", withoutEnlargement: true })
       .flatten({ background: "#0b0b0c" })
       .jpeg({ quality, mozjpeg: true, progressive: true })
-      .toBuffer({ resolveWithObject: true });
+      .toBuffer();
   };
-  let result: Awaited<ReturnType<typeof attempt>>;
-  try {
-    result = await attempt(true);
-  } catch {
-    // Some files carry broken EXIF orientation; retry without it.
-    result = await attempt(false);
-  }
-  return {
-    data: result.data,
-    width: result.info.width,
-    height: result.info.height,
-  };
+  // Some files have a broken EXIF orientation.
+  return attempt(true).catch(() => attempt(false));
 }
 
-export async function ensureDerivative(options: {
+type DerivativeRequest = {
   mediaId: string;
-  /** A function is only called when the file has to be built. */
-  sourceKey: string | (() => Promise<string>);
-  tag: string;
+  tag: BlurTag;
   kind: DerivativeKind;
-  sourceBuffer?: Buffer;
-  force?: boolean;
-  /** The route just received a storage 404 for this exact key. */
+  /** What to build it from. A function is only called when it's needed. */
+  source: string | Buffer | (() => Promise<string>);
+  /** Build it without looking, because storage just said it's gone. */
   missing?: boolean;
-  /** A client retried after failing to read the signed object. */
+  /** Look again, even if it was there a moment ago. */
   recheck?: boolean;
-}): Promise<string> {
-  const {
-    mediaId,
-    sourceKey,
-    tag,
-    kind,
-    sourceBuffer,
-    force,
-    missing,
-    recheck,
-  } = options;
-  const key = derivativeKey(mediaId, tag, kind);
-  if (!force && !missing && !recheck && isKnownDerivative(key)) return key;
-  const inFlight = flights.get(key);
-  if (inFlight) return timeMediaStep(`deriv_${kind}_inflight`, () => inFlight);
+};
 
-  const flight = (async () => {
-    if (
-      !force &&
-      !missing &&
-      (await timeMediaStep(`deriv_${kind}_head`, () => objectExists(key)))
-    ) {
-      remember(key);
-      return key;
-    }
-    // Resolved before taking a slot: building the source needs one too.
-    const from = typeof sourceKey === "string" ? sourceKey : await sourceKey();
-    await timeMediaStep(`deriv_${kind}_work`, () =>
-      withSlot(async () => {
-        const source =
-          sourceBuffer ??
-          (await timeMediaStep(`deriv_${kind}_get`, () => readObject(from)));
-        const { data } = await timeMediaStep(`deriv_${kind}_encode`, () =>
-          encodeDerivative(source, kind),
-        );
-        await timeMediaStep(`deriv_${kind}_put`, () =>
-          uploadToS3(data, key, "image/jpeg"),
-        );
-        if (kind === "t") await storeImagePlaceholder(mediaId, data, tag);
-      }),
-    );
-    remember(key);
+async function build(key: string, request: DerivativeRequest) {
+  const { mediaId, tag, kind, missing } = request;
+  if (!missing && (await headObject(key))) return remember(key);
+  // Before taking a slot: building the source needs one too.
+  const source =
+    typeof request.source === "function"
+      ? await request.source()
+      : request.source;
+  await withSlot(async () => {
+    const original =
+      typeof source === "string" ? await readImage(source) : source;
+    const image = await encode(original, kind);
+    await putObject(key, image, "image/jpeg");
+    if (kind === "t") await storePlaceholder(mediaId, image, tag);
+  });
+  return remember(key);
+}
+
+/** The storage key of a generated size, which is made first if it has to be. */
+export async function ensureDerivative(request: DerivativeRequest) {
+  const key = derivativeKey(request.mediaId, request.tag, request.kind);
+  if (!request.missing && !request.recheck && isKnownDerivative(key)) {
     return key;
-  })();
-  flights.set(key, flight);
-  try {
-    return await flight;
-  } catch (error) {
-    logger.error({ mediaId, kind, error }, "derivative generation failed");
-    throw error;
-  } finally {
-    flights.delete(key);
   }
+  const inFlight = flights.get(key);
+  if (inFlight) return inFlight;
+  const flight = build(key, request).finally(() => flights.delete(key));
+  flights.set(key, flight);
+  return flight;
 }
 
-/** Average colour of a thumbnail: the tile shows it until the image arrives. */
-async function averageColor(image: Buffer) {
-  const px = await createSharp(image)
-    .resize(1, 1)
-    .removeAlpha()
-    .raw()
-    .toBuffer();
-  return `#${[px[0], px[1], px[2]]
-    .map((value) => value.toString(16).padStart(2, "0"))
-    .join("")}`;
-}
-
-/** Embedded in HTML/JSON: no additional request is needed to show the preview. */
-async function createBlurDataURL(image: Buffer) {
-  const tiny = await createSharp(image)
-    .resize({ width: 10, height: 10, fit: "inside", withoutEnlargement: true })
-    .jpeg({ quality: 35 })
-    .toBuffer();
-  return `data:image/jpeg;base64,${tiny.toString("base64")}`;
-}
-
-export async function storeImagePlaceholder(
+/** All three sizes. The 720px one goes first: the 320px one is made from it. */
+export async function ensureDerivatives(
   mediaId: string,
-  thumbnail: Buffer,
-  tag: string,
+  tag: BlurTag,
+  source: string | Buffer,
+) {
+  const grid = await ensureDerivative({ mediaId, tag, kind: "t", source });
+  await Promise.all([
+    ensureDerivative({ mediaId, tag, kind: "s", source: grid }),
+    ensureDerivative({ mediaId, tag, kind: "d", source }),
+  ]);
+  return grid;
+}
+
+/** A colour and a tiny preview to show until the photo is there. */
+async function placeholderOf(image: Buffer) {
+  const [pixel, tiny] = await Promise.all([
+    openImage(image).resize(1, 1).removeAlpha().raw().toBuffer(),
+    openImage(image)
+      .resize(10, 10, { fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 35 })
+      .toBuffer(),
+  ]);
+  return {
+    color: `#${pixel.subarray(0, 3).toString("hex")}`,
+    blurDataURL: `data:image/jpeg;base64,${tiny.toString("base64")}`,
+  };
+}
+
+export async function storePlaceholder(
+  mediaId: string,
+  image: Buffer,
+  tag: BlurTag,
 ) {
   try {
-    const [color, blurDataURL] = await Promise.all([
-      averageColor(thumbnail),
-      createBlurDataURL(thumbnail),
-    ]);
+    const patch = { ...(await placeholderOf(image)), placeholderTag: tag };
     await db
       .update(media)
       .set({
-        metadata: sql`coalesce(${media.metadata}, '{}'::jsonb) || jsonb_build_object('color', ${color}::text, 'blurDataURL', ${blurDataURL}::text, 'placeholderTag', ${tag}::text)`,
+        metadata: sql`coalesce(${media.metadata}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb`,
       })
+      // Its blur state may have changed while this was made.
       .where(
         sql`${media.id} = ${mediaId} and coalesce(${media.blurStatus}::text, 'none') = ${tag}`,
       );
@@ -248,59 +160,15 @@ export async function storeImagePlaceholder(
   }
 }
 
-const BLUR_TAGS = ["none", "pending", "approved", "rejected"];
-const SUPERSEDED_BLUR_TAGS = ["none", "pending", "rejected"];
-
 /**
- * Drops every derivative from before a blur was applied. The visible photo is
- * the approved copy; a signed URL for the unblurred file must 404 immediately,
- * not keep working until it expires.
+ * Replaces every size of a photo that was just blurred. The unblurred ones go
+ * first: a signed URL to one of them has to stop working right away.
  */
-async function dropSupersededDerivatives(mediaId: string) {
-  const keys = SUPERSEDED_BLUR_TAGS.flatMap((tag) =>
-    (["s", "t", "d"] as const).map((kind) => derivativeKey(mediaId, tag, kind)),
-  );
-  for (const key of keys) known.delete(key);
-  await deleteFromS3Batch(keys);
-}
-
-/** Builds the grid and lightbox sizes of a photo that was just blurred. */
-export async function publishApprovedDerivatives(
-  mediaId: string,
-  sourceKey: string,
-  sourceBuffer?: Buffer,
-) {
-  await dropSupersededDerivatives(mediaId);
-  const source = sourceBuffer ?? (await readObject(sourceKey));
-  await ensureDerivative({
-    mediaId,
-    sourceKey,
-    tag: "approved",
-    kind: "t",
-    sourceBuffer: source,
-  });
-  await Promise.all([
-    ensureDerivative({
-      mediaId,
-      sourceKey,
-      tag: "approved",
-      kind: "d",
-      sourceBuffer: source,
-    }),
-    ensureDerivative({
-      mediaId,
-      sourceKey: derivativeKey(mediaId, "approved", "t"),
-      tag: "approved",
-      kind: "s",
-    }),
-  ]);
-}
-
-/** Every derivative object a media item can have (all blur states). */
-export function allDerivativeKeys(mediaId: string) {
-  return BLUR_TAGS.flatMap((tag) =>
-    (["s", "t", "d"] as const).map((kind) => derivativeKey(mediaId, tag, kind)),
-  );
+export async function publishBlurred(mediaId: string, source: Buffer) {
+  const old = derivativeKeys(mediaId, ["none", "pending", "rejected"]);
+  for (const key of old) known.delete(key);
+  await deleteObjects(old);
+  await ensureDerivatives(mediaId, "approved", source);
 }
 
 export type ProcessedImage = {
@@ -313,46 +181,29 @@ export type ProcessedImage = {
 };
 
 /**
- * The one place an uploaded image is analysed: it decodes the original once,
- * stores the grid thumbnail (throws if the file is unreadable, so a broken
- * image can never become a photo), and reports dimensions, EXIF and colour.
- * Used by the web uploader and the public API alike.
+ * Makes the grid sizes of an upload and reads what's in the file. Throws when
+ * it can't be decoded, so a broken file never becomes a photo.
  */
-export async function processImage(options: {
-  mediaId: string;
-  buffer: Buffer;
-  mimeType: string;
-  tag?: string;
-}): Promise<ProcessedImage> {
-  const { mediaId, buffer, mimeType, tag = "none" } = options;
-  const thumb = await timeMediaStep("thumbnail_md_encode", () =>
-    withSlot(() => encodeDerivative(buffer, "t")),
-  );
-  // Build the grid thumbnail now from the decoded 720px copy. Otherwise the
-  // first gallery visit must decode and upload one derivative per legacy photo.
-  const small = await timeMediaStep("thumbnail_sm_encode", () =>
-    withSlot(() => encodeDerivative(thumb.data, "s")),
-  );
-  const thumbKey = derivativeKey(mediaId, tag, "t");
-  await timeMediaStep("thumbnail_puts", () =>
-    Promise.all([
-      uploadToS3(thumb.data, thumbKey, "image/jpeg"),
-      uploadToS3(small.data, derivativeKey(mediaId, tag, "s"), "image/jpeg"),
-    ]),
-  );
-  const [color, blurDataURL, meta, exif] = await Promise.all([
-    averageColor(thumb.data).catch(() => null),
-    createBlurDataURL(thumb.data).catch(() => null),
-    createSharp(buffer, { failOn: "none" }).metadata(),
-    extractExifData(buffer, mimeType).catch(() => null),
+export async function processImage(
+  mediaId: string,
+  buffer: Buffer,
+): Promise<ProcessedImage> {
+  const grid = await withSlot(() => encode(buffer, "t"));
+  const small = await withSlot(() => encode(grid, "s"));
+  const thumbKey = derivativeKey(mediaId, "none", "t");
+  const [placeholder, meta, exif] = await Promise.all([
+    placeholderOf(grid).catch(() => ({ color: null, blurDataURL: null })),
+    openImage(buffer, { failOn: "none" }).metadata(),
+    extractExifData(buffer),
+    putObject(thumbKey, grid, "image/jpeg"),
+    putObject(derivativeKey(mediaId, "none", "s"), small, "image/jpeg"),
   ]);
-  const rotated = (meta.orientation ?? 1) >= 5;
+  const sideways = (meta.orientation ?? 1) >= 5;
   return {
     thumbKey,
-    color,
-    blurDataURL,
-    width: (rotated ? meta.height : meta.width) ?? null,
-    height: (rotated ? meta.width : meta.height) ?? null,
+    ...placeholder,
+    width: (sideways ? meta.height : meta.width) ?? null,
+    height: (sideways ? meta.width : meta.height) ?? null,
     exif,
   };
 }

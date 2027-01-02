@@ -1,146 +1,60 @@
 import type { MediaItem } from "./media-types";
-import { getMediaDisplayUrl, getMediaThumbnailUrl } from "./media-urls";
+import { mediaDisplayUrl, mediaThumbnailUrl } from "./media-urls";
 import { validCoordinates } from "./metadata-quality";
 import { readBlurDataURL } from "./placeholder";
 import { toPublicUser } from "./user-display";
 
-type MediaRow = {
-  id: string;
-  filename: string;
-  mimeType: string;
-  width?: number | null;
-  height?: number | null;
-  duration?: number | null;
-  uploadedAt: Date | string;
-  takenAt?: Date | string | null;
-  caption?: string | null;
-  eventId?: string | null;
-  exifData?: unknown;
-  latitude?: number | null;
-  longitude?: number | null;
-  likeCount?: number | null;
-  thumbnailS3Key?: string | null;
+type MediaRow = Pick<
+  MediaItem,
+  "id" | "filename" | "mimeType" | "width" | "height" | "duration" | "caption"
+> & {
+  uploadedAt: Date;
+  takenAt: Date | null;
+  latitude: number | null;
+  longitude: number | null;
+  thumbnailS3Key: string | null;
+  blurStatus: string | null;
+  metadata: unknown;
+  event: MediaItem["event"];
+  uploadedBy: Parameters<typeof toPublicUser>[0];
+  likeCount?: number;
   canDelete?: boolean;
-  suggestedMention?: boolean;
-  suggestionId?: string;
-  canConfirmSuggestion?: boolean;
-  apiKeyId?: string | null;
-  blurStatus?: string | null;
-  color?: string | null;
-  metadata?: unknown;
-  blurDataURL?: string | null;
-  placeholderTag?: string | null;
-  apiKey?: { id: string; name: string | null } | null;
-  event?: {
-    id: string;
-    name: string;
-    slug: string;
-    visibility?: string;
-  } | null;
-  uploadedBy?: {
-    id: string;
-    preferredName?: string | null;
-    name?: string | null;
-    handle?: string | null;
-    slackId?: string | null;
-    isGlobalAdmin?: boolean;
-  } | null;
 };
 
-function slimExifData(exifData: unknown): Record<string, unknown> | null {
-  if (!exifData || typeof exifData !== "object") return null;
-  const exif = exifData as Record<string, unknown>;
-  const dateTimeOriginal = exif.DateTimeOriginal ?? exif.dateTimeOriginal;
-  if (dateTimeOriginal == null) return null;
-  return { DateTimeOriginal: dateTimeOriginal };
-}
-
-function hasThumbnail(item: MediaRow) {
-  return Boolean(item.thumbnailS3Key) || item.mimeType.startsWith("image/");
-}
-
-export function toClientMedia(
-  item: MediaRow,
-  options: { stripLocation?: boolean } = {},
-): MediaItem {
-  const isImage = item.mimeType.startsWith("image/");
-  const visibility = item.event?.visibility as
-    | "public"
-    | "unlisted"
-    | "auth_required"
-    | undefined;
+export function toClientMedia(row: MediaRow): MediaItem {
+  const isImage = row.mimeType.startsWith("image/");
+  const hasThumbnail = isImage || row.thumbnailS3Key !== null;
   // Some cameras write empty GPS tags, which were saved as NaN.
-  const placed = validCoordinates(item.latitude, item.longitude);
+  const placed = validCoordinates(row.latitude, row.longitude);
+  const { color } = (row.metadata ?? {}) as { color?: string | null };
   return {
-    id: item.id,
-    filename: item.filename,
-    mimeType: item.mimeType,
-    width: item.width ?? null,
-    height: item.height ?? null,
-    duration: item.duration ?? null,
-    uploadedAt:
-      item.uploadedAt instanceof Date
-        ? item.uploadedAt
-        : new Date(item.uploadedAt),
-    takenAt: new Date(item.takenAt ?? item.uploadedAt).toISOString(),
-    blurStatus: item.blurStatus ?? null,
-    color: item.color ?? null,
-    blurDataURL: readBlurDataURL(
-      item.metadata ?? {
-        blurDataURL: item.blurDataURL,
-        placeholderTag: item.placeholderTag,
-      },
-      item.blurStatus,
-    ),
-    caption: item.caption ?? null,
-    eventId: item.eventId ?? undefined,
-    exifData: slimExifData(item.exifData),
-    latitude: options.stripLocation ? undefined : placed ? item.latitude : null,
-    longitude: options.stripLocation
-      ? undefined
-      : placed
-        ? item.longitude
-        : null,
-    likeCount: item.likeCount ?? 0,
-    canDelete: item.canDelete,
-    suggestedMention: item.suggestedMention,
-    suggestionId: item.suggestionId,
-    canConfirmSuggestion: item.canConfirmSuggestion,
-    apiKeyId: item.apiKeyId ?? null,
-    apiKey: item.apiKey ?? null,
-    thumbnailUrl: hasThumbnail(item)
-      ? getMediaThumbnailUrl(item.id, "sm", null, item.blurStatus ?? "none")
+    id: row.id,
+    filename: row.filename,
+    mimeType: row.mimeType,
+    width: row.width,
+    height: row.height,
+    duration: row.duration,
+    uploadedAt: row.uploadedAt.toISOString(),
+    takenAt: (row.takenAt ?? row.uploadedAt).toISOString(),
+    caption: row.caption,
+    latitude: placed ? row.latitude : null,
+    longitude: placed ? row.longitude : null,
+    likeCount: row.likeCount ?? 0,
+    canDelete: row.canDelete ?? false,
+    thumbnailUrl: hasThumbnail
+      ? mediaThumbnailUrl(row.id, "sm", row.blurStatus)
       : null,
-    thumbnailAvifUrl: null,
-    thumbnailLargeUrl: hasThumbnail(item)
-      ? getMediaThumbnailUrl(item.id, "md", null, item.blurStatus ?? "none")
+    thumbnailLargeUrl: hasThumbnail
+      ? mediaThumbnailUrl(row.id, "md", row.blurStatus)
       : null,
-    displayUrl: isImage
-      ? getMediaDisplayUrl(item.id, "jpg", item.blurStatus ?? "none")
-      : null,
-    displayAvifUrl: null,
-    event: item.event
-      ? {
-          id: item.event.id,
-          name: item.event.name,
-          slug: item.event.slug,
-          ...(visibility ? { visibility } : {}),
-        }
-      : undefined,
-    uploadedBy: item.uploadedBy
-      ? toPublicUser({
-          id: item.uploadedBy.id,
-          handle: item.uploadedBy.handle,
-          preferredName: item.uploadedBy.preferredName ?? item.uploadedBy.name,
-          slackId: item.uploadedBy.slackId,
-          isGlobalAdmin: item.uploadedBy.isGlobalAdmin,
-        })
-      : {
-          id: "",
-          name: "Unknown",
-          handle: null,
-          slackId: null,
-          avatarUrl: null,
-        },
+    displayUrl: isImage ? mediaDisplayUrl(row.id, row.blurStatus) : null,
+    color: color ?? null,
+    blurDataURL: readBlurDataURL(row.metadata, row.blurStatus),
+    event: {
+      id: row.event.id,
+      name: row.event.name,
+      slug: row.event.slug,
+    },
+    uploadedBy: toPublicUser(row.uploadedBy),
   };
 }

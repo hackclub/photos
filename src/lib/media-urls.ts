@@ -1,109 +1,65 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-export type MediaImageSize = "sm" | "md" | "lg";
+export type MediaSize = "sm" | "md" | "lg";
 export type MediaVariant = "original" | "thumbnail";
-export type MediaImageFormat = "jpg" | "avif";
 
 const signingKey = createHash("sha256")
   .update(`media-access-v1:${process.env.NEXTAUTH_SECRET || "dev-insecure"}`)
   .digest();
 
-function accessPayload(
-  mediaId: string,
-  variant: MediaVariant,
-  size?: MediaImageSize | null,
-  format?: MediaImageFormat | null,
-) {
-  const base = `${mediaId}\n${variant}\n${size ?? ""}`;
-  return format ? `${base}\n${format}` : base;
-}
-
-export function signMediaAccess(
-  mediaId: string,
-  variant: MediaVariant,
-  size?: MediaImageSize | null,
-  format?: MediaImageFormat | null,
-): string {
-  return createHmac("sha256", signingKey)
-    .update(accessPayload(mediaId, variant, size, format))
+const sign = (id: string, variant: MediaVariant, size: MediaSize | null) =>
+  createHmac("sha256", signingKey)
+    .update(`${id}\n${variant}\n${size ?? ""}`)
     .digest("base64url");
-}
 
 export function verifyMediaAccess(
-  mediaId: string,
+  id: string,
   variant: MediaVariant,
-  size: MediaImageSize | null | undefined,
-  signature: string | null | undefined,
-  format?: MediaImageFormat | null,
-): boolean {
+  size: MediaSize | null,
+  signature: string | null,
+) {
   if (!signature) return false;
-  const expected = Buffer.from(
-    signMediaAccess(mediaId, variant, size, format),
-    "utf8",
-  );
-  const provided = Buffer.from(signature, "utf8");
-  return (
-    expected.length === provided.length && timingSafeEqual(expected, provided)
-  );
+  const expected = Buffer.from(sign(id, variant, size));
+  const given = Buffer.from(signature);
+  return expected.length === given.length && timingSafeEqual(expected, given);
 }
 
-export function parseMediaImageSize(
-  value: string | null | undefined,
-): MediaImageSize | null {
-  return value === "sm" || value === "md" || value === "lg" ? value : null;
-}
+export const parseMediaSize = (value: string | null): MediaSize | null =>
+  value === "sm" || value === "md" || value === "lg" ? value : null;
 
-export function parseMediaImageFormat(
-  value: string | null | undefined,
-): MediaImageFormat | null {
-  return value === "jpg" || value === "avif" ? value : null;
-}
-
-function signedMediaUrl(
-  mediaId: string,
+/** Whoever gets one of these may see the photo. `version` is the blur state. */
+function signedUrl(
+  id: string,
   variant: MediaVariant,
-  size?: MediaImageSize | null,
-  format?: MediaImageFormat | null,
-  version?: string | null,
-): string {
-  const base =
-    variant === "thumbnail"
-      ? `/media/${mediaId}/thumbnail`
-      : `/media/${mediaId}`;
-  const params = new URLSearchParams({
-    sig: signMediaAccess(mediaId, variant, size ?? null, format ?? null),
-  });
-  if (size) params.set("size", size);
-  if (format) params.set("fmt", format);
-  if (version) params.set("v", version);
-  return `${base}?${params.toString()}`;
-}
-
-export function getMediaThumbnailUrl(
-  mediaId: string,
-  size: Extract<MediaImageSize, "sm" | "md"> = "sm",
-  format: MediaImageFormat | null = null,
-  version?: string | null,
-): string {
-  return signedMediaUrl(
-    mediaId,
-    "thumbnail",
+  size: MediaSize,
+  version: string | null = "none",
+) {
+  const path =
+    variant === "thumbnail" ? `/media/${id}/thumbnail` : `/media/${id}`;
+  const query = new URLSearchParams({
+    sig: sign(id, variant, size),
     size,
-    format === "avif" ? "avif" : null,
-    version,
-  );
+    v: version ?? "none",
+  });
+  return `${path}?${query}`;
 }
 
-export function getMediaDisplayUrl(
-  mediaId: string,
-  format: MediaImageFormat = "jpg",
+export const mediaThumbnailUrl = (
+  id: string,
+  size: "sm" | "md",
   version?: string | null,
-): string {
-  return signedMediaUrl(
-    mediaId,
-    "original",
-    "lg",
-    format === "avif" ? "avif" : null,
-    version,
-  );
-}
+) => signedUrl(id, "thumbnail", size, version);
+
+export const mediaDisplayUrl = (id: string, version?: string | null) =>
+  signedUrl(id, "original", "lg", version);
+
+/** The file as it was uploaded, or its blurred copy. */
+export const mediaOriginalUrl = (id: string) =>
+  `/media/${id}?sig=${sign(id, "original", null)}`;
+
+/** `small` is the size for cards, instead of the file as it was uploaded. */
+export const bannerUrl = (
+  type: "event-banner" | "series-banner",
+  id: string,
+  small = false,
+) => `/assets/${type}/${id}${small ? "?size=sm" : ""}`;
