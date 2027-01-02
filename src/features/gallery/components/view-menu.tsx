@@ -7,14 +7,15 @@ import { Spinner } from "@/components/ui/spinner";
 import { PHOTO_SIZES, usePhotoSize } from "@/features/gallery/lib/photo-size";
 import type { useLibrary } from "@/features/gallery/lib/use-library";
 import { useQuery } from "@/hooks/use-query";
-import {
-  type LibraryScope,
-  SORT_LABELS,
-  type SortKey,
-} from "@/lib/library-filters";
+import type { LibraryScope, SortKey } from "@/lib/library-filters";
 
 /** The top bar leaves room here for the tools of the gallery on screen. */
 export const VIEW_TOOLS_ID = "view-tools";
+const SORT_LABELS: Record<SortKey, string> = {
+  taken: "Date taken",
+  uploaded: "Date uploaded",
+  likes: "Most liked",
+};
 const ORDERS = { desc: "Newest first", asc: "Oldest first" } as const;
 const monthName = new Intl.DateTimeFormat("en-US", {
   month: "short",

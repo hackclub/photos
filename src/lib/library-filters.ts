@@ -37,12 +37,6 @@ export type Orientation = NonNullable<LibraryFilters["orientation"]>;
 const sortKeys = ["taken", "uploaded", "likes"] as const;
 export type SortKey = (typeof sortKeys)[number];
 
-export const SORT_LABELS: Record<SortKey, string> = {
-  taken: "Date taken",
-  uploaded: "Date uploaded",
-  likes: "Most liked",
-};
-
 /** Which photos: all of them, those of an album or folder, or someone's. */
 export const libraryScope = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("all") }),
