@@ -28,7 +28,6 @@ export async function videoStill(src: string, signal: AbortSignal) {
     const { duration, videoWidth: width, videoHeight: height } = video;
     if (!width || !height) return null;
     const there = until("seeked");
-    // Not the very first frame: that's often black.
     video.currentTime = duration > 2 ? 1 : (duration || 0) / 2;
     await there;
     const scale = Math.min(1, LONGEST_SIDE / Math.max(width, height));

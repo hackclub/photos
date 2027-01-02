@@ -17,7 +17,6 @@ import { type BoxPhoto, PackingBox } from "./packing-box";
 const DAY = 24 * 60 * 60 * 1000;
 const KEPT = 2 * DAY;
 const WAIT = 7 * DAY;
-/** How long the photos take to get in the box. */
 const THROW_MS = 2600;
 const ASK_MS = 2000;
 
@@ -58,21 +57,17 @@ function usePackingProgress(latest: LatestExport | null) {
   return progress;
 }
 
-/** Your photos, and a box to take them home in. */
 export function DataBox({
   latest,
   photos,
   count,
 }: {
   latest: LatestExport | null;
-  /** A few of your own, to lie around the box. */
   photos: BoxPhoto[];
-  /** Everything you've uploaded. */
   count: number;
 }) {
   const progress = usePackingProgress(latest);
   const [request, requesting] = useAction(async () => {
-    // The photos have to get in the box first.
     const [result] = await Promise.all([
       requestDataExport(),
       new Promise((resolve) => setTimeout(resolve, still() ? 0 : THROW_MS)),

@@ -49,7 +49,6 @@ export const signageQueries = {
     },
   ),
 
-  /** What a slideshow can be limited to. */
   slideSources: defineQuery(nothing, async (viewer) => {
     const [folders, albums] = await Promise.all([
       db

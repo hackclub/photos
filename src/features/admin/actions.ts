@@ -33,8 +33,6 @@ import { refreshPages } from "@/server/revalidate";
 import { mergeAccounts, mergeInput } from "./merge";
 import { cleanUpFiles, repairMetadata, runExclusively } from "./storage";
 
-// ------------------------------------------------- who runs an album ----
-
 const ensureManages = (viewer: Viewer, kind: AlbumKind, entityId: string) =>
   kind === "event"
     ? managedEvent(viewer, entityId)
@@ -181,8 +179,6 @@ export const removePendingAdmin = adminAction(
   },
 );
 
-// ------------------------------------------------------------ accounts ----
-
 const optional = z
   .string()
   .trim()
@@ -200,7 +196,6 @@ export const updateUser = adminAction(
         bio: optional,
         slackId: optional,
         socialLinks: z.record(z.string(), z.string().trim().max(300)),
-        /** In bytes. -1 is no limit. */
         storageLimit: z.number().int().min(-1),
       })
       .partial(),
@@ -371,8 +366,6 @@ export const undoMigration = adminAction(
   },
 );
 
-// -------------------------------------------------- whose photo it is ----
-
 const noteOwner = (viewer: Viewer, mediaIds: string[], details: object) =>
   auditLog(viewer.id, "update", "media", mediaIds[0], {
     ...details,
@@ -455,8 +448,6 @@ export const reserveMedia = adminAction(
   },
 );
 
-// ------------------------------------------------ reports and storage ----
-
 export const resolveReport = adminAction(
   "Failed to resolve report",
   [id, z.enum(["resolved", "ignored"]), optional.optional()],
@@ -475,7 +466,6 @@ export const resolveReport = adminAction(
   },
 );
 
-/** Also files from just now: someone is looking, and pressed the button. */
 export const deleteGhostFiles = adminAction(
   "Cleanup failed",
   [z.string().optional()],

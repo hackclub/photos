@@ -18,8 +18,6 @@ const LOW = 3;
 const CONTROL =
   "rounded-full bg-ink p-3 text-outline transition-transform duration-300 ease-spring jiggly:hover:scale-110 jiggly:active:scale-90";
 
-/** Shuffles through photos for as long as the screen is on. */
-/** Keeps the last one up when there's nothing after it yet. */
 const next = <T,>(photos: T[]) =>
   photos.length > 1 ? photos.slice(1) : photos;
 
@@ -33,7 +31,6 @@ export function Slideshow({
   seriesId?: string;
   eventId?: string;
 }) {
-  /** The first one is on screen. */
   const [photos, setPhotos] = useState<SlidePhoto[]>([]);
   const [paused, setPaused] = useState(false);
   const loading = useRef(false);

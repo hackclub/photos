@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { notify } from "@/components/ui/notify";
 
-/** Copies text, and is `copied` for a moment afterwards. */
 export function useCopy() {
   const [copied, setCopied] = useState(false);
   useEffect(() => {

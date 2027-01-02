@@ -50,7 +50,6 @@ export async function deleteExports(userId: string) {
   for (const item of exports) await removeExport(item);
 }
 
-/** Albums this person made, with everybody's photos in them. */
 async function deleteAlbums(userId: string) {
   const mine = eq(events.createdById, userId);
   const albumIds = db.select({ id: events.id }).from(events).where(mine);

@@ -8,7 +8,6 @@ import { query } from "@/lib/query";
 
 type Like = { liked: boolean; likeCount: number };
 
-/** Whether you like a photo, and how many others do. */
 export function useLike(item: MediaItem, signedIn: boolean) {
   const [likes, setLikes] = useState<Record<string, Like>>({});
   const { id, likeCount } = item;
@@ -18,7 +17,6 @@ export function useLike(item: MediaItem, signedIn: boolean) {
   useEffect(() => {
     if (known) return;
     const stop = new AbortController();
-    // Racing past photos shouldn't ask about every one of them.
     const timer = setTimeout(async () => {
       const found = await query("likes", id, stop.signal).catch(() => null);
       // You may have been faster.

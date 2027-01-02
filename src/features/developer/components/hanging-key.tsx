@@ -1,6 +1,5 @@
 const COLORS = ["#f8f4e3", "#f1c40f", "#5bc0de", "#33d6a6", "#ff8c37"];
 
-/** What you hold. Each has its hole near the top, where the nail goes. */
 const HEADS = [
   <>
     <circle cx="50" cy="42" r="29" />
@@ -42,7 +41,6 @@ const HEADS = [
   </>,
 ];
 
-/** What goes in the lock. */
 const TEETH = [
   "M54 112h24v11H54zM54 130h17v11H54z",
   "M54 109h25v32H69v-10h-5v10H54z",
@@ -50,7 +48,6 @@ const TEETH = [
   "M54 109h23v13h-8v6h8v13H54z",
 ];
 
-/** Every key is a different one, picked by its id. */
 export function HangingKey({ id }: { id: string }) {
   let seed = 7;
   for (const letter of id) seed = (seed * 31 + letter.charCodeAt(0)) >>> 0;

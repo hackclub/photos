@@ -21,7 +21,6 @@ export const clamp = (value: number, low = 0, high = 1) =>
 export const shape = (item: MediaItem) =>
   item.width && item.height ? item.width / item.height : 1.5;
 
-/** The spot between two points. */
 export const between = (a: Point, b: Point): BlurRect => ({
   x: Math.min(a.x, b.x),
   y: Math.min(a.y, b.y),
@@ -29,7 +28,6 @@ export const between = (a: Point, b: Point): BlurRect => ({
   height: Math.abs(a.y - b.y),
 });
 
-/** A window onto the soft copy of the photo, lined up with the photo. */
 export const windowOnto = (r: BlurRect): CSSProperties => ({
   left: `${r.x * 100}%`,
   top: `${r.y * 100}%`,

@@ -6,13 +6,11 @@ const waiting = new WeakMap<Element, () => void>();
 let watcher: IntersectionObserver | null = null;
 let drawer: IntersectionObserver | null = null;
 
-/** True from when the element first comes within a screen or so of view. */
 export function useNear(ref: RefObject<Element | null>, early: boolean) {
   const [near, setNear] = useState(early);
   useEffect(() => {
     const node = ref.current;
     if (near || !node) return;
-    // One observer for every pile on the page.
     watcher ??= new IntersectionObserver(
       (entries) => {
         startTransition(() => {
@@ -65,7 +63,6 @@ function rested() {
   }, 220);
 }
 
-/** True once the page has stopped scrolling with this pile near. */
 export function useRested(near: boolean) {
   const [calm, setCalm] = useState(false);
   useEffect(() => {

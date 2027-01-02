@@ -6,7 +6,6 @@ import { droppedFiles, FILES_PICKED } from "@/features/uploads/lib/pick";
 import { addFiles } from "@/features/uploads/lib/queue";
 import { UploadDialog } from "./upload-dialog";
 
-/** An album page says which one it is with `data-upload-album`. */
 const openAlbum = () =>
   document.querySelector<HTMLElement>("[data-upload-album]")?.dataset;
 
@@ -29,7 +28,6 @@ export function Dropzone() {
   useEffect(() => {
     const stop = new AbortController();
     const { signal } = stop;
-    // Going over a child leaves the parent, so count.
     let depth = 0;
     const leave = () => {
       depth = 0;
@@ -82,7 +80,6 @@ export function Dropzone() {
   );
 }
 
-/** The whole window is the target; the page stays visible behind it. */
 function Poster({ album }: { album?: string }) {
   return (
     <div

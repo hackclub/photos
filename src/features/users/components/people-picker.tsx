@@ -8,7 +8,6 @@ import { useDebounced } from "@/hooks/use-debounced";
 import { useQuery } from "@/hooks/use-query";
 import type { PublicUser } from "@/lib/user-display";
 
-/** Find someone by name or handle. */
 export function PeoplePicker({
   onPick,
   exclude = [],

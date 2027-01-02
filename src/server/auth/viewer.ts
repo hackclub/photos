@@ -8,7 +8,6 @@ import { db } from "@/server/db";
 import { users } from "@/server/db/schema";
 import { getSessionUserId } from "./session";
 
-/** Who is asking, with the roles they have now rather than at sign-in. */
 export type Viewer = PublicUser & {
   email: string;
   hackclubId: string;
@@ -87,7 +86,6 @@ export const toClientViewer = (viewer: Viewer) => ({
 
 export type ClientViewer = ReturnType<typeof toClientViewer>;
 
-/** Call after changing someone's roles or ban. */
 export function forgetViewer(id: string) {
   recent.delete(id);
 }

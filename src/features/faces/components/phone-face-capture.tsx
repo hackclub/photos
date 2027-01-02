@@ -19,11 +19,9 @@ import { FACE_PRIVACY } from "./qr-print";
 
 type Progress = "opening" | "ready" | "done" | "expired" | "unreachable";
 
-/** The code is used up, or somebody made a new one. */
 const isExpired = (failure: unknown) =>
   failure instanceof ApiError && [404, 409].includes(failure.status);
 
-/** What a phone shows after it read the code on your computer. */
 export function PhoneFaceCapture({ token }: { token: string }) {
   const [info, setInfo] = useState<PhoneStatus | null>(null);
   const [progress, setProgress] = useState<Progress>("opening");
@@ -43,7 +41,6 @@ export function PhoneFaceCapture({ token }: { token: string }) {
       if (gone) return;
       setInfo(found);
       if (found.status === "completed") return setProgress("done");
-      // Gets ready while they read.
       void loadFaceTracker();
       await openPhoneLink(token);
       if (!gone) setProgress("ready");

@@ -22,7 +22,6 @@ export function createLimiter(
     try {
       return await work();
     } finally {
-      // Whoever waits next takes over this place.
       const next = state.waiting.shift();
       if (next) next();
       else state.active--;
@@ -30,7 +29,6 @@ export function createLimiter(
   };
 }
 
-/** Runs `work` on everything, `atOnce` at a time. */
 export async function forEachLimit<T>(
   items: readonly T[],
   atOnce: number,

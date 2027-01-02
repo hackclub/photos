@@ -1,4 +1,3 @@
-/** Public card copy lives alongside its matching page URL, not in two registries. */
 export const OG_PAGES = {
   albums: {
     title: "Albums",

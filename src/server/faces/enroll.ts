@@ -17,7 +17,6 @@ import { vision } from "./vision-client";
 
 const SAME_PERSON = 0.55;
 
-/** Checks a camera capture and makes it the person's face scan. */
 export async function enrollFace({
   userId,
   eventId,
@@ -26,7 +25,6 @@ export async function enrollFace({
   autoSuggestions,
 }: {
   userId: string;
-  /** Missing in onboarding, where there's no album yet. */
   eventId?: string;
   frames: Buffer[];
   highQuality: boolean;
@@ -110,7 +108,6 @@ export async function enrollFace({
   return scan;
 }
 
-/** Looks for a person in an album they joined, when they want that. */
 export async function matchJoinedAlbum(eventId: string, userId: string) {
   const [scan, preferences, blur] = await Promise.all([
     findFaceScan(userId),

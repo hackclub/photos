@@ -8,7 +8,6 @@ import { Problem } from "@/components/ui/field";
 import { joinEvent } from "@/features/albums/actions";
 import { useAction } from "@/hooks/use-action";
 
-/** Joins an album. An invite link does it by itself. */
 export function JoinButton({
   eventId,
   requiresInvite,

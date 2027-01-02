@@ -12,7 +12,6 @@ const MAX_PHOTOS = 5_000;
 const MAX_ALBUMS = 500;
 const PER_ALBUM = 9;
 
-/** Broken GPS tags say NaN, or a spot in the sea off Ghana. */
 const isSomewhere = ({
   latitude,
   longitude,

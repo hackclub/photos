@@ -74,8 +74,6 @@ export const findTakenSlugs = userAction(
   },
 );
 
-// ------------------------------------------------------------- joining ----
-
 export const joinEvent = userAction(
   "Failed to join the album",
   [id, z.string().trim().optional()],
@@ -140,8 +138,6 @@ export const leaveEvent = userAction(
     refreshPages();
   },
 );
-
-// -------------------------------------------------------------- albums ----
 
 export const createEvent = userAction(
   "Failed to create album",
@@ -305,7 +301,6 @@ export const bulkCreateEvents = userAction(
   },
 );
 
-/** "berlin", or "berlin-2" when that's taken. */
 async function nextFreeSlug(slug: string) {
   const rows = await db
     .select({ slug: events.slug })
@@ -316,8 +311,6 @@ async function nextFreeSlug(slug: string) {
   for (let n = 1; taken.has(free); n++) free = `${slug}-${n}`;
   return free;
 }
-
-// ------------------------------------------------------------- folders ----
 
 export const createSeries = adminAction(
   "Failed to create folder",
@@ -364,7 +357,6 @@ export const updateSeries = userAction(
   },
 );
 
-/** The albums in it stay. They're just not in a folder anymore. */
 export const deleteSeries = userAction(
   "Failed to delete the folder",
   [id],
@@ -378,8 +370,6 @@ export const deleteSeries = userAction(
     refreshPages();
   },
 );
-
-// ------------------------------------------------------------- banners ----
 
 async function saveBanner(
   viewer: Viewer,

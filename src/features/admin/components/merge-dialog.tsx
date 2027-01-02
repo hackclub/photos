@@ -112,7 +112,6 @@ const startWith = ({ albums }: Preview): Choices => {
   };
 };
 
-/** Puts one account into another. You pick what comes along. */
 export function MergeDialog({
   user,
   onClose,
@@ -413,7 +412,6 @@ function MergeChoices({
   );
 }
 
-/** Both accounts as they'll be afterwards. */
 function Outcome({ data, choices }: { data: Preview; choices: Choices }) {
   const { login, scrubSource, profile } = choices;
   const totals = PER_ALBUM.map(({ key, count, label }) => {

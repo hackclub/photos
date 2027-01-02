@@ -13,10 +13,6 @@ import {
 
 const ASK_MS = 1200;
 
-/**
- * A code that turns your phone into the camera. It works for as long as this is
- * `wanted`, and makes a new one by itself when it runs out.
- */
 export function usePhoneLink({
   wanted,
   onScanned,
@@ -64,7 +60,6 @@ export function usePhoneLink({
           token = null;
           return setRound((count) => count + 1);
         }
-        // Anything else is the network. Keep asking.
       }
       timer = setTimeout(ask, ASK_MS);
     };
@@ -88,7 +83,6 @@ export function usePhoneLink({
     url,
     error,
     status,
-    /** Somebody's holding the phone. */
     connected: status === "opened" || status === "processing",
     renew: () => setRound((count) => count + 1),
   };

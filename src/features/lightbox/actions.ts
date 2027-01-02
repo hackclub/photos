@@ -26,8 +26,6 @@ import { ensure } from "@/server/errors";
 import { visibleMedia } from "@/server/media/access";
 import { notify } from "@/server/slack/notify";
 
-// --------------------------------------------------------------- likes ----
-
 export const setMediaLike = userAction(
   "Failed to toggle like",
   [id, z.boolean()],
@@ -82,8 +80,6 @@ export const setCommentLike = userAction(
     return row;
   },
 );
-
-// ------------------------------------------------------------ comments ----
 
 /** A comment on a photo this person may see. */
 async function findComment(viewer: Viewer, commentId: string) {
@@ -150,9 +146,6 @@ export const deleteComment = userAction(
   },
 );
 
-// ------------------------------------------------------- who's in there ----
-
-/** Merged accounts stand for the account they went into. */
 async function findPerson(userId: string) {
   const columns = {
     ...publicUserColumns,
@@ -282,8 +275,6 @@ export const reviewFaceSuggestion = userAction(
     });
   },
 );
-
-// ------------------------------------------------------------- sharing ----
 
 export const createShareLink = userAction(
   "Failed to create share link",

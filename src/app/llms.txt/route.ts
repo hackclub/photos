@@ -8,7 +8,6 @@ const link = (name: string, path: string, ...about: (string | null)[]) =>
 
 export const dynamic = "force-dynamic";
 
-/** What's public here, for language models. */
 export async function GET() {
   const [folders, albums] = await Promise.all([
     db.query.series.findMany({

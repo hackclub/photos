@@ -31,7 +31,6 @@ import { formatDayAndTime } from "@/lib/time";
 import { CommentList, Composer } from "./comments";
 import { People } from "./people";
 
-/** Who took it, who's in it and what people said. */
 export function PhotoInfoPanel({
   item,
   onClose,
@@ -41,7 +40,6 @@ export function PhotoInfoPanel({
   item: MediaItem;
   onClose: () => void;
   onPatched: (changes: Partial<MediaItem>) => void;
-  /** Lets a phone pull the sheet down by its top. */
   drag: HTMLAttributes<HTMLElement>;
 }) {
   const viewer = useViewer();
@@ -133,7 +131,6 @@ export function PhotoInfoPanel({
           replyTo={replyTo}
           onReplyDone={() => setReplyTo(null)}
           onSent={() =>
-            // After it's in the list.
             requestAnimationFrame(() =>
               [...(scroller.current?.querySelectorAll(".bubble") ?? [])]
                 .at(-1)
@@ -198,7 +195,6 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Write right on it. Saves when you're done, no buttons. */
 function Caption({
   item,
   canEdit,

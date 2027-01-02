@@ -14,7 +14,6 @@ import { type QueryOutput, query } from "@/lib/query";
 
 type Entry = QueryOutput<"auditLog">["entries"][number];
 
-/** What people call these, and what the database does. */
 const RESOURCES: Record<string, string> = { event: "album", series: "folder" };
 const resourceOf = (entry: Entry) =>
   RESOURCES[entry.resourceType] ?? entry.resourceType;

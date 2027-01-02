@@ -21,7 +21,6 @@ import { defineQuery } from "@/server/query";
 
 type Exif = Record<string, unknown>;
 
-/** Cameras write names like `FNumber`, and our own reader writes `fNumber`. */
 const read = (exif: Exif, name: string) =>
   exif[name] ?? exif[name[0].toLowerCase() + name.slice(1)];
 
@@ -121,7 +120,6 @@ async function findComments(viewer: Viewer | null, mediaId: string) {
   }));
 }
 
-/** Everyone tagged, and the faces we think we know. */
 async function findPeople(viewer: Viewer | null, mediaId: string) {
   const [tagged, pending] = await Promise.all([
     db.query.mediaMentions.findMany({
@@ -166,7 +164,6 @@ async function findPeople(viewer: Viewer | null, mediaId: string) {
   return { people, suggestions };
 }
 
-/** People from the same album, so tagging is usually one tap. */
 async function findAlbumPeople(eventId: string) {
   const rows = await db.query.eventParticipants.findMany({
     where: eq(eventParticipants.eventId, eventId),
@@ -178,7 +175,6 @@ async function findAlbumPeople(eventId: string) {
   return rows.map((row) => toPublicUser(row.user));
 }
 
-/** Everything the viewer shows next to a photo. */
 async function getPhotoInfo(viewer: Viewer | null, mediaId: string) {
   const item = await visibleMedia(viewer, mediaId);
   const mine = viewer?.isGlobalAdmin || viewer?.id === item.uploadedById;

@@ -7,9 +7,7 @@ import { query } from "@/lib/query";
 export type { PhotoInfo };
 export type Comment = Omit<PhotoComment, "replies"> & {
   replies: Comment[];
-  /** Stays the same when the server gives it its real id. */
   key?: string;
-  /** On its way to the server. */
   sending?: boolean;
 };
 export type Info = Omit<PhotoInfo, "comments"> & { comments: Comment[] };
@@ -40,7 +38,6 @@ export function loadPhotoInfo(id: string, again = false) {
   asking.set(id, work);
 }
 
-/** Show a change right away. */
 export function changePhotoInfo(id: string, change: (info: Info) => Info) {
   const have = known.get(id);
   if (have) remember(id, change(have.info), have.at);
@@ -58,7 +55,6 @@ export function usePhotoInfo(id: string) {
     () => null,
   );
   useEffect(() => {
-    // Racing past photos shouldn't ask about every one of them.
     const timer = setTimeout(() => loadPhotoInfo(id), known.has(id) ? 0 : 90);
     return () => clearTimeout(timer);
   }, [id]);

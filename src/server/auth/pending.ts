@@ -14,7 +14,6 @@ import { forgetViewer } from "./viewer";
 /** Owns photos of people who don't have an account yet. */
 export const PENDING_OWNER_ID = "00000000-0000-0000-0000-0000000000ff";
 
-/** Gives someone what was set aside for them before they had an account. */
 export async function claimPending(user: {
   id: string;
   hackclubId: string;

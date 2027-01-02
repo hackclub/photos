@@ -21,14 +21,12 @@ export async function requireAdmin(from?: string) {
   return viewer;
 }
 
-/** For pages of people who run at least one album or folder. */
 export async function requireOrganizer(from?: string) {
   const viewer = await requireViewer(from);
   if (!hasAdminAccess(viewer)) redirect("/unauthorized");
   return viewer;
 }
 
-/** For pages about one thing: no id like that, or not theirs, is "not found". */
 export const orNotFound = <T>(found: Promise<T>) =>
   found.catch((error) => {
     if (error instanceof AppError) notFound();

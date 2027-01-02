@@ -28,20 +28,10 @@ import {
   zipBytes,
 } from "./format";
 
-/**
- * Big zips, made in storage. The work is cut into pieces of a few hundred MB, and
- * several servers each make some. If one dies, another picks up its piece. You
- * then download the finished file straight from storage, so there's no time
- * limit, and a download that breaks off can go on where it was.
- */
-
 const HOUR = 60 * 60 * 1000;
-/** Workers per zip. */
 const WORKERS = 6;
 const TRIES = 5;
-/** Uploads per worker. Each one is a part in memory. */
 const UPLOADS = 3;
-/** Small files are asked for before it's their turn. */
 const AHEAD = 6;
 /** Stop taking new pieces after this. The server itself gets 800 seconds. */
 const WORK_FOR = 480_000;
@@ -112,7 +102,6 @@ export async function startZip({
   throw new Error("Could not start a zip");
 }
 
-/** Asks storage how big everything really is, and cuts up the work. */
 async function plan(build: Build) {
   const found: (StoredZipFile | null)[] = build.files.map(() => null);
   const missing: string[] = [];
@@ -174,7 +163,6 @@ async function claim(buildId: string) {
   );
 }
 
-/** Reads files from storage. If it hangs up halfway, this goes on from there. */
 function reader(
   layout: Layout<StoredZipFile>,
   from: number,
@@ -404,7 +392,6 @@ export async function workOnZip(id: string) {
     try {
       await makePiece({ ...build, uploadId, partBytes }, layout, piece);
     } catch (error) {
-      // Someone pressed Stop.
       if ((await zipStatus(id))?.state !== "building") return;
       if (piece.tries >= TRIES) return await fail(build, error);
       logger.warn({ zip: id, piece: piece.n, error }, "zip piece failed");
@@ -417,7 +404,6 @@ export async function workOnZip(id: string) {
   }
 }
 
-/** How far it is, and if it could use another worker. */
 export async function zipStatus(id: string) {
   const build = await db.query.zipBuilds.findFirst({
     where: eq(zipBuilds.id, id),
@@ -454,10 +440,6 @@ export async function zipStatus(id: string) {
   };
 }
 
-/**
- * A link to the finished zip. Null if one of its photos was deleted or blurred
- * since; then that zip has to go.
- */
 export async function zipLink(
   id: string,
   now: { id: string; key: string }[],

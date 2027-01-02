@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-/** The value, once it has been the same for a moment. */
 export function useDebounced<T>(value: T, ms = 250) {
   const [settled, setSettled] = useState(value);
   useEffect(() => {

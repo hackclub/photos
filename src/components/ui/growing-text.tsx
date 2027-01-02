@@ -26,7 +26,6 @@ export function GrowingText(props: ComponentProps<"textarea">) {
       fit();
     });
     watch.observe(node);
-    // The handwriting is wider or narrower than the font before it.
     void document.fonts?.ready.then(fit);
     return () => watch.disconnect();
   }, [props.value, props.placeholder]);

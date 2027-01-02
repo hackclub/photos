@@ -21,7 +21,6 @@ type Spot = { lng: number; lat: number };
 
 /** Past this many there are only dots. */
 const MOST_PINS = 40;
-/** Photos closer than this stay one pile however far you zoom in. */
 const PILES_UNTIL = 17;
 const MOST_IN_PILE = 500;
 const MAX_ZOOM = 20;
@@ -88,9 +87,7 @@ const spotOf = ({ geometry }: MapGeoJSONFeature): Spot => {
   return { lng, lat };
 };
 
-/** Everyone else on the map, the closest first. */
 function nearestFirst(photos: readonly MapPhoto[], from: MapPhoto) {
-  // Away from the equator a degree of longitude is shorter.
   const squash = Math.cos((from.lat * Math.PI) / 180);
   const far = (photo: MapPhoto) =>
     ((photo.lng - from.lng) * squash) ** 2 + (photo.lat - from.lat) ** 2;
@@ -130,7 +127,6 @@ export function createPhotoMap(
   const shown = () => (mode === "photos" ? photos : albums);
   const pins = new Map<string, { marker: Marker; photo: string | null }>();
 
-  // ---- where it starts -----------------------------------------------------
   const view = () => {
     if (start.lat !== undefined && start.lng !== undefined) {
       const center: [number, number] = [start.lng, start.lat];
@@ -165,7 +161,6 @@ export function createPhotoMap(
   });
   map.addControl(new NavigationControl({ showCompass: false }), "top-right");
 
-  // ---- pressing things -----------------------------------------------------
   const source = () => map.getSource(SOURCE) as GeoJSONSource;
   const openPhoto = (id: string, pin: HTMLElement | null) => {
     const photo = photoById.get(id);
@@ -173,14 +168,12 @@ export function createPhotoMap(
   };
   const openAlbum = (album: MapAlbum) => {
     on.album(album);
-    // Clear of the card that comes up at the bottom.
     map.easeTo({
       center: album,
       offset: [0, -Math.min(150, container.clientHeight / 5)],
       duration: PAN[jiggle()],
     });
   };
-  /** Zooms in, or opens it when its photos are all in the same spot. */
   const openPile = async (
     pile: MapGeoJSONFeature,
     pin: HTMLElement | null,
@@ -196,7 +189,6 @@ export function createPhotoMap(
     }
     const inside = await source().getClusterLeaves(id, MOST_IN_PILE, 0);
     const ids = inside.map((leaf) => String(leaf.properties?.id));
-    // The print on top is the one you pressed.
     const first = top && ids.includes(top) ? [top] : [];
     on.photos([...new Set([...first, ...ids])], pin);
   };
@@ -207,7 +199,6 @@ export function createPhotoMap(
     else openAlbum(albums[feature.properties.index]);
   };
 
-  // ---- pins ----------------------------------------------------------------
   function makePin(feature: MapGeoJSONFeature) {
     const {
       cluster,
@@ -243,7 +234,6 @@ export function createPhotoMap(
     return { pin, photo: top, anchor: "center" as const };
   }
 
-  /** Puts up pins for what's closest to the middle, and takes down the rest. */
   function syncPins() {
     const middle = map.getCenter();
     const far = ({ lng, lat }: Spot) =>
@@ -284,7 +274,6 @@ export function createPhotoMap(
     source()?.setData(pointsOf(shown()));
   };
 
-  // ---- the map itself ------------------------------------------------------
   const onScreen = (spot: Spot) => {
     const box = container.getBoundingClientRect();
     const { x, y } = map.project(spot);
@@ -319,7 +308,6 @@ export function createPhotoMap(
         map.getCanvas().style.cursor = "";
       });
     }
-    // Photos that came along from the last page land on their pins.
     map.once("idle", () =>
       settle((id) => {
         const photo = photoById.get(id);
@@ -329,7 +317,6 @@ export function createPhotoMap(
     if (startAlbum && mode === "albums") on.album(startAlbum);
   });
 
-  // Pins hang from the map: drag it and they swing behind.
   let from = map.getCenter();
   let hang: ReturnType<typeof setTimeout>;
   map.on("move", () => {
@@ -381,7 +368,6 @@ export function createPhotoMap(
       photoById = new Map(photos.map((photo) => [photo.id, photo]));
       redraw();
     },
-    /** On the way out, photos leave from their pins. */
     leave() {
       leaveFrom(
         [...pins.values()].map(({ marker, photo }) => ({

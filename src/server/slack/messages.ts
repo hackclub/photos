@@ -4,7 +4,6 @@ import type { SlackBlock } from "./api";
 
 const MAX_LINKS = 10;
 
-/** What a message needs later, as it was when it happened. */
 type Details = {
   eventName?: string;
   eventSlug?: string;

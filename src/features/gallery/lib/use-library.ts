@@ -28,10 +28,6 @@ const POLL_MS = 15_000;
 /** After this long without an answer, what's there might not be allowed any more. */
 const TRUST_MS = 60_000;
 
-/**
- * The photos of a wall: page after page as you scroll, sorted how you like, and
- * kept up to date. `onMove` runs right before they change places.
- */
 export function useLibrary({
   scope,
   initial,
@@ -105,7 +101,6 @@ export function useLibrary({
     window.scrollTo({ top: 0 });
   };
 
-  /** Everything there is, for when you have to look through all of it. */
   const all = async () => {
     let list = items;
     let next = cursor;
@@ -164,7 +159,6 @@ export function useLibrary({
     onPage: (page, startOver) => {
       const overlaps = items.some((item) => page.items[0]?.id === item.id);
       const known = new Set(items.map((item) => item.id));
-      // So many new ones that there's a gap: scroll on from the new ones.
       const gap =
         page.nextCursor !== null &&
         !overlaps &&
@@ -199,7 +193,6 @@ const NOTHING: Updates = {
   accessKey: "",
 };
 
-/** Asks for new photos now and then, and right when there's reason to. */
 function useLive({
   enabled,
   scope,

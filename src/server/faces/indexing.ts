@@ -114,7 +114,6 @@ export async function disableEventFaceIndex(eventId: string) {
   }
 }
 
-/** Asks for the faces in a photo. True when there's now a job for it. */
 export async function queueFaceScan(mediaId: string) {
   const [settings, item] = await Promise.all([
     getFaceSystemSettings(),
@@ -135,7 +134,6 @@ export async function queueFaceScan(mediaId: string) {
   });
   const attempt = (scan?.attemptCount ?? 0) + 1;
   if (attempt > MAX_ATTEMPTS) {
-    // Or this one photo would keep the whole album from being done.
     await db
       .update(mediaFaceScans)
       .set({ status: "skipped", updatedAt: new Date() })
@@ -260,7 +258,6 @@ export async function rebuildEventFaceIndex(eventId: string) {
   await queuePendingScans({ eventId });
 }
 
-/** How many of an album's photos have been looked at. */
 export async function faceIndexProgress(eventId: string) {
   const scanned = sql`${mediaFaceScans.status} in ('ready', 'skipped')`;
   const [progress] = await db
@@ -299,7 +296,6 @@ const isPermanent = (message = "") =>
     message,
   );
 
-/** The scan, as long as no newer job took its place. */
 const currentScan = (scan: Scan, jobId: string) =>
   and(
     eq(mediaFaceScans.mediaId, scan.mediaId),
@@ -429,7 +425,6 @@ async function syncJob(scan: Scan, jobId: string) {
   return saved ? "completed" : "waiting";
 }
 
-/** Fetches what the vision worker has finished since last time. */
 export async function syncFaceJobs(
   limit = 100,
   deadline = Number.POSITIVE_INFINITY,

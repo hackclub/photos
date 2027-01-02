@@ -139,7 +139,6 @@ export function assessMetadataQuality(input: MetadataQualityInput) {
       input.album!.longitude!,
     ) > DISTANT_LOCATION_KM;
   if (distant) flags.push("distant-location");
-  // Distance alone cannot distinguish corrupt GPS from legitimate travel.
   let latitude = coordinatesValid ? (originalLatitude as number) : null;
   let longitude = coordinatesValid ? (originalLongitude as number) : null;
   let locationSource = latitude != null ? "original" : "excluded";

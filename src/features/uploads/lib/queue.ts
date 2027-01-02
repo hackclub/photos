@@ -22,12 +22,10 @@ type UploadStatus =
 
 export type Upload = {
   id: string;
-  /** As it was picked. */
   file: File;
   eventId: string;
   eventSlug?: string;
   status: UploadStatus;
-  /** An object URL. Empty when there's nothing to show. */
   preview: string;
   converting?: boolean;
   error?: string;
@@ -40,7 +38,6 @@ type State = {
   uploads: readonly Upload[];
   online: boolean;
   problem: string | null;
-  /** Bytes per second. */
   speed: number;
   secondsLeft: number | null;
 };
@@ -53,9 +50,7 @@ const EMPTY: State = {
   secondsLeft: null,
 };
 
-/** Heard by every gallery that's open. */
 export const PHOTOS_UPLOADED = "photos:uploaded";
-/** Everything that was going up is done. */
 export const UPLOADS_FINISHED = "photos:finished";
 
 const TICK_MS = 500;
@@ -64,7 +59,6 @@ const PACE_EVERY = 4;
 
 let state = EMPTY;
 const listeners = new Set<() => void>();
-/** Not part of the state: this changes hundreds of times a second. */
 const progress = new Map<string, number>();
 const running = new Map<string, AbortController>();
 /** Converted files, so that trying again doesn't start from zero. */
@@ -93,7 +87,6 @@ const patch = (id: string, changes: Partial<Upload>) =>
 
 export const isBusy = ({ status }: Upload) =>
   status === "waiting" || status === "sending" || status === "saving";
-/** From 0 to 1. */
 export const progressOf = (id: string) => progress.get(id) ?? 0;
 
 function forget(upload: Upload) {
@@ -194,7 +187,6 @@ async function run(upload: Upload) {
 function next() {
   const busy = state.uploads.filter(isBusy);
   if (busy.length === 0) return finish();
-  // What's running waits for the network by itself.
   if (!state.online) return;
   const free = pace.limit - running.size;
   const ready = busy.filter(
@@ -257,7 +249,6 @@ function tick() {
 
 /** Leaves out what's in the album already. If that fails, everything goes up. */
 async function skipDuplicates(eventId: string, uploads: Upload[]) {
-  // A converted HEIC has another name and size there.
   const known = uploads.filter(({ file }) => !isHeic(file));
   const repeated = new Set<string>();
   try {

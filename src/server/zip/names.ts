@@ -1,9 +1,5 @@
 import { safeFilename } from "@/lib/safe-filename";
 
-/**
- * Where each file goes in the zip. Cameras reuse names, so when there are two
- * IMG_0001.jpg they get their id too, or one would overwrite the other.
- */
 export function zipNames(
   files: { id: string; filename: string; mimeType: string }[],
   folder = "",

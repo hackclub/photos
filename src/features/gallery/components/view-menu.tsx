@@ -9,7 +9,6 @@ import type { useLibrary } from "@/features/gallery/lib/use-library";
 import { useQuery } from "@/hooks/use-query";
 import type { LibraryScope, SortKey } from "@/lib/library-filters";
 
-/** The top bar leaves room here for the tools of the gallery on screen. */
 export const VIEW_TOOLS_ID = "view-tools";
 const SORT_LABELS: Record<SortKey, string> = {
   taken: "Date taken",
@@ -22,7 +21,6 @@ const monthName = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-/** How the photos are ordered, how big they are, and a way to a month. */
 export function ViewMenu({
   library: { view, restart, jump, jumped },
   scope,
@@ -32,7 +30,6 @@ export function ViewMenu({
   library: ReturnType<typeof useLibrary>;
   scope: LibraryScope;
   canJump: boolean;
-  /** One step bigger (1) or smaller (-1). */
   onResize: (step: number) => void;
 }) {
   const size = usePhotoSize();

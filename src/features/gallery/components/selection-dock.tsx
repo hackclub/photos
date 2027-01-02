@@ -32,7 +32,6 @@ async function download(items: { id: string }[]) {
   }
 }
 
-/** What you can do with the photos you picked. */
 export function SelectionDock({
   selection,
   getThumb,

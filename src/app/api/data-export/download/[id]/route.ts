@@ -9,14 +9,11 @@ import { userRoute } from "@/server/http";
 import { filesFor } from "@/server/zip/album";
 import { workOnZip, zipLink, zipStatus } from "@/server/zip/build";
 
-// Asking how far it is also puts another server to work.
 export const maxDuration = 800;
 
-/** How far your export is. With `link` you also get the link once it's done. */
 export const GET = userRoute<{ id: string }>(
   "Downloading an export",
   async ({ request, params: { id }, viewer }) => {
-    // An export and its zip have the same id.
     const record = await db.query.dataExports.findFirst({
       where: and(eq(dataExports.id, id), eq(dataExports.userId, viewer.id)),
     });

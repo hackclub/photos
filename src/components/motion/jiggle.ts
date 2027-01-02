@@ -18,24 +18,19 @@ export const asJiggle = (value: unknown): Jiggle | null =>
   JIGGLES.find((one) => one === value) ?? null;
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
-/** The device's own setting. It wins. */
 export const deviceCalm = () => window.matchMedia(REDUCE).matches;
 
-/** What was picked here, whatever the device says. */
 export const pickedJiggle = (): Jiggle =>
   asJiggle(document.documentElement.dataset.jiggle) ?? DEFAULT_JIGGLE;
 export const jiggle = (): Jiggle => (deviceCalm() ? "none" : pickedJiggle());
 
-/** Nothing moves. */
 export const still = () => jiggle() === "none";
-/** Nothing flies, springs or leans either. */
 export const plain = () => {
   const now = jiggle();
   return now === "none" || now === "little";
 };
 /** Things may move because you scroll or drag. */
 export const wobbly = () => jiggle() === "full";
-/** How wild the throws and knocks are. */
 export const loose = () => (wobbly() ? 1 : 0.45);
 
 const listeners = new Set<() => void>();

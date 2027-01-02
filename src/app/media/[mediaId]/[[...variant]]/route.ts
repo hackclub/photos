@@ -50,7 +50,6 @@ async function findMedia(mediaId: string) {
       uploadedById: true,
     },
     extras: {
-      /** Set once an upload has stored both grid sizes. */
       gridKey: sql<string | null>`${media.metadata}->>'gridDerivativesKey'`.as(
         "grid_key",
       ),
@@ -124,7 +123,6 @@ async function serveImage(
   }
 
   const vary = { Vary: "X-Vercel-IP-Country" };
-  // From Germany our own cache beats storage. Elsewhere it's the other way.
   const isNearby = request.headers.get("x-vercel-ip-country") === "DE";
   if (isGrid && shared && isNearby) {
     const cacheKey = `${key}:${item.s3Key}`;
@@ -227,7 +225,6 @@ export const GET = publicRoute<Params>(
       }
     }
 
-    // Videos and downloads go straight from storage, seeking included.
     return redirectToStorage(
       await signDownload(item.s3Key, {
         contentType: item.mimeType,

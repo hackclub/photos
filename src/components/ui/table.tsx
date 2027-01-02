@@ -8,7 +8,6 @@ import { EmptyState } from "./page";
 export type Column<T> = {
   label: string;
   cell: (row: T) => ReactNode;
-  /** Widths, alignment, and from which screen size it shows. */
   className?: string;
 };
 
@@ -17,10 +16,6 @@ export type Selection = {
   onChange: (ids: ReadonlySet<string>) => void;
 };
 
-/**
- * Every list in the admin area. The first column takes the room that's left
- * and cuts off long names.
- */
 export function Table<T extends { id: string }>({
   rows,
   columns,
@@ -34,7 +29,6 @@ export function Table<T extends { id: string }>({
 }: {
   rows: readonly T[];
   columns: readonly Column<T>[];
-  /** What you can do with a row, at its end. */
   menu?: (row: T) => ReactNode;
   selection?: Selection;
   onRow?: (row: T) => void;
@@ -120,7 +114,6 @@ export function Table<T extends { id: string }>({
                   className={cn(
                     cell,
                     "py-2.5 text-ink-2",
-                    // With no width of its own, a cell can cut off its text.
                     index === 0 && "w-full max-w-0 text-ink",
                     column.className,
                   )}
@@ -144,13 +137,11 @@ export function Table<T extends { id: string }>({
   );
 }
 
-/** A thin bar for how much of something is used. */
 export function Meter({
   value,
   className,
   alarm = false,
 }: {
-  /** From 0 to 1. */
   value: number;
   className?: string;
   alarm?: boolean;

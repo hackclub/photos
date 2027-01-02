@@ -20,7 +20,6 @@ export type ManagedRow = {
   slug: string;
   visibility: Visibility;
   cover: string | null;
-  /** When and where, or how many albums. */
   meta: string;
   photoCount: number;
   size: number;
@@ -39,7 +38,6 @@ const WORDS = {
   },
 };
 
-/** All albums or folders somebody runs. */
 export function ManagedList({
   kind,
   rows,

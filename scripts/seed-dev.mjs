@@ -1,5 +1,3 @@
-// Local dev seed: users, series, events, media (real photos in S3), likes, comments, tags.
-// Usage: bun run db:seed
 import { randomUUID } from "node:crypto";
 import {
   CreateBucketCommand,
@@ -45,7 +43,6 @@ if (process.argv.includes("--force")) {
   await sql`truncate table tags cascade`;
 }
 
-// ---------- users ----------
 const userDefs = [
   ["dev-admin", "Dev Admin", "devadmin", "dev@example.com", true],
   ["dev-maya", "Maya Chen", "maya", "maya@example.com", false],
@@ -63,7 +60,6 @@ for (const [hcid, name, handle, email, admin] of userDefs) {
   users.push(u);
 }
 
-// ---------- tags ----------
 const tagNames = [
   "hacking",
   "friends",
@@ -81,7 +77,6 @@ for (const [i, name] of tagNames.entries()) {
   tags.push(t.id);
 }
 
-// ---------- series / events ----------
 const seriesDefs = [
   [
     "Hackathons",
@@ -238,7 +233,6 @@ for (const [
   await sql`insert into event_admins (event_id, user_id) values (${e.id}, ${users[1].id})`;
 }
 
-// ---------- photos ----------
 const sizes = [
   [1600, 1067],
   [1600, 1067],
@@ -260,7 +254,6 @@ async function fetchPhoto(w, h) {
       if (res.ok) return Buffer.from(await res.arrayBuffer());
     } catch {}
   }
-  // offline fallback: generated gradient
   const hue = Math.floor(Math.random() * 360);
   return sharp({
     create: {
@@ -292,7 +285,6 @@ let total = 0;
 for (const ev of events) {
   const baseDate = new Date(`${ev.date}T10:00:00Z`);
   const jobs = Array.from({ length: ev.count }, (_, i) => i);
-  // 4 at a time
   for (let i = 0; i < jobs.length; i += 4) {
     await Promise.all(
       jobs.slice(i, i + 4).map(async (n) => {
@@ -343,7 +335,6 @@ for (const m of mediaRows) {
     values (${m.id}, ${m.eventId}, ${m.uploaderId}, ${m.key}, ${m.key}, ${m.thumbKey}, ${`IMG_${1000 + m.n}.jpg`}, 'image/jpeg', ${m.size}, ${m.w}, ${m.h}, ${m.lat}, ${m.lng}, ${m.takenAt}, ${m.takenAt}, ${m.caption}, ${sql.json({ make: "Canon", model: "EOS R6", width: m.w, height: m.h, dateTimeOriginal: m.takenAt.toISOString(), gpsLatitude: m.lat, gpsLongitude: m.lng })})`;
 }
 
-// ---------- likes / comments / tags / mentions ----------
 const rnd = (n) => Math.floor(Math.random() * n);
 for (const m of mediaRows) {
   const likers = users.filter(() => Math.random() < 0.4);

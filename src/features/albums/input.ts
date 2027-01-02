@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 export const albumKind = z.enum(["event", "series"]);
-/** Albums are `event` and folders are `series`, in the database and the API. */
 export type AlbumKind = z.infer<typeof albumKind>;
 
 const optionalText = z

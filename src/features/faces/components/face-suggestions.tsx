@@ -15,7 +15,6 @@ import { reviewFaceSuggestion } from "@/features/lightbox/actions";
 import { plainError } from "@/lib/plain-error";
 import { Doodle } from "./doodle";
 
-/** How far you have to pull a photo before it counts. */
 const FAR = 90;
 
 /**

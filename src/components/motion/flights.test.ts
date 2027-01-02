@@ -11,7 +11,6 @@ test("albums open out of their card and close back into it", () => {
   assert.equal(journeyBetween("/events", "/events/tokyo"), "in");
   assert.equal(journeyBetween("/", "/events/tokyo"), "in");
   assert.equal(journeyBetween("/events/tokyo", "/events"), "out");
-  // Folders live under Albums.
   assert.equal(journeyBetween("/series/hackathons", "/events"), "out");
   assert.equal(journeyBetween("/series/hackathons", "/events/tokyo"), "in");
 });

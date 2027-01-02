@@ -3,23 +3,16 @@ import { z } from "zod";
 const day = z.iso.date();
 const names = z.array(z.string().trim().min(1).max(200)).max(20);
 
-/**
- * One filter model for every photo view. Searches like
- * `from:@Tom after:2025-06-01` turn into the same thing the filter bar edits.
- */
 const libraryFilters = z
   .object({
-    /** Captions, file names, album names and uploaders. */
     text: z.string().max(500),
     type: z.enum(["photo", "video"]),
     /** Handles without the @, or ids. */
     uploaders: names,
     /** Who's in it. Handles without the @, or ids. */
     people: names,
-    /** Slugs, names or ids. */
     albums: names,
     folders: names,
-    /** Both days count. */
     from: day,
     to: day,
     liked: z.boolean(),
@@ -37,7 +30,6 @@ export type Orientation = NonNullable<LibraryFilters["orientation"]>;
 const sortKeys = ["taken", "uploaded", "likes"] as const;
 export type SortKey = (typeof sortKeys)[number];
 
-/** Which photos: all of them, those of an album or folder, or someone's. */
 export const libraryScope = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("all") }),
   z.object({ kind: z.literal("event"), eventId: z.guid() }),

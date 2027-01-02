@@ -11,7 +11,6 @@ import {
   still,
 } from "./jiggle";
 
-/** All of these also change while the page is open. */
 export const usePickedJiggle = (): Jiggle =>
   useSyncExternalStore(onJiggle, pickedJiggle, () => DEFAULT_JIGGLE);
 export const useDeviceCalm = () =>

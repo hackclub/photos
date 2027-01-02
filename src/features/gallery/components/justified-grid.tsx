@@ -44,11 +44,8 @@ import { VideoThumb } from "./video-thumb";
 export type JustifiedGridHandle = {
   /** Scroll so the photo is on screen (it may be virtualized away). */
   reveal: (id: string) => void;
-  /** The on-screen element of a photo, if it is currently rendered. */
   element: (id: string) => HTMLElement | null;
-  /** Call right before changing the items: photos glide to their new spots. */
   willMove: () => void;
-  /** One step bigger (1) or smaller (-1). */
   resize: (step: number) => void;
 };
 
@@ -56,7 +53,6 @@ type Props = {
   ref: Ref<JustifiedGridHandle>;
   items: MediaItem[];
   grouped?: boolean;
-  /** Say which album photos belong to. */
   showAlbum?: boolean;
   dateSource?: "taken" | "uploaded";
   gap?: number;
@@ -334,7 +330,6 @@ export function JustifiedGrid({
       const row = blocks
         .slice(firstVisibleBlock(blocks, y))
         .find((block) => block.type === "row");
-      // At the very top, stay at the top.
       if (row?.type === "row" && window.scrollY > 40) {
         const away = (tile: Tile) =>
           Math.max(tile.x - at.x, at.x - tile.x - tile.w, 0) +
@@ -359,7 +354,6 @@ export function JustifiedGrid({
       }
       const from = window.scrollY;
       const to = Math.max(0, from + shift);
-      // This scroll is ours, not someone reading down the page.
       const root = document.documentElement;
       root.dataset.resizing = "";
       setTimeout(() => delete root.dataset.resizing, 300);
@@ -383,7 +377,6 @@ export function JustifiedGrid({
     return map;
   }, [blocks]);
 
-  // Arrow keys walk the wall photo by photo, in all four directions.
   const onArrow = (event: React.KeyboardEvent) => {
     const id = (event.target as HTMLElement).dataset.photoId;
     const index = id ? indexById.get(id) : undefined;

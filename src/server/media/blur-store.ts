@@ -21,7 +21,6 @@ type Photo = Pick<
   "id" | "s3Key" | "thumbnailS3Key" | "originalS3Key" | "originalThumbnailS3Key"
 >;
 
-/** Stores a blurred copy next to the photo. Nothing shows it yet. */
 export async function storeBlurredCopy(
   mediaId: string,
   name: string,

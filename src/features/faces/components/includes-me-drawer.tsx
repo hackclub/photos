@@ -34,7 +34,6 @@ import { Riffle } from "./riffle";
 type Step = "loading" | "intro" | "phone" | "camera" | "looking" | "known";
 
 const ASK_AGAIN_MS = 2500;
-/** Blurring somebody in all their photos needs a good, recent scan. */
 const BLUR_SCAN_MS = 30 * 24 * 60 * 60 * 1000;
 const isUsable = (scan: Scan, mode: Mode) =>
   mode === "filter" ||
@@ -47,10 +46,6 @@ const scanDate = new Intl.DateTimeFormat("en-US", {
 
 export type FoundMe = { scanId: string; ids: string[]; faces: FaceMatch[] };
 
-/**
- * Finds you: shows a code for your phone or uses this camera, scans your face,
- * and looks through the photos.
- */
 export function IncludesMeDrawer({
   eventId,
   mode = "filter",
@@ -59,7 +54,6 @@ export function IncludesMeDrawer({
   onApply,
   onManual,
 }: {
-  /** Leave it out to look in every album you can see. */
   eventId?: string;
   mode?: Mode;
   /** They never scanned, so there's nothing to look up first. */
@@ -148,7 +142,6 @@ export function IncludesMeDrawer({
     if (fresh) return;
     try {
       const usable = await findScan();
-      // You've done this before: straight to your photos.
       if (usable && mode === "filter") await search(usable.id);
       else setStep(usable ? "known" : "intro");
     } catch (failure) {
@@ -208,7 +201,6 @@ export function IncludesMeDrawer({
           <Button
             variant="primary"
             size="lg"
-            // Phones have the better camera, so computers show a code first.
             onClick={() =>
               window.matchMedia("(min-width: 768px)").matches
                 ? setStep("phone")

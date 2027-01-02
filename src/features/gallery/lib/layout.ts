@@ -3,7 +3,6 @@ import type { MediaItem } from "@/lib/media-types";
 export type Tile = {
   item: MediaItem;
   x: number;
-  /** From the top of the wall, like the row it's in. */
   y: number;
   w: number;
   h: number;
@@ -62,7 +61,6 @@ export function aspectOf(item: MediaItem) {
       : item.mimeType.startsWith("video/")
         ? 16 / 9
         : 3 / 2;
-  // Keep panoramas and slivers from blowing up a row. Phone screenshots fit.
   return Math.min(3, Math.max(0.42, raw));
 }
 
@@ -101,7 +99,6 @@ export function clusterByAlbum(
   return result;
 }
 
-/** What sits under one heading: a day, or an album's part of it. */
 export function clusterKey(
   item: MediaItem,
   options: { showAlbum?: boolean; dateSource?: "taken" | "uploaded" },
@@ -136,7 +133,6 @@ export function arrange(
   let y = 0;
   let from = 0;
   while (from < total && (ends || from + look <= total)) {
-    // How a plain row would go.
     let sum = 0;
     let to = from;
     let talls = 0;
@@ -146,12 +142,10 @@ export function arrange(
       sum += ratios[to];
       if (upright(ratios[to])) talls++;
       to++;
-      // Nothing but upright ones: the whole row can be taller.
       goal = talls === to - from ? target * 1.5 : target;
       full = sum * goal + gap * (to - from - 1) >= width;
     }
 
-    // An upright one next to sideways ones: look for the neatest two rows.
     let best: { cost: number; to: number; split: number; h: number } | null =
       null;
     if (talls > 0 && talls < to - from) {
@@ -253,17 +247,14 @@ export function arrange(
   return { rows, height: y };
 }
 
-/** The whole wall: every day (or album's part of one) under its heading. */
 export function layoutBlocks(
   items: MediaItem[],
   width: number,
   options: {
     gap: number;
     grouped: boolean;
-    /** Name the album next to the date; off inside an album. */
     showAlbum?: boolean;
     dateSource?: "taken" | "uploaded";
-    /** Bigger or smaller photos than usual. */
     scale?: number;
   },
 ): { blocks: Block[]; height: number } {

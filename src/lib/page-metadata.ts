@@ -3,7 +3,6 @@ import { OG_PAGES, OG_VERSION, type OgPage } from "./og-pages";
 
 const SITE = "Hack Club Photos";
 
-/** Title, description and preview picture. Paths start from the site's address. */
 export function createOgMetadata({
   title,
   description,
@@ -15,7 +14,6 @@ export function createOgMetadata({
   title: string;
   description: string;
   path: string;
-  /** Path of a card under /api/og. */
   image: string;
   imageAlt?: string;
   type?: "website" | "profile";

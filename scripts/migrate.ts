@@ -12,7 +12,6 @@ const migrationsFolder = process.env.MIGRATIONS_DIR ?? "drizzle";
 
 const sql = postgres(url, { max: 1, prepare: false, connect_timeout: 20 });
 
-/** Not pg_advisory_lock(): a forgotten session would block deploys forever. */
 async function takeLock() {
   const deadline = Date.now() + WAIT_MS;
   do {

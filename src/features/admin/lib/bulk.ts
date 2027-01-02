@@ -6,13 +6,11 @@ import type { PublicUser } from "@/lib/user-display";
 import type { Visibility } from "../../albums/input";
 import { parseTable } from "./csv";
 
-/** One album that's about to be made. */
 export type BulkRow = {
   id: string;
   name: string;
   slug: string;
   description: string;
-  /** YYYY-MM-DD */
   eventDate: string;
   place: Pick<Place, "name" | "city" | "country"> & {
     lat: number | null;
@@ -51,7 +49,6 @@ export function changeRow(row: BulkRow, changes: Partial<BulkRow>): BulkRow {
   };
 }
 
-/** Everything but the name and the link of the first one. */
 export function fillDown(rows: BulkRow[], picked: ReadonlySet<string>) {
   const first = rows.find((row) => picked.has(row.id));
   return rows.map((row) =>
@@ -61,7 +58,6 @@ export function fillDown(rows: BulkRow[], picked: ReadonlySet<string>) {
   );
 }
 
-/** What's wrong, by row. `taken` are links other albums have. */
 export function findProblems(rows: BulkRow[], taken: readonly string[]) {
   const problems = new Map<string, string>();
   for (const { id, name, slug } of rows) {
@@ -92,10 +88,8 @@ export const TEMPLATE = [
   'Example Album,This is a description,2025-01-01,San Francisco,"U123456789,U234567890"',
 ].join("\n");
 
-/** Rows from a spreadsheet, with their places and admins looked up. */
 export async function importRows(text: string) {
   const lines = parseTable(text).filter(
-    // What it was called in older templates.
     (line) => line[COLUMNS.name] || line["Event Name"],
   );
   const slackIds = parseSlackIds(

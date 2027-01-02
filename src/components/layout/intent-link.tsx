@@ -3,10 +3,6 @@
 import Link from "next/link";
 import { type ComponentProps, useRef, useState } from "react";
 
-/**
- * A link that loads the whole next page as soon as you look like you'll press
- * it, so its photos are there the moment you do.
- */
 export function IntentLink(props: ComponentProps<typeof Link>) {
   const [wanted, setWanted] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);

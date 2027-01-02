@@ -34,7 +34,6 @@ const BLANK: Basics = {
   visibility: "auth_required",
 };
 
-/** Makes a folder, or changes one. */
 export function FolderForm({ folder }: { folder?: SavedFolder }) {
   const { name, slug, description, visibility } = folder ?? BLANK;
   const form = useForm<Basics>({ name, slug, description, visibility });

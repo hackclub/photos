@@ -10,7 +10,6 @@ import { leaveEvent } from "@/features/albums/actions";
 import { HoldToDelete } from "@/features/users/components/hold-to-delete";
 import { useQuery } from "@/hooks/use-query";
 
-/** Leaving deletes everything you added, so you see it go and have to mean it. */
 export function LeaveButton({
   event,
   userId,

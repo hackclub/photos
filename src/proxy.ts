@@ -16,7 +16,6 @@ const PREVIEW_BOT =
  * browser where a request comes from. Scripts and Slack send neither header.
  */
 function isFromElsewhere({ headers }: NextRequest) {
-  // Pages with no-referrer send "Origin: null", so this one goes first.
   const site = headers.get("sec-fetch-site");
   if (site) return site !== "same-origin" && site !== "none";
   const origin = headers.get("origin");

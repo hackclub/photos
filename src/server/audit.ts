@@ -3,13 +3,11 @@ import { db } from "@/server/db";
 import { type auditActionEnum, auditLogs } from "@/server/db/schema";
 import { logger } from "@/server/logger";
 
-/** Good enough to see patterns, not to find out who someone is. */
 const anonymize = (ip: string) =>
   ip.includes(":")
     ? `${ip.split(":").slice(0, 2).join(":")}:xxxx:xxxx:xxxx:xxxx:xxxx:xxxx`
     : ip.replace(/\.\d+\.\d+$/, ".xxx.xxx");
 
-/** Gives back the entry's id, or null if it couldn't be saved. */
 export async function auditLog(
   userId: string,
   action: (typeof auditActionEnum.enumValues)[number],

@@ -1,4 +1,3 @@
-/** A name whose letters hop when you run the cursor over them. */
 export function Letters({ children: text }: { children: string }) {
   const words = text.split(/(\s+)/);
   return (

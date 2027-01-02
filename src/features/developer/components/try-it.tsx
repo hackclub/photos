@@ -33,7 +33,6 @@ async function ask(path: string, secret: string): Promise<Answer> {
   }
 }
 
-/** The real API: tap something and see what comes back. */
 export function TryIt({
   secret,
   album,
@@ -46,7 +45,6 @@ export function TryIt({
   const [path, setPath] = useState("media?type=photo&limit=6");
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<Answer | null>(null);
-  /** Counts up, so asking the same thing deals new cards. */
   const [turn, setTurn] = useState(0);
   const [copied, copy] = useCopy();
   const box = useRef<HTMLDivElement>(null);
@@ -60,7 +58,6 @@ export function TryIt({
   };
   const curl = `curl '${APP_URL}/api/v1/${path}' \\\n  -H 'Authorization: Bearer ${secret ?? "YOUR_KEY"}'`;
   const pictures = (answer?.rows ?? []).slice(0, 8).flatMap((row) => {
-    // This site's own copies, whatever address the answer has in it.
     const from = row.thumbnailUrl ?? row.bannerUrl;
     const src = from?.replace(/^https?:\/\/[^/]+/, "");
     return src ? [{ ...row, src }] : [];

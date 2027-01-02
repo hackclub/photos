@@ -22,7 +22,6 @@ const BLURS = {
   pending: "Waiting for an admin",
 };
 
-/** A photo you asked something about, and what came of it. */
 function Request({
   photoId,
   title,

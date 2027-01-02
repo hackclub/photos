@@ -56,7 +56,6 @@ const LAND = "#242424";
 const GREEN = "#262b25";
 const WATER = "#131a1e";
 const LABEL = "#cfcabb";
-/** Widths at zoom 12; everything grows with the zoom. */
 const ROADS: Record<string, { width: number; color: string; order: number }> = {
   motorway: { width: 2.6, color: "#6a675f", order: 4 },
   trunk: { width: 2.2, color: "#5c5a54", order: 3 },
@@ -121,7 +120,6 @@ export async function drawTinyMap(
       close: boolean,
     ) => {
       for (const ring of rings) {
-        // Most of a tile is outside such a small window.
         let near = false;
         let lowX = Infinity;
         let lowY = Infinity;
@@ -172,7 +170,6 @@ export async function drawTinyMap(
         trace(path, feature.loadGeometry(), size / from.extent, true);
       }
       ctx.save();
-      // Tiles overlap a little at their edges.
       ctx.beginPath();
       ctx.rect(ox, oy, size, size);
       ctx.clip();
@@ -234,7 +231,6 @@ export async function drawTinyMap(
   ctx.textBaseline = "middle";
   const used = [
     { x: width / 2 - 30, y: height / 2 - 52, w: 60, h: 60 },
-    // The credits
     { x: width - 190, y: height - 20, w: 190, h: 20 },
   ];
   for (const place of places.sort((a, b) => a.rank - b.rank)) {

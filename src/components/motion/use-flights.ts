@@ -10,7 +10,6 @@ import {
 import { arrive, leave, reflow, type Spots, spotsIn } from "./flights";
 import { clear, lay } from "./physics";
 
-/** Photos inside `ref` fly in from the last page, and on to the next one. */
 export function useFlights(ref: RefObject<HTMLElement | null>, ready = true) {
   const played = useRef(false);
   useLayoutEffect(() => {
@@ -33,7 +32,6 @@ export function useFlights(ref: RefObject<HTMLElement | null>, ready = true) {
  * one you point at grows by.
  */
 export function useTable(ref: RefObject<HTMLElement | null>, grow: number) {
-  // After every render: that's when things get a new place.
   useLayoutEffect(() => {
     if (ref.current) lay(ref.current, grow);
   });
@@ -49,10 +47,6 @@ export function useTable(ref: RefObject<HTMLElement | null>, grow: number) {
   }, [ref, grow]);
 }
 
-/**
- * Call the returned function right before a state change that moves things
- * around; the next render plays the move.
- */
 export function useReflow(ref: RefObject<HTMLElement | null>) {
   const before = useRef<{
     spots: Spots;

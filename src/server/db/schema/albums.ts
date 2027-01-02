@@ -12,7 +12,6 @@ import { belongsTo, id, now, pointsTo, timestamps } from "./columns";
 import { visibilityEnum } from "./enums";
 import { users } from "./users";
 
-/** Folders, to the people who use the site. */
 export const series = pgTable("series", {
   id: id(),
   name: text("name").notNull(),
@@ -26,7 +25,6 @@ export const series = pgTable("series", {
   ...timestamps(),
 });
 
-/** Albums, to the people who use the site. */
 export const events = pgTable(
   "events",
   {

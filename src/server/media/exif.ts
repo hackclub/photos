@@ -2,7 +2,6 @@ import exifr from "exifr";
 import { toSafeJson } from "@/lib/json-safe";
 import { logger } from "@/server/logger";
 
-/** Everything the camera wrote, plus these under names we can count on. */
 export type ExifData = {
   [key: string]: unknown;
   make?: string;

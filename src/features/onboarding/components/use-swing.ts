@@ -3,7 +3,6 @@
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import { loose, plain } from "@/components/motion/jiggle";
 
-/** Loose sideways, tight up and down: something heavy on a cord. */
 const SWING = { k: 34, c: 2.3 };
 const BOUNCE = { k: 150, c: 13 };
 const UP = -1100;

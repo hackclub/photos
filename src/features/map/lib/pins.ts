@@ -48,7 +48,6 @@ export function photoPin({ src, isVideo }: MapPhoto) {
   return pin("Open video", picture, badge);
 }
 
-/** A little hand of prints that fans out when you point at it. */
 function hand(sources: string[], count: number) {
   const prints = sources.slice(0, 3).map((src, index, { length }) => {
     const side = index - (length - 1) / 2;
@@ -95,6 +94,5 @@ export const albumPin = ({ name, photoCount, photos }: MapAlbum) =>
     ),
   );
 
-/** The print on top: that's the one a photo comes out of. */
 export const topPrint = (pin: Element | null | undefined) =>
   [...(pin?.querySelectorAll<HTMLElement>(".map-print") ?? [])].at(-1) ?? null;

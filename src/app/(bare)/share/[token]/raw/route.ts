@@ -4,7 +4,6 @@ import { ensure } from "@/server/errors";
 import { publicRoute } from "@/server/http";
 import { proxyFromStorage } from "@/server/media/respond";
 
-/** The file behind a share link. Links can be taken back, so caches are brief. */
 export const GET = publicRoute<{ token: string }>(
   "Serving a shared photo",
   async ({ request, params }) => {

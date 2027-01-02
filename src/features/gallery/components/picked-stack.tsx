@@ -4,14 +4,12 @@ import { useLayoutEffect, useRef } from "react";
 import { still } from "@/components/motion/flights";
 import type { MediaItem } from "@/lib/media-types";
 
-/** The last few photos you picked, in a pile. Each one flies in from the wall. */
 export function PickedStack({
   items,
   order,
   getThumb,
 }: {
   items: MediaItem[];
-  /** Selected ids, oldest pick first. */
   order: ReadonlySet<string>;
   getThumb: (id: string) => HTMLElement | null;
 }) {

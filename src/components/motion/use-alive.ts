@@ -8,10 +8,8 @@ import { usePlain } from "./use-jiggle";
 import { useLean } from "./use-lean";
 
 const CONTROLS = "a, button, [role=button]";
-/** Every icon but the ones that look odd sliding around. */
 const FOLLOWS =
   ".tabler-icon:not(.tabler-icon-x, .tabler-icon-plus, .tabler-icon-settings-filled, .tabler-icon-face-id)";
-/** Photos and albums have their own physics. */
 const NOT = "[data-arrive], [data-photo-id], .maplibregl-map, .wordmark-link";
 
 /**
@@ -26,7 +24,6 @@ export function useAlive() {
     const stops = [trackPresses(), startTable()];
     if (calm) return () => stops.forEach((stop) => void stop());
 
-    // Icons follow the cursor around inside their button.
     let near: HTMLElement | null = null;
     let icon: SVGElement | null = null;
     let box: DOMRect | null = null;
@@ -44,7 +41,6 @@ export function useAlive() {
         near = control;
         icon = control?.querySelector<SVGElement>(FOLLOWS) ?? null;
         box = control?.getBoundingClientRect() ?? null;
-        // Menu rows are too wide to lean anywhere.
         if (box && box.width > 260) icon = null;
       }
       if (icon && box) {
@@ -54,7 +50,6 @@ export function useAlive() {
       }
     };
 
-    // Letters hop as the cursor runs over them.
     const onOver = (event: PointerEvent) => {
       const letter = (event.target as HTMLElement).closest?.<HTMLElement>(
         "[data-letter]",
@@ -76,7 +71,6 @@ export function useAlive() {
       );
     };
 
-    // Let go of a button and it springs back past its own size.
     const onClick = (event: MouseEvent) => {
       const control = (event.target as Element).closest?.<HTMLElement>(
         CONTROLS,

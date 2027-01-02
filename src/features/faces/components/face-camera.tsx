@@ -22,16 +22,13 @@ export function FaceCamera({
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   canvasRef: RefObject<HTMLCanvasElement | null>;
-  /** There's a picture to see. */
   live: boolean;
   starting: boolean;
-  /** Null when no scan is running. */
   guide: GuideState | null;
   className?: string;
 }) {
   const print = useRef<HTMLDivElement>(null);
   const progress = guide?.progress ?? 0;
-  // A little kick for every picture it takes.
   useEffect(() => {
     if (progress <= 0 || still()) return;
     print.current?.animate(

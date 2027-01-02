@@ -24,7 +24,6 @@ export const GET = apiRoute<Params>(
 const changes = z
   .strictObject({
     caption: z.string().max(2000).nullable(),
-    /** Added to what's there. */
     metadata: z.record(z.string(), z.unknown()),
     eventId: z.guid(),
     uploadedById: z.string(),
@@ -67,7 +66,6 @@ export const PATCH = apiAdminRoute<Params>(
   },
 );
 
-/** For good, with all its files. */
 export const DELETE = apiAdminRoute<Params>(
   "Deleting media",
   async ({ params, auth }) => {

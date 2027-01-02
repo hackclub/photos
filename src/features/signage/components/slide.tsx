@@ -4,7 +4,6 @@ import type { QueryOutput } from "@/lib/query";
 
 export type SlidePhoto = QueryOutput<"slides">[number];
 
-/** One photo over the whole screen, with whose it is in the corner. */
 export function Slide({
   photo,
   label,
@@ -13,7 +12,6 @@ export function Slide({
 }: {
   photo: SlidePhoto;
   label: string;
-  /** Crop it, so there are no bars. */
   fill?: boolean;
   onError?: () => void;
 }) {

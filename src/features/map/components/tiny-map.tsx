@@ -27,7 +27,6 @@ async function onPage(request: TinyMapRequest) {
   return createImageBitmap(canvas);
 }
 
-/** Drawn on another thread, so nothing on the page waits for it. */
 function draw(request: TinyMapRequest): Promise<ImageBitmap | null> {
   if (broken || typeof OffscreenCanvas === "undefined")
     return onPage(request).catch(() => null);
@@ -55,10 +54,6 @@ function draw(request: TinyMapRequest): Promise<ImageBitmap | null> {
 
 let count = 0;
 
-/**
- * A small map with a pin in the middle. Give it another place and the map
- * slides over from that direction. Fills its (positioned) parent.
- */
 export function TinyMap({
   lat,
   lng,

@@ -2,7 +2,6 @@
 
 import { useSyncExternalStore } from "react";
 
-/** How big photos are on the wall. One setting for every gallery. */
 export const PHOTO_SIZES = [0.5, 0.7, 1, 1.45, 2.1];
 const NORMAL = 2;
 const KEY = "photo-size";

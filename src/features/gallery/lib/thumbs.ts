@@ -47,7 +47,6 @@ function queue(task: () => Promise<string | null>) {
   return run;
 }
 
-/** From a blob: URL that stays valid while it's needed. */
 function thumbOf(preview: string) {
   let thumb = made.get(preview);
   if (!thumb) {
@@ -57,7 +56,6 @@ function thumbOf(preview: string) {
   return thumb;
 }
 
-/** From a file someone just picked. Null for videos and HEIC. */
 export function thumbOfFile(file: File) {
   let thumb = byFile.get(file);
   if (!thumb) {
@@ -91,7 +89,6 @@ export function useThumb(preview: string, wanted = true) {
   return thumb;
 }
 
-/** The upload is over and its rows are gone. */
 export function forgetThumbs() {
   for (const thumb of made.values()) {
     void thumb.then((url) => url && URL.revokeObjectURL(url));

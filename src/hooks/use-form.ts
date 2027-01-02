@@ -4,7 +4,6 @@ import { useState } from "react";
 
 type Target = { target: { value: string } };
 
-/** What's been filled in so far. `bind` connects a text field to its value. */
 export function useForm<T extends object>(initial: T) {
   const [values, setValues] = useState(initial);
   const set = (changes: Partial<T>) =>

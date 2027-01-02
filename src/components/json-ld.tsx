@@ -1,4 +1,3 @@
-/** Tells search engines what a page is about. */
 export const JsonLd = ({ data }: { data: object }) => (
   <script
     type="application/ld+json"

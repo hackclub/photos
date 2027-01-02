@@ -127,7 +127,6 @@ export function AlbumsView({
         album.eventDate?.slice(0, 4),
       ),
   );
-  // Newest year first, newest album first inside it.
   const sorted = shown
     .filter(hasPhotos)
     .sort((a, b) => (b.eventDate ?? "").localeCompare(a.eventDate ?? ""));

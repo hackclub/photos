@@ -26,13 +26,11 @@ export type EarlyItem = {
   src: string | null;
   large: string | null;
   color: string | null;
-  /** Starts a new day: its name, and the album's. */
   day?: string;
   album?: string;
 };
 type Setup = {
   items: EarlyItem[];
-  /** There are photos after these. */
   more: boolean;
   gap: number;
   header: number;
@@ -77,7 +75,6 @@ export function placeEarly(
     nav.connection?.saveData === true ||
     (nav.deviceMemory !== undefined && nav.deviceMemory <= 4) ||
     (nav.deviceMemory === undefined && (nav.hardwareConcurrency || 2) <= 4);
-  // The same as in jiggle.ts; this runs before any of that is there.
   const jiggle = document.documentElement.dataset.jiggle;
   const calm =
     jiggle === "none" ||
@@ -100,7 +97,6 @@ export function placeEarly(
       ends,
     );
     for (const row of rows) {
-      // A bit past the bottom is enough: the app is on its way.
       if (place.top + y + row.y > tall * 1.3) break;
       row.spots.forEach((spot, i) => {
         put(group[row.from + i], spot.x, y + spot.y, spot.w, spot.h);
@@ -128,7 +124,6 @@ export function placeEarly(
       tile.appendChild(img);
     }
     box.appendChild(tile);
-    // The same deal as in flights.ts.
     if (!calm && place.top + y < tall) {
       const cx = place.left + x + w / 2;
       const dx = (cx - wide / 2) * -0.65;

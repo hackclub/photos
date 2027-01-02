@@ -38,7 +38,6 @@ import {
 export type AlbumValues = Basics & {
   seriesId: string;
   requiresInvite: boolean;
-  /** YYYY-MM-DD */
   eventDate: string;
   location: string;
   locationCity: string;
@@ -82,7 +81,6 @@ function describePlace(values: AlbumValues) {
     : city || location;
 }
 
-/** Makes an album, or changes one. */
 export function AlbumForm({
   album,
   folders,
@@ -199,7 +197,6 @@ const LOGO = {
   excavate: true,
 };
 
-/** The link, and a code to print. With the invite in it, if it takes one. */
 function ShareSection({
   album,
   requiresInvite,
@@ -229,7 +226,6 @@ function ShareSection({
         <QRCodeCanvas
           ref={code}
           value={link}
-          // Drawn big enough to print.
           size={640}
           level="H"
           marginSize={2}

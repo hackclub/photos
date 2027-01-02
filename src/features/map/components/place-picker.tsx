@@ -8,7 +8,6 @@ import { useDebounced } from "@/hooks/use-debounced";
 
 const SHORTEST = 3;
 
-/** Type a place, pick it from the list. Coordinates work too. */
 export function PlacePicker({
   value,
   onPick,

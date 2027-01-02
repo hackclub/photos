@@ -111,7 +111,6 @@ async function prepareImage(
     file: honest
       ? original
       : withType(original, type, renamed(original.name, extension)),
-    // The server reads it from the file itself.
     exif: null,
     poster: null,
   };

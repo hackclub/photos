@@ -1,21 +1,9 @@
-/**
- * The table the photos lie on.
- *
- * Every photo and album is a body on springs. It has a home (where the layout
- * put it) and gets knocked away from it: by scrolling, by the cursor, by a
- * photo landing nearby, by the viewer opening. The springs bring it back.
- *
- * It writes one property, `transform`, on elements that have `data-arrive` or
- * `data-body`, for the ones on screen, and it sleeps when nothing moves.
- */
-
 import { hooks, type Point, pace, view } from "./flights";
 import { loose, plain, wobbly } from "./jiggle";
 
 type Kick = { at: number; x: number; y: number; r: number; s: number };
 type Body = {
   element: HTMLElement;
-  /** Home, relative to the table. */
   x: number;
   y: number;
   w: number;
@@ -25,7 +13,6 @@ type Body = {
   speed: number[];
   kicks: Kick[];
   moving: boolean;
-  /** The transform it has now. */
   shown: string;
 };
 type Table = {
@@ -33,9 +20,7 @@ type Table = {
   bodies: Map<HTMLElement, Body>;
   /** How many pixels the thing you point at grows. */
   grow: number;
-  /** The layout changed since we last looked. */
   stale: boolean;
-  /** Where it is on screen, read once at the start of a frame. */
   left: number;
   top: number;
   width: number;
@@ -51,7 +36,6 @@ const owners = new WeakMap<HTMLElement, Table>();
 let frame = 0;
 let before = 0;
 let held: Body | null = null;
-/** The viewer is open: photos have made way around this point. */
 let parted: Point | null = null;
 /** Pixels scrolled since the last frame. */
 let pulled = 0;
@@ -87,7 +71,6 @@ export function lay(root: HTMLElement, grow: number) {
   if (parted) wake();
 }
 
-/** Find everything on the table, and where the layout put it. */
 function look(table: Table) {
   table.stale = false;
   const bodies = new Map<HTMLElement, Body>();
@@ -131,7 +114,6 @@ function look(table: Table) {
   table.bodies = bodies;
 }
 
-/** All the reading a frame needs, before anything is written. */
 function survey() {
   for (const table of tables) {
     if (table.stale) look(table);
@@ -206,7 +188,6 @@ function step(table: Table, dt: number, time: number) {
     let gr = 0;
     let gs = 1;
     if (parted) {
-      // Everyone steps back from the photo that's coming forward.
       const dx = x - parted.x;
       const dy = y - parted.y;
       const far = Math.hypot(dx, dy) || 1;
@@ -218,7 +199,6 @@ function step(table: Table, dt: number, time: number) {
     } else if (pointed === body) {
       gs = 1 + clamp(grow / Math.max(body.w, body.h), 0, 0.16);
     } else if (pointed) {
-      // Neighbours shuffle aside to make room for the one you point at.
       const dx = body.x + body.w / 2 - pointed.x - pointed.w / 2;
       const dy = body.y + body.h / 2 - pointed.y - pointed.h / 2;
       const gapX = Math.max(0, Math.abs(dx) - (body.w + pointed.w) / 2);
@@ -308,9 +288,6 @@ function clock(gap: number) {
   else if (slow === 0) pace.light = false;
 }
 
-// ----------------------------------------------------------- what hits it --
-
-/** Something lands or is pressed here: a wave runs outwards through the photos. */
 export function shock(at: Point, power = 1) {
   if (plain()) return;
   const now = performance.now();
@@ -352,7 +329,6 @@ function nudge(element: HTMLElement, delay = 0, power = 1) {
   wake();
 }
 
-/** The viewer opens at a point (photos make way) or closes (they come back). */
 export function part(at: Point | null, returning?: HTMLElement | null) {
   if (plain()) {
     parted = null;
@@ -361,14 +337,12 @@ export function part(at: Point | null, returning?: HTMLElement | null) {
   parted = at;
   if (at) held = null;
   if (!at && returning) {
-    // The spot a photo flies back to has to be where it will really be.
     const body = bodyOf(returning);
     if (body) rest(body);
   }
   wake();
 }
 
-/** Listeners for the whole app. */
 export function startTable() {
   if (plain()) return () => {};
   hooks.shock = shock;
@@ -394,7 +368,6 @@ export function startTable() {
     const element =
       (event.target as Element).closest?.<HTMLElement>("[data-arrive]") ?? null;
     if (point(element) && held && fresh) {
-      // Run your hand across the prints and they get dragged along a little.
       const drag = loose();
       held.speed[0] += clamp(vx * 120, -260, 260) * drag;
       held.speed[1] += clamp(vy * 120, -260, 260) * drag;
@@ -421,9 +394,7 @@ export function startTable() {
       return;
     }
     held = null;
-    // Photos trailing behind your scroll is what makes people seasick.
     if (!wobbly()) return wake();
-    // The next frame does the pulling, together with everything else.
     pulled += by;
     wake();
   };

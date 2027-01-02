@@ -21,7 +21,6 @@ import {
 type Page = { path: string; context: string; description: string };
 type Photo = { eventId: string; uploadedById: string };
 
-/** For a link to one photo, if that photo is there and public. */
 export async function photoMetadata(
   photoId: unknown,
   { path, context, description }: Page,

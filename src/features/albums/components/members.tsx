@@ -7,7 +7,6 @@ import { Avatar } from "@/components/ui/avatar";
 import { Dialog } from "@/components/ui/dialog";
 import type { PublicUser } from "@/lib/user-display";
 
-/** A few faces and a number. Press it to see everyone. */
 export function Members({
   members,
   count,

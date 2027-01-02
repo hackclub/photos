@@ -29,7 +29,6 @@ const body = z.object({
   exif: z.record(z.string(), z.unknown()).nullish(),
 });
 
-/** The file is in storage. Checks it, and makes it a photo in the album. */
 export const POST = userRoute("Finalizing an upload", async (input) => {
   const { request, viewer } = input;
   const parsed = body.safeParse(await request.json().catch(() => null));

@@ -2,10 +2,6 @@
 
 import { useRef, useState } from "react";
 
-/**
- * The photo somebody sent you, lying there. Pick it up, wave it around, let
- * go and it falls back. Tap it to see it as big as it gets.
- */
 export function SharedPrint({
   src,
   alt,
@@ -65,7 +61,6 @@ export function SharedPrint({
           const y = event.clientY - held.y;
           if (!held.moved && Math.hypot(x, y) < 5) return;
           held.moved = true;
-          // Held by its left half it swings one way, by its right the other.
           const turn = x * 0.02 + y * held.side * 0.05;
           event.currentTarget.style.transition = "transform 60ms linear";
           event.currentTarget.style.transform = `translate(${x}px, ${y}px) rotate(${turn}deg) scale(1.03)`;

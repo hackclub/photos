@@ -68,7 +68,6 @@ export function BlurEditor({
     | {
         kind: "draw" | "size";
         key: number | null;
-        /** The corner that stays put. */
         anchor: Point;
         from: Point;
         box: DOMRect;
@@ -127,7 +126,6 @@ export function BlurEditor({
     setPicked(null);
   };
 
-  /** A face-sized spot around a point. */
   const drop = (at: Point, box: DOMRect) => {
     const room = stage.current?.getBoundingClientRect() ?? box;
     const side = clamp(Math.min(room.width, room.height) * 0.17, 60, 130);
@@ -179,7 +177,6 @@ export function BlurEditor({
     fingers.current.set(event.pointerId, from);
     event.currentTarget.setPointerCapture(event.pointerId);
     if (fingers.current.size === 2) {
-      // That first finger was half of a pinch, so take back what it did.
       if (act.current) put(act.current.spots);
       act.current = null;
       const [a, b] = [...fingers.current.values()];
@@ -294,7 +291,6 @@ export function BlurEditor({
   const onUp = (event: PointerEvent<HTMLDivElement>) => {
     if (!fingers.current.delete(event.pointerId)) return;
     if (pinch.current) {
-      // Lifting one finger shouldn't start drawing with the other.
       if (fingers.current.size === 0) pinch.current = null;
       return;
     }
@@ -405,7 +401,6 @@ export function BlurEditor({
       .then((src) => {
         if (src && !gone) setSoft({ id: item.id, src });
       })
-      // The tiny copy that came with the page does the job.
       .catch(() => {});
     return () => {
       gone = true;

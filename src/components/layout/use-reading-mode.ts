@@ -3,7 +3,6 @@
 import { useEffect } from "react";
 import { usePlain } from "@/components/motion/use-jiggle";
 
-/** Ignore jitter, and the first bit of the page. */
 const STEP = 10;
 const TOP = 96;
 
@@ -15,7 +14,6 @@ const TOP = 96;
 export function useReadingMode() {
   const calm = usePlain();
   useEffect(() => {
-    // Bars that come and go are motion too: they stay put.
     if (calm) return;
     const root = document.documentElement;
     let last = window.scrollY;

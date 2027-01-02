@@ -8,7 +8,6 @@ import {
 } from "@/server/db/schema";
 import type { Viewer } from "./viewer";
 
-/** Load at least these columns of an event before asking about it. */
 export const eventAccess = {
   id: true,
   seriesId: true,
@@ -152,6 +151,5 @@ export function seriesVisibleTo(viewer: Viewer | null): SQL | undefined {
   );
 }
 
-/** For `inArray(media.eventId, ...)`. */
 export const visibleEventIds = (viewer: Viewer | null) =>
   db.select({ id: events.id }).from(events).where(eventVisibleTo(viewer));

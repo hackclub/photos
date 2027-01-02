@@ -6,7 +6,6 @@ import type { CSSProperties, ReactElement } from "react";
 const OG_WIDTH = 1200;
 const OG_HEIGHT = 630;
 
-/** The same colours as the site (see globals.css). */
 const C = {
   canvas: "#141414",
   raised: "#292929",
@@ -18,7 +17,6 @@ const SUCCESS_CACHE =
   "public, max-age=300, s-maxage=300, stale-while-revalidate=60";
 const FALLBACK_CACHE = "public, max-age=60, s-maxage=300";
 
-/** The site's lettering, in pieces by alphabet, and its text font. */
 const LETTERING = [
   "shantell",
   "shantell-latin",
@@ -83,7 +81,6 @@ function Wordmark({ logo, width }: { logo: string; width: number }) {
   return <img src={logo} alt="" width={width} height={width * 0.495} />;
 }
 
-/** One print lying on the table, by its middle. */
 function Print({
   image,
   x,
@@ -91,11 +88,9 @@ function Print({
   size,
   turn,
 }: {
-  /** Nothing means it's lying face down. */
   image?: OgImage;
   x: number;
   y: number;
-  /** About as big as a square with sides this long. */
   size: number;
   turn: number;
 }) {
@@ -123,7 +118,6 @@ function Print({
           src={image.src}
           alt=""
           style={{
-            // A little over the edge, or a line of the frame shows.
             position: "absolute",
             left: -8,
             top: -8,
@@ -137,7 +131,6 @@ function Print({
   );
 }
 
-/** Where prints land, back to front. The last one is on top. */
 const SPOTS: Record<
   number,
   [x: number, y: number, size: number, turn: number][]
@@ -175,7 +168,6 @@ const SPOTS: Record<
   ],
 };
 
-/** Long names get smaller letters before they get cut off. */
 function titleSize(title: string) {
   const longest = Math.max(...title.split(/\s+/).map((word) => word.length));
   const byLine = title.length <= 12 ? 92 : title.length <= 26 ? 74 : 56;
@@ -193,7 +185,6 @@ const table: CSSProperties = {
   fontFamily: text,
 };
 
-/** Albums, folders, people and pages: a name next to a pile of its photos. */
 function Pile({
   logo,
   title,
@@ -215,7 +206,6 @@ function Pile({
       {spots.map(([x, y, size, turn], i) => (
         <Print
           key={`${x}-${y}`}
-          // The first photo is the one on top.
           image={blank ? undefined : images[spots.length - 1 - i]}
           x={x}
           y={y}
@@ -268,7 +258,6 @@ function Pile({
   );
 }
 
-/** One photo, whole, with its words under it or next to it. */
 function OnePhoto({
   logo,
   image,
@@ -422,7 +411,6 @@ export async function renderOg(
 
 const BRAND_TAGLINE = "Every photo from every Hack Club event.";
 
-/** The front page, or any page by its name. */
 export function brandScene(
   overrides: Partial<{
     title: string;

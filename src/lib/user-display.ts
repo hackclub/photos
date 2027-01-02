@@ -1,6 +1,5 @@
 type Names = { handle?: string | null; preferredName?: string | null };
 
-/** All it takes to show someone. Select these columns from `users`. */
 export const publicUserColumns = {
   id: true,
   handle: true,

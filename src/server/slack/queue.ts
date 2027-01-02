@@ -10,7 +10,6 @@ import {
 } from "./messages";
 
 const QUIET_MS = 10 * 60_000;
-/** Something that's been sending for this long belongs to a server that died. */
 const STUCK_MS = 5 * 60_000;
 
 type NewNotification = Pick<

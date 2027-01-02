@@ -26,10 +26,6 @@ import type {
 } from "@/features/albums/queries";
 import { Photo } from "@/features/gallery/components/photo";
 
-/**
- * An album or folder is a pile of its photos. Point at it and the pile fans out
- * like a hand of cards; the one under the cursor comes to the front.
- */
 const AlbumPocket = memo(function AlbumPocket({
   href,
   name,
@@ -48,26 +44,20 @@ const AlbumPocket = memo(function AlbumPocket({
   locked?: boolean;
   joined?: boolean;
   folder?: boolean;
-  /** One of the first on the page: there from the start. */
   early?: boolean;
-  /** On screen when the page opens. */
   first?: boolean;
 }) {
   const cards = previews.slice(0, HAND);
   const cover = cards[0];
   /** Banners aren't photos: they stay in front, whatever the pile does. */
   const banner = Boolean(cover && !cover.id);
-  /** The card in front, or null while the pile is just lying there. */
   const [front, setFront] = useState<number | null>(null);
-  /** The other photos load once someone starts looking. */
   const [looked, setLooked] = useState(false);
-  /** How many real photos show before that. */
   const peeking = useConstrainedImages() ? 1 : 3;
   /** The pile is only made once it's nearly on screen. */
   const pile = useRef<HTMLDivElement>(null);
   const near = useNear(pile, early);
   useDrawnWhenClose(pile);
-  /** Its page loads ahead of time, but not while you're scrolling. */
   const calm = useRested(near);
   const shown = !near
     ? []
@@ -196,7 +186,6 @@ const AlbumPocket = memo(function AlbumPocket({
   );
 });
 
-/** The first screen of piles; the rest are made when you get near them. */
 const EARLY = 12;
 const FIRST = 6;
 
@@ -206,13 +195,11 @@ const monthYear = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-/** Where and when it was. */
 export const placeAndMonth = ({ location, eventDate }: AlbumCard) =>
   [location, eventDate && monthYear.format(new Date(eventDate))]
     .filter(Boolean)
     .join(", ") || "No date";
 
-/** For a PocketGrid. `at` is how many come before it on the page. */
 export function AlbumPile({
   album,
   at = EARLY,

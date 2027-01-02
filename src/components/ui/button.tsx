@@ -9,7 +9,6 @@ const VARIANTS = {
   secondary: "bg-raised text-ink hover:bg-hover",
   ghost: "text-ink-2 hover:bg-raised hover:text-ink",
   danger: "bg-raised text-danger hover:bg-accent hover:text-white",
-  /** The final "yes, delete" in a confirmation. */
   delete: "bg-accent text-white hover:bg-accent-hover",
 };
 
@@ -45,7 +44,6 @@ export function Button({
   ...props
 }: ComponentProps<"button"> &
   Look & {
-    /** What's happening right now. Takes the label's place, with Heidi. */
     pending?: string | false | null;
   }) {
   return (

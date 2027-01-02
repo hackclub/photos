@@ -7,7 +7,6 @@ const album = await addAlbum({ visibility: "public" });
 const scope = { kind: "event", eventId: album.id } as const;
 const day = (n: number) => new Date(Date.UTC(2025, 0, n));
 
-// Three of them were taken at the same moment, which is where pages break.
 const photos: Awaited<ReturnType<typeof addPhoto>>[] = [];
 for (const takenAt of [day(1), day(2), day(2), day(2), day(3), null]) {
   photos.push(

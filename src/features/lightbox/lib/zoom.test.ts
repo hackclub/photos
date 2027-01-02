@@ -9,7 +9,6 @@ globalThis.requestAnimationFrame = (callback) =>
 globalThis.cancelAnimationFrame = clearTimeout;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-// A 3:2 photo filling a 1200 × 800 stage.
 const FRAME = { w: 1200, h: 800, boxW: 1200, boxH: 800, cx: 600, cy: 400 };
 
 function setup(frame = FRAME, still = true) {
@@ -19,7 +18,6 @@ function setup(frame = FRAME, still = true) {
   zoom.fit(frame, still);
   return { zoom, node };
 }
-/** Which spot of the photo is at a point on the screen. */
 const under = ({ s, x, y }: Zoom["now"], px: number, py: number) => [
   (px - FRAME.cx - x) / s,
   (py - FRAME.cy - y) / s,

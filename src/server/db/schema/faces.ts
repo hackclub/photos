@@ -28,7 +28,6 @@ const model = () => ({
   modelVersion: text("model_version").notNull().default("roc-3.15.0"),
 });
 
-/** One row, with the id "global". */
 export const faceSystemSettings = pgTable("face_system_settings", {
   id: text("id").primaryKey().default("global"),
   scanNewUploads: boolean("scan_new_uploads").notNull().default(true),
@@ -90,7 +89,6 @@ export const eventFaceIndexes = pgTable(
     status: faceIndexStatusEnum("status").notNull().default("disabled"),
     galleryId: text("gallery_id"),
     ...model(),
-    /** Goes up with every rebuild, so late jobs of the last one are ignored. */
     revision: integer("revision").notNull().default(1),
     maxFaces: integer("max_faces").notNull().default(300),
     minQuality: doublePrecision("min_quality"),
@@ -184,7 +182,6 @@ export const faceMatchSuggestions = pgTable(
   ],
 );
 
-/** People who want to be blurred in every new photo of an album. */
 export const faceBlurSubscriptions = pgTable(
   "face_blur_subscriptions",
   {
@@ -200,7 +197,6 @@ export const faceBlurSubscriptions = pgTable(
   ],
 );
 
-/** A link that lets a phone scan a face for someone on a computer. */
 export const faceCaptureSessions = pgTable(
   "face_capture_sessions",
   {

@@ -30,7 +30,6 @@ const CANCELLABLE = ["active", "waiting", "delayed", "paused"];
 const indexedIn = ({ scans }: State["events"][number]) =>
   (scans.ready ?? 0) + (scans.skipped ?? 0);
 
-/** Fetches what the worker has done, then shows it. Now and then by itself. */
 export function FacesAdmin() {
   const { data, error, refresh } = useQuery("faceAdmin", undefined);
   const sync = useEffectEvent(async () => {

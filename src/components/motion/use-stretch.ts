@@ -5,10 +5,6 @@ import { still } from "./flights";
 
 type Place = { x: number; w: number };
 
-/**
- * A marker that runs like a drop of water: the front reaches the new place
- * first, then the back catches up. The element needs `left` and `width` styles.
- */
 export function useStretch(
   marker: RefObject<HTMLElement | null>,
   place: Place | null,

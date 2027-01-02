@@ -29,7 +29,6 @@ const LEAN = [-5, 4, -3, 6, -6, 3];
 const FACE = "size-14 text-lg";
 const MOST_OPTIONS = 12;
 
-/** From where you tapped a face to its place in the row. */
 function hopTo(face: HTMLElement, from: DOMRect) {
   const to = face.getBoundingClientRect();
   const dx = from.x - to.x;
@@ -48,7 +47,6 @@ function hopTo(face: HTMLElement, from: DOMRect) {
   );
 }
 
-/** Everyone who's tagged: shown right away, and taken back if it fails. */
 function useTags(mediaId: string) {
   const [error, setError] = useState<string | null>(null);
   const change = async (
@@ -89,10 +87,6 @@ function useTags(mediaId: string) {
   };
 }
 
-/**
- * Who's in the photo, as faces. Tap the plus and the people from the album
- * are right there; tap one and they hop up into the row.
- */
 export function People({
   mediaId,
   info,

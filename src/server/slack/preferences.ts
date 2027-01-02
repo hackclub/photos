@@ -67,7 +67,6 @@ async function choicesOf(userIds: string[]) {
     chosen.get(`${userId}:${key}`) ?? byDefault;
 }
 
-/** Keeps the first reason each person wants to hear about. */
 export async function pickRecipients(
   candidates: [userId: string, category: PersonalCategory][],
 ) {

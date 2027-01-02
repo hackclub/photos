@@ -21,7 +21,6 @@ export type AlbumPreview = {
   /** Missing for banners, which aren't photos in the album. */
   id?: string;
   src: string;
-  /** Width by height, for photos. */
   ratio?: number;
   blurDataURL?: string | null;
 };
@@ -32,7 +31,6 @@ export type AlbumCard = {
   slug: string;
   eventDate: string | null;
   location: string | null;
-  /** The cover first, then a few more to flip through. */
   previews: AlbumPreview[];
   photoCount: number;
   lastActivityAt: string | null;
@@ -177,7 +175,6 @@ export async function getAlbumsAndFolders(
       name: folder.name,
       slug: folder.slug,
       description: folder.description,
-      // One print from each album, so a folder looks like what's inside it.
       previews: [
         ...banner,
         ...inside.flatMap((album) => album.previews.slice(0, 1)),

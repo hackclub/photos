@@ -23,9 +23,7 @@ import type { IncludesMeDrawer } from "./includes-me-drawer";
 type Drawer = ComponentType<Parameters<typeof IncludesMeDrawer>[0]>;
 type Stage = "waiting" | "asking" | "yes" | "drawer" | "over";
 const KEY = "face-nudge";
-/** Let people look at photos first. */
 const SETTLE = 15_000;
-/** The no button says the first one, and runs through the rest on hover. */
 const NO = "Back off";
 const RUDER = [
   "Skedaddle",
@@ -40,7 +38,6 @@ const RUDER = [
 const PHONE_NO = ["Skedaddle", "Shoo", "Buzz off"];
 const SHOUT_EVERY = 1050;
 
-/** One word: its letters tumble in one after another, or fall out. */
 function Shout({ word, out = false }: { word: string; out?: boolean }) {
   return (
     <span
@@ -91,7 +88,6 @@ function NoButton({
     if (!hovered) return say(calm);
     const another = () => say(RUDER[next.current++ % RUDER.length]);
     another();
-    // Text that keeps changing is motion too.
     if (still()) return;
     const timer = setInterval(another, SHOUT_EVERY);
     return () => clearInterval(timer);
@@ -116,7 +112,6 @@ function NoButton({
   );
 }
 
-/** Looking around, and not in the middle of something. */
 const free = () =>
   document.visibilityState === "visible" &&
   !document.querySelector("dialog[open], [aria-expanded=true]") &&
@@ -158,7 +153,6 @@ export function FaceNudge() {
         timer = setTimeout(ask, 4000);
         return;
       }
-      // The next step has to be there the moment they say yes.
       const drawer = await import("./includes-me-drawer").catch(() => null);
       if (!drawer || gone) return;
       const answer = await mayNudge();
@@ -179,7 +173,6 @@ export function FaceNudge() {
     };
   }, [id]);
 
-  // Every word hurts a little.
   const flinch = () => {
     if (plain()) return;
     face.current?.animate(
@@ -210,7 +203,6 @@ export function FaceNudge() {
     track("face_nudge_yes");
     setMood("happy");
     setStage("yes");
-    // It needs a moment to be happy about it.
     setTimeout(
       () => {
         from.current = face.current?.getBoundingClientRect() ?? null;
@@ -229,7 +221,6 @@ export function FaceNudge() {
     const spot = document.querySelector<HTMLElement>("[data-face-spot]");
     if (!spot) return;
     const end = spot.getBoundingClientRect();
-    // Over the dialog, which is over everything else.
     node.showPopover();
     node.style.cssText = `left:${end.x}px;top:${end.y}px;width:${end.width}px;height:${end.height}px`;
     spot.style.visibility = "hidden";
@@ -322,7 +313,6 @@ export function FaceNudge() {
         <Drawer
           fresh
           onClose={() => setStage("over")}
-          // "Is this you?" is waiting there.
           onApply={() => {
             setStage("over");
             router.push(profileOf(viewer));

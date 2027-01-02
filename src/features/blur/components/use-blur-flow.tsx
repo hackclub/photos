@@ -58,7 +58,6 @@ export function useBlurFlow(eventId: string) {
     setDrafts({});
     setStep("idle");
     if (await sendBlurs(all)) return;
-    // Nothing you did is lost.
     setDrafts(all);
     setStep("manual");
   };
@@ -135,7 +134,6 @@ export function useBlurFlow(eventId: string) {
   return { start, pickMode, overlays };
 }
 
-/** The photos we think you're in. You say which ones are right. */
 function FaceReview({
   eventId,
   found,

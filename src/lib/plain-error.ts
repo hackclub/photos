@@ -35,14 +35,12 @@ const PLAIN: Record<string, string> = {
   "Media is under review": "An admin is checking this photo right now.",
 };
 
-/** What the server says, in words a person would use. */
 export function plainError(
   error: string | null | undefined,
   fallback = "That didn't work. Try again?",
 ) {
   if (!error) return fallback;
   if (PLAIN[error]) return PLAIN[error];
-  // Anything that reads like a log line.
   return /^(Failed to|Invalid|Internal|Unexpected|Error)/.test(error)
     ? fallback
     : error;

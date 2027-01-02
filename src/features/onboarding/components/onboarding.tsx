@@ -20,13 +20,8 @@ const STEPS = ["name", "face", "promise", "jiggle", "done"] as const;
 type Step = (typeof STEPS)[number];
 
 export type TablePhoto = { id: string; src: string; ratio: number };
-/** "looking" while it's going on, and "no" for people who skipped it. */
 export type Found = Discovery | "looking" | "no";
 
-/**
- * Getting your name badge. You write your name on it, show it your face, sign
- * it, and then you're in.
- */
 export function Onboarding({ photos }: { photos: TablePhoto[] }) {
   const [step, setStep] = useState<Step>("name");
   const name = useHandle();
@@ -54,7 +49,6 @@ export function Onboarding({ photos }: { photos: TablePhoto[] }) {
     if (!(await save(name.value))) kick(150);
   };
 
-  // Looking for you goes on while you read the promise.
   const onScanned = (scanId: string) => {
     setCamera(false);
     setFound("looking");
@@ -164,7 +158,6 @@ export function Onboarding({ photos }: { photos: TablePhoto[] }) {
   );
 }
 
-/** Photos lie around the edges: left %, top %, turn. */
 const SPOTS = [
   [-3, 5, -8],
   [84, 3, 7],

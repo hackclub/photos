@@ -8,10 +8,8 @@ import { enforceRateLimit } from "@/server/rate-limit";
 import { filesFor } from "@/server/zip/album";
 import { startZip, workOnZip } from "@/server/zip/build";
 
-// The zip gets made after the answer is sent.
 export const maxDuration = 800;
 
-/** Starts packing an album. Then ask [downloadId] how far it is. */
 export const POST = userRoute<{ id: string }>(
   "Starting an album download",
   async ({ params: { id: eventId }, viewer }) => {
@@ -39,7 +37,6 @@ export const POST = userRoute<{ id: string }>(
       eventId,
       details,
     );
-    // Not in the log, no download.
     ensure(downloadId, "That didn't work. Try again?", 503);
     inBackground("Packing an album", () => workOnZip(zip));
     return { url: `/api/events/${eventId}/download/${downloadId}` };

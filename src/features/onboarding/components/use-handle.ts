@@ -7,7 +7,6 @@ import { plainError } from "@/lib/plain-error";
 
 const SHORTEST = 3;
 
-/** The name you're writing, and whether you can have it. */
 export function useHandle() {
   const [value, setValue] = useState("");
   const wanted = useDebounced(value, 350);

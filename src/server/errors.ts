@@ -1,4 +1,3 @@
-/** An error whose message is meant for the person who caused it. */
 export class AppError extends Error {
   constructor(
     message: string,
@@ -22,7 +21,6 @@ export function ensure(
   if (!condition) fail(message, status);
 }
 
-/** True when a write broke a unique constraint, through Drizzle or directly. */
 export function isDuplicate(error: unknown): boolean {
   const { code, cause } = (error ?? {}) as { code?: string; cause?: unknown };
   return code === "23505" || (cause != null && isDuplicate(cause));

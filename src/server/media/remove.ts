@@ -6,7 +6,6 @@ import { logger } from "@/server/logger";
 import { derivativeKeys, posterKey } from "./keys";
 import { deleteObjects } from "./storage";
 
-/** Load at least these columns before removing a photo. */
 export const storedFiles = {
   id: true,
   eventId: true,
@@ -44,7 +43,6 @@ async function deleteMediaFiles(items: StoredMedia[]) {
   }
 }
 
-/** Removes photos everywhere. False when storage refused, and nothing changed. */
 export async function removeMedia(
   items: StoredMedia[],
   { rebuildFaces = true } = {},

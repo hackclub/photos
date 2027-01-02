@@ -157,7 +157,6 @@ export function AlbumView({
   );
 }
 
-/** The whole album in one zip. */
 function DownloadButton({ eventId, here }: { eventId: string; here: string }) {
   const viewer = useViewer();
   const progress = usePacking(eventId);

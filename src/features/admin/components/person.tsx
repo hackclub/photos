@@ -1,7 +1,6 @@
 import { Avatar } from "@/components/ui/avatar";
 import type { PublicUser } from "@/lib/user-display";
 
-/** Someone in a table. */
 export const Person = ({ user }: { user: PublicUser }) => (
   <span className="flex min-w-36 max-w-44 items-center gap-2">
     <Avatar user={user} size="sm" />

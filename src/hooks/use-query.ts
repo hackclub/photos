@@ -14,10 +14,6 @@ const ask = query as <N extends QueryName>(
   signal: AbortSignal,
 ) => Promise<QueryOutput<N>>;
 
-/**
- * Loads something for as long as it's on screen. `null` input means not now.
- * While a new input loads you keep seeing what was there.
- */
 export function useQuery<N extends QueryName>(
   name: N,
   input: QueryInput<N> | null,

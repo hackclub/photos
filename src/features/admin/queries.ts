@@ -59,8 +59,6 @@ import { scanStorage } from "./storage";
 
 const bytes = sql<number>`coalesce(sum(${media.fileSize}), 0)`.mapWith(Number);
 
-// ------------------------------------------------- albums and folders ----
-
 export async function getManagedAlbums(viewer: Viewer) {
   const rows = await db
     .select({
@@ -99,7 +97,6 @@ const managedFolders = (viewer: Viewer) =>
       ? inArray(series.id, [...viewer.adminSeriesIds])
       : sql`false`;
 
-/** To put an album into. */
 export const getFolderChoices = (viewer: Viewer) =>
   db
     .select({ id: series.id, name: series.name })
@@ -180,8 +177,6 @@ export async function getAdminsOf(
 }
 export type AdminsOf = Awaited<ReturnType<typeof getAdminsOf>>;
 
-// ------------------------------------------------------------ overview ----
-
 export async function getOverview(viewer: Viewer) {
   const [[files], userCount, albumCount, folderCount, reportCount, recent] =
     await Promise.all([
@@ -208,8 +203,6 @@ export async function getOverview(viewer: Viewer) {
     ),
   };
 }
-
-// --------------------------------------------------------------- users ----
 
 export async function getUsers() {
   const banner = alias(users, "banner");
@@ -269,7 +262,6 @@ const accountColumns = {
   hackclubId: true,
 } as const;
 
-/** What two accounts have, before one goes into the other. */
 async function getMergePreview(sourceId: string, targetId: string) {
   ensure(sourceId !== targetId, "Choose two different users");
   const find = (id: string) =>
@@ -286,7 +278,6 @@ async function getMergePreview(sourceId: string, targetId: string) {
   const [source, target] = await Promise.all([find(sourceId), find(targetId)]);
   ensure(source && target, "User not found", 404);
 
-  // One query per table. Joined together they'd multiply each other.
   const both = [sourceId, targetId];
   const mine = (
     column: typeof media.uploadedById | typeof users.id,
@@ -357,8 +348,6 @@ async function getMergePreview(sourceId: string, targetId: string) {
     totals: { likes, comments, keys, exports },
   };
 }
-
-// ---------------------------------------------------------- moderation ----
 
 const person = { columns: publicUserColumns } as const;
 
@@ -503,7 +492,6 @@ export const adminQueries = {
     z.object({ sourceId: z.guid(), targetId: z.guid() }),
     (_viewer, { sourceId, targetId }) => getMergePreview(sourceId, targetId),
   ),
-  /** Any account, by anything we know about it. */
   accounts: defineAdminQuery(
     z.object({ text: searchText, except: z.guid().optional() }),
     async (_viewer, { text, except }) => {
@@ -528,7 +516,6 @@ export const adminQueries = {
       });
     },
   ),
-  /** Both versions of a photo, to decide with. */
   blurRequestImages: defineAdminQuery(z.guid(), async (_viewer, requestId) => {
     const request = await db.query.blurRequests.findFirst({
       where: eq(blurRequests.id, requestId),

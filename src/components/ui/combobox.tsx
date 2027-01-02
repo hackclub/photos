@@ -16,10 +16,6 @@ import { IconButton } from "./button";
 import { control } from "./field";
 import { Spinner } from "./spinner";
 
-/**
- * Type, then pick from what comes up. Whoever uses it does the looking up;
- * `null` items means there's nothing to show yet.
- */
 export function Combobox<T>({
   text,
   onText,
@@ -161,7 +157,6 @@ export function Combobox<T>({
                 role="option"
                 aria-selected={index === active}
                 tabIndex={-1}
-                // Before the field loses focus and closes this.
                 onPointerDown={(event) => event.preventDefault()}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => pick(item)}

@@ -24,7 +24,6 @@ const body = z.object({
   full: z.boolean().default(false),
 });
 
-/** Looks for someone in every album they can open, joined or not. */
 export const POST = userRoute("Finding someone everywhere", async (input) => {
   const { request, viewer } = input;
   await enforceRateLimit(`face_discover:${viewer.id}`, {

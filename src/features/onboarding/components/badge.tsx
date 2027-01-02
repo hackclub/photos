@@ -5,7 +5,6 @@ import { Doodle, type Mood } from "@/features/faces/components/doodle";
 
 export const NAME_FORM = "name-form";
 
-/** Your name badge. You can write on it, and throw it around. */
 export function Badge({
   grab,
   mood,
@@ -23,7 +22,6 @@ export function Badge({
   onName: (name: string) => void;
   onSubmit: () => void;
 }) {
-  // Long names get smaller letters.
   const size = 100 / (Math.max(6, name.length || 9) * 0.66);
   return (
     <div
@@ -67,7 +65,6 @@ export function Badge({
           style={{ fontSize: `min(2.6rem, ${size.toFixed(1)}cqw)` }}
         />
       </form>
-      {/* What you type to sign lands right here. */}
       <p
         aria-hidden="true"
         className="lettering flex h-8 w-44 items-end justify-center whitespace-pre border-b-2 border-outline/25 pb-0.5 text-[15px] leading-none text-accent md:w-52 md:text-lg"

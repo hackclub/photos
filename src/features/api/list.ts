@@ -2,7 +2,6 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { ensure } from "@/server/errors";
 
-/** `?page=2&limit=50`, and whatever else a list can be narrowed down with. */
 export function parseList<T extends z.ZodRawShape>(
   request: NextRequest,
   maxLimit: number,

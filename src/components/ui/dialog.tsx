@@ -33,7 +33,6 @@ export function Modal({
   ...props
 }: Omit<ComponentProps<"dialog">, "onClose"> & {
   onClose: () => void;
-  /** Something is running that closing would cut off. */
   locked?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -87,7 +86,6 @@ export function Dialog({
   onClose: () => void;
   locked?: boolean;
   size?: keyof typeof SIZES;
-  /** Buttons that stay in view while the rest scrolls. */
   footer?: ReactNode;
   className?: string;
   children: ReactNode;
@@ -140,10 +138,6 @@ export function Dialog({
   );
 }
 
-/**
- * "Are you sure?" It runs the action, says what went wrong, and closes when it
- * worked.
- */
 export function ConfirmDialog({
   title,
   children,

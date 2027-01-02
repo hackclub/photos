@@ -63,7 +63,6 @@ export const notUnderReview = sql`${media.blurStatus} is distinct from 'pending'
 const contains = (text: string) => `%${escapeLike(text)}%`;
 const never = sql`false`;
 
-/** What the grid needs. EXIF and the rest of the metadata can be huge. */
 const cardColumns = {
   id: true,
   eventId: true,
@@ -124,7 +123,6 @@ const likedBy = (userId: string) =>
       .where(eq(mediaLikes.userId, userId)),
   );
 
-/** People by id or handle. */
 const matchingUsers = (values: string[]) => {
   const ids = values.filter(isUuid);
   const handles = values
@@ -143,7 +141,6 @@ const matchingUsers = (values: string[]) => {
     );
 };
 
-/** Albums or folders by id, slug, or part of the name. */
 const named = (table: typeof events | typeof series, values: string[]) =>
   or(
     ...values.map((value) =>
@@ -182,7 +179,6 @@ const orientation = {
 
 const camera = sql`concat_ws(' ', ${media.exifData}->>'Make', ${media.exifData}->>'make', ${media.exifData}->>'Model', ${media.exifData}->>'model')`;
 
-/** Every word has to be somewhere: in the photo, its album, or its uploader. */
 const matchesWord = (word: string) =>
   or(
     ilike(media.caption, contains(word)),
@@ -310,7 +306,6 @@ function within(viewer: Viewer | null, scope: LibraryScope) {
   }
 }
 
-/** `<time>_<id>` of the last photo, or `o:<offset>` when sorting by likes. */
 function parseCursor(cursor?: string | null) {
   const offset = Number(/^o:(\d+)$/.exec(cursor ?? "")?.[1] ?? 0);
   const [, time, id] = /^(-?\d+)_(.+)$/.exec(cursor ?? "") ?? [];
@@ -417,7 +412,6 @@ export const libraryQueries = {
 
   photos: defineQuery(z.array(z.guid()).max(60), getLibraryItems),
 
-  /** How many photos each month has, newest first. */
   timeline: defineQuery(
     z.object({ scope: libraryScope, by: z.enum(["taken", "uploaded"]) }),
     async (viewer, { scope, by }) => {
@@ -436,7 +430,6 @@ export const libraryQueries = {
     },
   ),
 
-  /** Albums this person can add photos to. */
   uploadTargets: defineUserQuery(nothing, async (viewer) => {
     const rows = await db
       .select({

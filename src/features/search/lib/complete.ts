@@ -21,7 +21,6 @@ export type Option =
   | { kind: "value"; key: OperatorKey; suggestion: Suggestion }
   | { kind: "recent"; query: string };
 
-/** What the server has to be asked for. */
 const REMOTE: Partial<Record<OperatorKey, "person" | "album" | "folder">> = {
   from: "person",
   with: "person",
@@ -73,7 +72,6 @@ export function optionsFor(
   ).map((one) => ({ kind: "operator", operator: one }));
 }
 
-/** The text with what you picked in it, and where the caret goes. */
 export function complete(
   input: string,
   spot: Spot,

@@ -3,7 +3,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { MediaItem } from "@/lib/media-types";
 
-/** Which photos you picked, in that order. Shift picks everything in between. */
 export function useSelection(items: readonly MediaItem[]) {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const last = useRef<string | null>(null);

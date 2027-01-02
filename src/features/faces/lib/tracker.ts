@@ -6,7 +6,6 @@ type WorkerTracker = {
   stop: () => void;
 };
 
-/** Skip optional ML on explicitly constrained devices/connections. */
 export function shouldUseFaceGuide(device: {
   cores?: number;
   memory?: number;

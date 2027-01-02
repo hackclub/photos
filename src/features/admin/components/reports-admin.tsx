@@ -187,7 +187,6 @@ function ResolveDialog({
               deleteContent: false,
             })
           : await deleteMedia([media.id]);
-        // A deleted photo takes its reports with it.
         return result.success && isBan
           ? resolveReport(report.id, "resolved")
           : result;

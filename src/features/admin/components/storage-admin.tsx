@@ -265,7 +265,6 @@ function LongJob({
           confirm="Go"
           wait={0}
           onClose={() => setAsking(false)}
-          // It goes on in the button.
           onConfirm={() => void run()}
         >
           {question}

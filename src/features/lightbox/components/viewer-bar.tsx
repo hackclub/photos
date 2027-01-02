@@ -44,7 +44,6 @@ async function share({ id }: MediaItem) {
   );
 }
 
-/** What it is, and what you can do with it. */
 export function ViewerBar({
   item,
   like,
@@ -111,7 +110,6 @@ export function ViewerBar({
       <BarButton
         label="Info"
         aria-pressed={infoOpen}
-        // You're about to press it.
         onPointerEnter={() => loadPhotoInfo(item.id)}
         onPointerDown={() => loadPhotoInfo(item.id)}
         onClick={onInfo}

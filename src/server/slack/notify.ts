@@ -20,7 +20,6 @@ type Happening = {
   mediaId: string;
   actionKey: string;
   comment?: { id: string; content: string };
-  /** Why someone might want to know, the best reason first. */
   people?: [userId: string, category: PersonalCategory][];
   feed: FeedCategory;
   /** Only tell the feed when somebody else was told as well. */
@@ -65,7 +64,6 @@ async function tell(happening: Happening) {
     await enqueue({ ...shared, recipientUserId, category, actionKey });
   }
   if (happening.feedFollowsPeople && recipients.size === 0) return;
-  // Unlisted albums and blurred photos stay out of a public channel.
   if (item.event.visibility === "unlisted" || item.blurStatus) return;
   await enqueue({
     ...shared,

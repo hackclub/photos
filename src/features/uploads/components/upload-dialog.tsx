@@ -29,7 +29,6 @@ const monthYear = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-/** Throws the photos in your hand at an album. Returns when they're there. */
 function throwInto(cover: Element, prints: HTMLElement[]) {
   const to = cover.getBoundingClientRect();
   const spots = prints.map((print) => print.getBoundingClientRect());
@@ -71,7 +70,6 @@ function throwInto(cover: Element, prints: HTMLElement[]) {
   return lands;
 }
 
-/** You've got photos in your hand; which album do they go in? */
 export function UploadDialog({
   files,
   onClose,
@@ -192,7 +190,6 @@ export function UploadDialog({
   );
 }
 
-/** The photos you picked, held like cards. */
 function Hand({
   files,
   at,

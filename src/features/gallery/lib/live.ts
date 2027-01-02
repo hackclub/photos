@@ -1,7 +1,6 @@
 import type { LibraryUpdates } from "@/features/gallery/queries";
 import type { MediaItem } from "@/lib/media-types";
 
-/** The same order as the database's, for photos uploaded in the same moment too. */
 const compare = (a: MediaItem, b: MediaItem) =>
   Date.parse(a.uploadedAt) - Date.parse(b.uploadedAt) ||
   (a.id < b.id ? -1 : Number(a.id > b.id));

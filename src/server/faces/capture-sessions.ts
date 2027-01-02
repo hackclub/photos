@@ -45,7 +45,6 @@ export async function markCaptureOpened(token: string) {
   return findCaptureSession(token);
 }
 
-/** One phone at a time. Gives back the session with a lease, or nothing. */
 export async function claimCaptureSession(token: string) {
   const expiresAt = inTenMinutes();
   const lease = randomBytes(24).toString("base64url");
@@ -70,7 +69,6 @@ export async function claimCaptureSession(token: string) {
   return claimed ? { ...claimed, lease } : null;
 }
 
-/** Ends a claimed capture with the scan, or with what went wrong. */
 export async function finishCaptureSession(
   { tokenHash, lease }: { tokenHash: string; lease: string },
   result: { scanId: string } | { error: string },

@@ -24,7 +24,6 @@ const OPTIONS: { value: Jiggle; label: string; hint: string }[] = [
   },
 ];
 
-/** How much this device jiggles. You see it the moment you pick. */
 export function JigglePicker({ small = false }: { small?: boolean }) {
   const picked = usePickedJiggle();
   const calm = useDeviceCalm();
@@ -56,7 +55,6 @@ export function JigglePicker({ small = false }: { small?: boolean }) {
   );
 }
 
-/** Do you like jiggle? */
 export function Jello({ className }: { className?: string }) {
   const calm = useDeviceCalm();
   return (

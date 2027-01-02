@@ -28,11 +28,9 @@ const SOURCES = {
   face: "Face match",
   automatic_face: "Automatic face match",
 };
-/** A drag that's smaller than this was a click. */
 const SMALLEST = 0.01;
 const [LEAST, MOST, STEP] = [2, 20, 1];
 
-/** What people asked to have blurred, and a closer look at one of them. */
 export function BlurReview({ requests }: { requests: BlurRequest[] }) {
   const [index, setIndex] = useState(0);
   const at = Math.min(index, requests.length - 1);
@@ -98,7 +96,6 @@ export function BlurReview({ requests }: { requests: BlurRequest[] }) {
   );
 }
 
-/** Zoomed in on the face, when we know where it is. */
 function Preview({
   request: { media, source, regions },
 }: {
@@ -138,7 +135,6 @@ function Reviewer({
     width: request.media.width ?? 0,
     height: request.media.height ?? 0,
   });
-  /** What you picked yourself. */
   const [chosen, setChosen] = useState<number | null>(null);
   const suggested = suggestIntensity(regions, size);
   const intensity = chosen ?? suggested;
@@ -310,7 +306,6 @@ function SpotEditor({
   onSize: (width: number, height: number) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  /** Dragging out a new one from a corner, or moving the one you grabbed. */
   const held = useRef<{ from: Point } | { index: number; grip: Point } | null>(
     null,
   );

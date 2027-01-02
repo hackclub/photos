@@ -27,8 +27,6 @@ import {
 import { vision } from "@/server/faces/vision-client";
 import { refreshPages } from "@/server/revalidate";
 
-// ------------------------------------------------------------- your own ----
-
 const privacyInput = z.object({
   matchingEnabled: z.boolean(),
   autoSuggestionsEnabled: z.boolean(),
@@ -113,8 +111,6 @@ export const deleteAllFaceData = userAction(
   },
 );
 
-// --------------------------------------------------------------- admins ----
-
 const fraction = z.number().min(0).max(1);
 
 export const updateFaceSettings = adminAction(
@@ -145,7 +141,6 @@ export const updateFaceSettings = adminAction(
   },
 );
 
-/** One album, or all of them. */
 export const scanMissingFaces = adminAction(
   "Failed to start scanning",
   [id.optional()],

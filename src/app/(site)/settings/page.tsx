@@ -10,7 +10,6 @@ import { requireViewer } from "@/server/auth/guards";
 import { db } from "@/server/db";
 import { media } from "@/server/db/schema";
 
-// Asking for an export starts packing it from this page.
 export const maxDuration = 800;
 export const metadata = createPageOgMetadata("settings");
 

@@ -1,6 +1,5 @@
 export type Point = { x: number; y: number };
 export type Zoom = { s: number; x: number; y: number };
-/** How big the photo is at rest, the room it has, and where its middle is. */
 export type Frame = {
   w: number;
   h: number;
@@ -22,21 +21,16 @@ type Wheel = Pick<
 
 export const MAX_ZOOM = 6;
 const REST: Zoom = { s: 1, x: 0, y: 0 };
-/** Anything closer to 1 than this was meant to be 1. */
 const SNAP = 1.05;
 /** How much still gets through past a limit. */
 const GIVE = 0.35;
 const PULL = 0.55;
-/** How long a flicked photo keeps going. */
 const COAST_MS = 300;
 /** A trackpad never says you let go. This much silence means you did. */
 const SILENCE_MS = 130;
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
-
-// ---- past the limits -------------------------------------------------------
-// Each has its inverse, so grabbing a stretched photo doesn't make it jump.
 
 const stretchScale = (raw: number) =>
   raw < 1
@@ -64,7 +58,6 @@ function loosenPan(shown: number, limit: number, size: number) {
   );
 }
 
-/** How far it can be moved each way before you'd see past its edge. */
 const room = (s: number, frame: Frame): Point => ({
   x: Math.max(0, (frame.w * s - frame.boxW) / 2),
   y: Math.max(0, (frame.h * s - frame.boxH) / 2),
@@ -79,7 +72,6 @@ function inside(zoom: Zoom, frame: Frame): Zoom {
   };
 }
 
-/** Resized, with whatever is at `at` staying exactly there. */
 function about(from: Zoom, s: number, at: Point): Zoom {
   const ratio = s / from.s;
   return {
@@ -98,7 +90,6 @@ export function createLightboxZoom() {
   let frame: Frame = { w: 1, h: 1, boxW: 1, boxH: 1, cx: 0, cy: 0 };
   let calm = false;
   let now = REST;
-  /** Where it's going. The same as `now` while you hold it. */
   let target = REST;
   let told = false;
   let tell: (zoomed: boolean) => void = () => {};
@@ -111,7 +102,6 @@ export function createLightboxZoom() {
     null;
   let trail: (Point & { t: number })[] = [];
   let lastMid: Point = { x: 0, y: 0 };
-  /** A trackpad pinch that's going on: the scale before it is stretched. */
   let squeezed: number | null = null;
   let lastWheel = Number.NEGATIVE_INFINITY;
   let clicky = false;
@@ -174,7 +164,6 @@ export function createLightboxZoom() {
     tick = requestAnimationFrame(step);
   }
 
-  /** All three together, which keeps the point you zoomed at where it is. */
   function glide(to: Zoom, left: (ms: number) => number) {
     const from = now;
     if (
@@ -206,7 +195,6 @@ export function createLightboxZoom() {
       glide(inside(about(now, Math.min(now.s, MAX_ZOOM), at), frame), softly);
   }
 
-  /** Carries on at the speed it was going, and stops at its edge. */
   function coast(vx: number, vy: number) {
     const from = now;
     const to = inside(
@@ -295,7 +283,6 @@ export function createLightboxZoom() {
     coast((last.x - first.x) / span, (last.y - first.y) / span);
   }
 
-  /** A pinch on a trackpad, one small step of it. */
   function squeeze(factor: number, clientX: number, clientY: number) {
     const at = toCentre(clientX, clientY);
     squeezed = clamp((squeezed ?? loosenScale(now.s)) * factor, 0.3, 14);
@@ -348,14 +335,12 @@ export function createLightboxZoom() {
     }
   }
 
-  /** Right up close where you tapped, or all the way back out. */
   function toggle(clientX: number, clientY: number) {
     held = null;
     if (zoomed()) {
       glide(REST, softly);
       return;
     }
-    // At least enough to fill the screen.
     const fill = Math.max(frame.boxW / frame.w, frame.boxH / frame.h);
     const s = clamp(fill, 2.5, 4);
     glide(inside(about(now, s, toCentre(clientX, clientY)), frame), softly);
@@ -369,7 +354,6 @@ export function createLightboxZoom() {
   }
 
   return {
-    /** The photo on top. The one before it goes back to normal. */
     attach(next: HTMLElement | null) {
       if (next === node) return;
       reset();

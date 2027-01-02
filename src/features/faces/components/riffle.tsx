@@ -6,7 +6,6 @@ import { Doodle } from "./doodle";
 
 const CARDS = 6;
 
-/** Going through the photos on the page, one by one, looking for you. */
 export function Riffle({ title, note }: { title: string; note?: string }) {
   const [photos, setPhotos] = useState<string[]>([]);
   useEffect(() => {

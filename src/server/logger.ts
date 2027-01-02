@@ -41,12 +41,6 @@ export const logger = {
   info: (...args: unknown[]) => write("info", args),
 };
 
-/**
- * A readable, bounded error record. Database errors embed the whole query and
- * every bound parameter (EXIF, image previews: ~16 KB per line), which buries
- * the one line that matters, so keep the first line, the driver's own message
- * and code, and a short stack.
- */
 function summarizeError(error: Error) {
   const cause = error.cause as
     | { message?: string; code?: string; detail?: string; constraint?: string }
@@ -71,9 +65,6 @@ function write(level: "error" | "warn" | "info", args: unknown[]) {
   const log = (...a: unknown[]) =>
     (pinoLogger[level] as (...a: unknown[]) => void).apply(pinoLogger, a);
   const [first, ...rest] = args;
-  // Call sites use console-style `logger.error("message", error)`. Pino would
-  // treat the extra arguments as format values and silently drop an Error, so
-  // move them into structured fields.
   if (typeof first === "string" && rest.length > 0) {
     const errors = rest.filter((arg): arg is Error => arg instanceof Error);
     const others = rest.filter((arg) => !(arg instanceof Error));

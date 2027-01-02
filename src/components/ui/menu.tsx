@@ -15,7 +15,6 @@ import { cn } from "@/lib/cn";
 
 const ITEMS = "[role^=menuitem]:not(:disabled)";
 
-/** Arrow keys walk through the rows. */
 function walk(event: KeyboardEvent<HTMLElement>) {
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
   if (!step) return;
@@ -27,10 +26,6 @@ function walk(event: KeyboardEvent<HTMLElement>) {
   items[(next + items.length) % items.length].focus();
 }
 
-/**
- * A button that opens something next to it. It's a native popover: pressing
- * outside or Escape closes it, and nothing can cut it off.
- */
 export function Popover({
   label,
   trigger,
@@ -127,7 +122,6 @@ export function MenuLink({ className, ...props }: ComponentProps<typeof Link>) {
   );
 }
 
-/** One of a few. Picking it leaves the menu open. */
 export function MenuOption({
   checked,
   children,
@@ -147,7 +141,6 @@ export function MenuOption({
   );
 }
 
-/** The three dots at the end of a row. */
 export function RowMenu({
   label,
   children,

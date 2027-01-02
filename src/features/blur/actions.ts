@@ -42,7 +42,6 @@ const region = z
     width: z.number(),
     height: z.number(),
   })
-  // Drawn from right to left, a box has a negative width.
   .transform(({ x, y, width, height }) => {
     const left = Math.max(0, Math.min(x, x + width));
     const top = Math.max(0, Math.min(y, y + height));
@@ -150,7 +149,6 @@ export const requestBlur = userAction(
   submit,
 );
 
-/** Blurs someone's own face, now and in every photo that's added later. */
 export const requestFaceBlur = userAction(
   "Failed to submit blur requests",
   [id, id, ids(200).min(1)],

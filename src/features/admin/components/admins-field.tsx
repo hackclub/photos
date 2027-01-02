@@ -41,7 +41,6 @@ function Row({
   );
 }
 
-/** Who runs an album or folder. Every change is saved right away. */
 export function AdminsField({
   kind,
   id,
@@ -112,7 +111,6 @@ export function AdminsField({
             <Input
               value={slackId}
               onChange={(event) => setSlackId(event.target.value)}
-              // This is inside of the album's own form.
               onKeyDown={(event) => {
                 if (event.key !== "Enter") return;
                 event.preventDefault();

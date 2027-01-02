@@ -3,7 +3,6 @@ import type { MediaItem } from "@/lib/media-types";
 import { plainError } from "@/lib/plain-error";
 import { requestBlur } from "./actions";
 
-/** Part of a photo, from 0 to 1 of its width and height. */
 export type BlurRect = { x: number; y: number; width: number; height: number };
 export type BlurSpot = BlurRect & { key: number };
 export type BlurDrafts = Record<

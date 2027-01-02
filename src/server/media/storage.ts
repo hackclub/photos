@@ -72,7 +72,6 @@ export function getObject(
   });
 }
 
-/** Reads a whole object into memory, and gives up once it's over `maxBytes`. */
 export async function readBody(body: unknown, maxBytes: number) {
   if (!body) throw new Error("The stored file had no body");
   const stream = body as Readable;
@@ -89,7 +88,6 @@ export async function readBody(body: unknown, maxBytes: number) {
   return Buffer.concat(chunks, size);
 }
 
-/** Null when there is no such object. Any other failure throws. */
 export async function headObject(key: string, signal?: AbortSignal) {
   try {
     const head = await s3.send(new HeadObjectCommand({ Bucket, Key: key }), {
@@ -131,7 +129,6 @@ export async function deleteObjects(keys: string[]) {
   }
 }
 
-/** One page of up to 1,000 objects. */
 export async function listObjects(cursor?: string) {
   const page = await s3.send(
     new ListObjectsV2Command({ Bucket, ContinuationToken: cursor }),

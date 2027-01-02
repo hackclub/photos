@@ -52,7 +52,6 @@ type Folder = { id: string; name: string; slug: string };
 const SAVE_MS = 800;
 const draftKey = (folder: Folder) => `bulk-albums-${folder.id}`;
 
-/** What you've filled in survives closing the page. */
 function useDraft(folder: Folder) {
   const [rows, setRows] = useState<BulkRow[]>([]);
   const key = draftKey(folder);
@@ -344,7 +343,6 @@ const VisibilitySelect = ({
   </Select>
 );
 
-/** Changes every row you picked. */
 function BulkBar({
   count,
   onChange,

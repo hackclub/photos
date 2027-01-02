@@ -1,4 +1,3 @@
-/** Opens the device's own photo picker. Resolves empty if it's dismissed. */
 function pickFiles() {
   return new Promise<File[]>((resolve) => {
     const input = document.createElement("input");
@@ -20,7 +19,6 @@ function pickFiles() {
 
 export const FILES_PICKED = "photos-picked";
 
-/** Pick photos. Where they go is up to the Dropzone. */
 export async function pickAndUpload() {
   const files = await pickFiles();
   if (files.length === 0) return;
@@ -37,7 +35,6 @@ async function filesIn(entry: FileSystemEntry): Promise<File[]> {
   }
   const reader = (entry as FileSystemDirectoryEntry).createReader();
   const files: File[] = [];
-  // It hands them out in batches, and an empty one means that was all.
   for (;;) {
     const batch = await new Promise<FileSystemEntry[]>((resolve, reject) =>
       reader.readEntries(resolve, reject),
@@ -47,7 +44,6 @@ async function filesIn(entry: FileSystemEntry): Promise<File[]> {
   }
 }
 
-/** What was dropped, with everything that's inside of folders. */
 export async function droppedFiles(data: DataTransfer | null) {
   const plain = [...(data?.files ?? [])];
   const entries = [...(data?.items ?? [])].flatMap(

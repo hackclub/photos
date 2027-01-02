@@ -16,7 +16,6 @@ import {
 
 const MONTH = 30 * 24 * 60 * 60 * 1000;
 
-/** Everyone who has face search on right now, whoever used it last first. */
 async function getPeople() {
   const people = await db
     .select({

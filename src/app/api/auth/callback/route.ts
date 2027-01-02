@@ -16,7 +16,6 @@ import { logger } from "@/server/logger";
 const failed = (reason: string) =>
   `/auth/error?error=${encodeURIComponent(reason)}`;
 
-/** Signs them in, and says which page is next. */
 async function finishSignIn(code: string, callbackUrl: string) {
   const identity = await fetchIdentity(await exchangeCode(code));
   if (!identity) return failed("auth_failed");

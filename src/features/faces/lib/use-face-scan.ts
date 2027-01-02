@@ -26,7 +26,6 @@ export function useFaceScan<T>({
   onSent: (result: T) => void;
 }) {
   const [camera, setCamera] = useState<"off" | "starting" | "on">("off");
-  /** There's a picture to see. */
   const [live, setLive] = useState(false);
   const [sending, setSending] = useState(false);
   const [guide, setGuide] = useState<GuideState | null>(null);
@@ -118,7 +117,6 @@ export function useFaceScan<T>({
     error,
     start,
     stop,
-    /** For the FaceCamera. */
     preview: { videoRef, canvasRef, live, starting: camera !== "off", guide },
   };
 }

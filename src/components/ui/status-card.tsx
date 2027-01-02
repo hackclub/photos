@@ -15,7 +15,6 @@ const ART = {
   none: null,
 };
 
-/** Sign-in, error and status pages. */
 export function StatusCard({
   title,
   description,
@@ -73,7 +72,6 @@ export function StatusCard({
   );
 }
 
-/** There's nothing for you here. */
 export const Lost = (props: { title: string; description: string }) => (
   <StatusCard
     art="lost"

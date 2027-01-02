@@ -64,7 +64,6 @@ export function NameStep({
   );
 }
 
-/** How many letters are right, from the start. */
 function rightSoFar(value: string) {
   const wrong = [...PROMISE].findIndex(
     (letter, i) => value[i]?.toLowerCase() !== letter.toLowerCase(),

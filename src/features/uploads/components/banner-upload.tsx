@@ -10,7 +10,6 @@ import { useAction } from "@/hooks/use-action";
 import { cn } from "@/lib/cn";
 import { bannerFileProblem } from "@/lib/media-files";
 
-/** Press it or drop a picture on it. Saved right away. */
 export function BannerUpload({
   kind,
   id,
@@ -18,7 +17,6 @@ export function BannerUpload({
 }: {
   kind: "event" | "series";
   id: string;
-  /** Where it is now, if there is one. */
   banner: string | null;
 }) {
   const [shown, setShown] = useState(banner);
@@ -52,7 +50,6 @@ export function BannerUpload({
         }}
       />
       <div
-        // Native events: the page has its own drop target for photos.
         ref={(node) => {
           if (!node) return;
           const stop = new AbortController();

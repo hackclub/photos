@@ -24,7 +24,6 @@ async function mayOpenProfile(viewer: Viewer | null, userId: string) {
   return !privacy?.hideProfile;
 }
 
-/** Someone by handle or id. `movedTo` when they merged into another account. */
 export async function findProfile(viewer: Viewer | null, username: string) {
   const user = await db.query.users.findFirst({
     where: isUuid(username)

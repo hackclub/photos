@@ -62,7 +62,6 @@ export const media = pgTable(
   },
   (t) => [
     index("media_event_uploaded_at_idx").on(t.eventId, t.uploadedAt.desc()),
-    // What every photo grid is sorted by.
     index("media_timeline_idx").on(
       sql`coalesce(${t.takenAt}, ${t.uploadedAt}) desc`,
       t.id.desc().nullsFirst(),

@@ -37,14 +37,10 @@ export function HoldToDelete({
   onClose,
 }: {
   title: string;
-  /** What it says while it's happening. */
   busyTitle: string;
-  /** On the button. */
   action: string;
-  /** Long enough to change your mind. */
   seconds: number;
   photos: MediaItem[];
-  /** How many there are, when not all of them fit in the pile. */
   total?: number;
   footer?: ReactNode;
   children: ReactNode;

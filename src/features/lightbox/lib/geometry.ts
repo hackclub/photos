@@ -7,7 +7,6 @@ export const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
-/** As big as it goes inside a box, in the middle. */
 export function fitInto(item: MediaItem, box: Rect): Rect {
   const aspect =
     item.width && item.height ? item.width / item.height : aspectOf(item);
@@ -16,10 +15,6 @@ export function fitInto(item: MediaItem, box: Rect): Rect {
   return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
 }
 
-/**
- * The transform that puts a photo that's at `from` where `to` is. The stage
- * turns and scales around its own middle, not the photo's.
- */
 export function moveOnto(
   from: Rect,
   to: Rect,
@@ -40,7 +35,6 @@ export const rectOf = ({ x, y, width, height }: DOMRect): Rect => ({
   h: height,
 });
 
-/** The further you carry a photo, the more it shrinks into your hand. */
 export const inHand = (x: number, y: number) =>
   y ? Math.max(0.45, 1 - Math.hypot(x, y) / 520) : 1;
 
@@ -62,7 +56,6 @@ export function inStack(d: number, width: number) {
   };
 }
 
-/** One step closer to where it's going, however long the frame took. */
 export function approach(position: number, target: number, elapsed: number) {
   const next = target + (position - target) * Math.exp(-elapsed / 78);
   return Math.abs(next - target) < 0.001 ? target : next;

@@ -1,6 +1,5 @@
 import { cn } from "@/lib/cn";
 
-/** Preserve the artwork's transparent outline and original proportions. */
 export function BrandWordmark({
   className,
   decorative = false,

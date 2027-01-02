@@ -4,7 +4,6 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useStretch } from "@/components/motion/use-stretch";
 import { cn } from "@/lib/cn";
 
-/** A pill with a cream thumb that runs to whichever option is picked. */
 export function Segmented<T extends string>({
   value,
   onChange,

@@ -1,7 +1,6 @@
 import { Field, Input } from "@/components/ui/field";
 import { SOCIALS, type SocialLinks } from "@/features/users/lib/socials";
 
-/** One field per site. Also in the admin's "Edit user". */
 export function SocialFields({
   links,
   onChange,

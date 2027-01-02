@@ -12,7 +12,6 @@ const PhotoMap = dynamic(
   { ssr: false, loading: Loading },
 );
 
-/** Setting up a map blocks everything for a moment. */
 const ARRIVE_MS = 520;
 
 export function MapView(props: ComponentProps<typeof PhotoMapType>) {

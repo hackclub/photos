@@ -44,7 +44,6 @@ function remember(key: string) {
   return key;
 }
 
-/** Saves asking storage about the same thumbnails over and over. */
 export const isKnownDerivative = (key: string) =>
   (known.get(key) ?? 0) > Date.now();
 
@@ -61,7 +60,6 @@ async function encode(source: Buffer, kind: DerivativeKind) {
       .jpeg({ quality, mozjpeg: true, progressive: true })
       .toBuffer();
   };
-  // Some files have a broken EXIF orientation.
   return attempt(true).catch(() => attempt(false));
 }
 
@@ -80,7 +78,6 @@ type DerivativeRequest = {
 async function build(key: string, request: DerivativeRequest) {
   const { mediaId, tag, kind, missing } = request;
   if (!missing && (await headObject(key))) return remember(key);
-  // Before taking a slot: building the source needs one too.
   const source =
     typeof request.source === "function"
       ? await request.source()
@@ -95,7 +92,6 @@ async function build(key: string, request: DerivativeRequest) {
   return remember(key);
 }
 
-/** The storage key of a generated size, which is made first if it has to be. */
 export async function ensureDerivative(request: DerivativeRequest) {
   const key = derivativeKey(request.mediaId, request.tag, request.kind);
   if (!request.missing && !request.recheck && isKnownDerivative(key)) {
@@ -108,7 +104,6 @@ export async function ensureDerivative(request: DerivativeRequest) {
   return flight;
 }
 
-/** All three sizes. The 720px one goes first: the 320px one is made from it. */
 export async function ensureDerivatives(
   mediaId: string,
   tag: BlurTag,
@@ -160,10 +155,6 @@ export async function storePlaceholder(
   }
 }
 
-/**
- * Replaces every size of a photo that was just blurred. The unblurred ones go
- * first: a signed URL to one of them has to stop working right away.
- */
 export async function publishBlurred(mediaId: string, source: Buffer) {
   const old = derivativeKeys(mediaId, ["none", "pending", "rejected"]);
   for (const key of old) known.delete(key);

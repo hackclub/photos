@@ -31,7 +31,6 @@ function number(value: unknown) {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-/** `+52.5-013.4/`, `52.5° N, 13.4° W` and `52.5, -13.4`. */
 function parseLocation(value: unknown) {
   const raw = text(value)?.trim() ?? "";
   const degrees = /([\d.]+)\s*°\s*([NS])[\s,]*([\d.]+)\s*°\s*([EW])/i.exec(raw);

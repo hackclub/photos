@@ -41,7 +41,6 @@ async function ensureMayUpload(viewer: Viewer, eventId: string) {
   );
 }
 
-/** Where to put a file. Big ones go up in parts, straight to storage. */
 export const startUpload = userAction(
   "Failed to start the upload",
   [id, fileInfo, z.boolean()],

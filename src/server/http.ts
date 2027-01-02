@@ -59,7 +59,6 @@ export const userRoute = makeRoute<{ viewer: Viewer }>(async () => {
   return { viewer };
 });
 
-/** `/api/v1`: a normal key reads what is public, an admin key reads everything. */
 export const apiRoute = makeRoute<{ auth: ApiKeyAuth }>(async (request) => ({
   auth: await authenticateApiKey(request.headers),
 }));

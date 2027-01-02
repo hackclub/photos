@@ -49,7 +49,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const viewer = useViewer();
   const router = useRouter();
   const [searching, setSearching] = useState(false);
-  // On the results page the search field holds what you searched for.
   const params = useSearchParams();
   const query = pathname.startsWith("/search") ? (params.get("q") ?? "") : "";
 
@@ -59,8 +58,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   useLayoutEffect(() => moved(pathname, main.current), [pathname]);
   useSearchKeys((open) => setSearching((now) => open ?? !now));
 
-  // The marker leaves for the new tab the moment you press it, not when the
-  // page arrives.
   const [heading, setHeading] = useState<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on arrival
   useEffect(() => setHeading(null), [pathname]);
@@ -140,7 +137,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      {/* Phones: the same places, in thumb reach. */}
       <nav
         aria-label="Primary"
         className="tab-bar fixed inset-x-0 bottom-0 z-40 grid h-[calc(3.5rem+var(--safe-bottom))] grid-cols-5 bg-canvas px-2 pb-(--safe-bottom) md:hidden"
@@ -186,7 +182,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 const TAB =
   "flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-ink-3 transition-colors aria-[current]:text-ink";
 
-/** The line under it runs to the tab you press. */
 function Tabs({
   current,
   go,

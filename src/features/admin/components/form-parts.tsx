@@ -27,11 +27,9 @@ export type Basics = {
   visibility: Visibility;
 };
 
-/** What's missing, or null. */
 const problemWith = ({ name, slug }: Basics) =>
   !name.trim() ? "It needs a name." : !slug ? "It needs a link." : null;
 
-/** The name and description, written the way the page will show them. */
 export function BasicFields({
   kind,
   values,
@@ -83,7 +81,6 @@ export function BasicFields({
   );
 }
 
-/** Says right away whether another one uses this link. */
 function SlugField({
   kind,
   value,
@@ -194,7 +191,6 @@ export function FormSection({
   );
 }
 
-/** One centred column, and a bar that stays at the bottom. */
 export function FormPage({
   kind,
   banner,
@@ -207,7 +203,6 @@ export function FormPage({
   kind: AlbumKind;
   banner?: ReactNode;
   children: ReactNode;
-  /** On the button. */
   save: string;
   saving: string | false;
   error: string | null;
@@ -282,7 +277,6 @@ export function DeleteSection({
   );
 }
 
-/** Saves, then goes to the page it made. */
 export function useSave<V extends Basics>(
   kind: AlbumKind,
   values: V,

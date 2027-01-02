@@ -11,10 +11,8 @@ import { userRoute } from "@/server/http";
 import { filesFor } from "@/server/zip/album";
 import { workOnZip, zipLink, zipStatus } from "@/server/zip/build";
 
-// Asking how far it is also puts another server to work.
 export const maxDuration = 800;
 
-/** How far the zip is. Once it's done, this has the link to it. */
 export const GET = userRoute<{ id: string; downloadId: string }>(
   "Downloading an album",
   async ({ params: { id: eventId, downloadId }, viewer }) => {
@@ -30,7 +28,6 @@ export const GET = userRoute<{ id: string; downloadId: string }>(
     const log = entry?.details as AlbumDownloadLog | undefined;
     const status = log?.zip && (await zipStatus(log.zip));
     ensure(entry && log && status, "Download not found", 404);
-    // This can change while it's packing.
     const event = await visibleEvent(viewer, eventId);
 
     const note = (changes: Partial<AlbumDownloadLog>) =>

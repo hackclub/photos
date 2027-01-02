@@ -16,14 +16,12 @@ import {
 } from "@/server/query";
 
 const SHORTEST = 2;
-/** People who merged their account live on as the one it went into. */
 const isReal = and(
   isNull(users.migrationMode),
   isNull(users.deletedAt),
   isNotNull(users.handle),
 );
 
-/** Whoever's name or handle has this in it, those it starts with first. */
 export async function searchPeople(
   viewer: Viewer | null,
   text: string,
@@ -88,7 +86,6 @@ const monthYear = new Intl.DateTimeFormat("en-US", {
 });
 
 export type Suggestion = {
-  /** What goes after `key:`. With the @, for people. */
   value: string;
   label: string;
   hint?: string;
@@ -96,7 +93,6 @@ export type Suggestion = {
 };
 
 export const searchQueries = {
-  /** For the search box: a few of everything. */
   search: defineQuery(searchText, async (viewer, text) => {
     if (text.length < SHORTEST) {
       return { people: [], albums: [], folders: [], photos: [] };
@@ -119,7 +115,6 @@ export const searchQueries = {
     text.length < SHORTEST ? [] : searchPeople(viewer, text),
   ),
 
-  /** What could go after `from:`, `with:`, `in:` and `folder:`. */
   suggest: defineQuery(
     z.object({ kind: z.enum(["person", "album", "folder"]), text: searchText }),
     async (viewer, { kind, text }): Promise<Suggestion[]> => {

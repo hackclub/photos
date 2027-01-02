@@ -11,7 +11,6 @@ const body = z.strictObject({
   autoSuggestions: z.boolean().default(true),
 });
 
-/** A link that lets a phone scan this person's face for them. */
 export const POST = userRoute("Creating a phone link", async (input) => {
   const { request, viewer } = input;
   const parsed = body.safeParse(await request.json().catch(() => null));

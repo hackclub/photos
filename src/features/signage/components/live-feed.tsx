@@ -7,7 +7,6 @@ import { Slide } from "./slide";
 
 const POLL_MS = 5000;
 
-/** The newest photo, as soon as it's there. */
 export function LiveFeed() {
   const { data } = useQuery(
     "slides",

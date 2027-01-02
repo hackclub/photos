@@ -17,7 +17,6 @@ import {
 } from "@/server/media/blur-store";
 import type { FaceMatch } from "./matching";
 
-/** The face plus hair and chin. Small faces get more, they're less exact. */
 export function faceRegion(
   face: Pick<
     typeof mediaFaceDetections.$inferSelect,
@@ -32,7 +31,6 @@ export function faceRegion(
   return { x, y, width: right - x, height: bottom - y };
 }
 
-/** For people who asked to be blurred in an album: does its new photos too. */
 export async function blurNewMatches(
   scan: Pick<typeof faceScans.$inferSelect, "id" | "userId">,
   matches: FaceMatch[],

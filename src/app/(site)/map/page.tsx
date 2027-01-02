@@ -19,6 +19,5 @@ const params = z.object({
 export default async function MapPage({ searchParams }: PageProps<"/map">) {
   const start = params.parse(await searchParams);
   const points = await getMapPoints(await getViewer());
-  // Another link is another map.
   return <MapView key={JSON.stringify(start)} points={points} start={start} />;
 }

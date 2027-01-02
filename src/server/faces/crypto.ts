@@ -14,7 +14,6 @@ function encryptionKey() {
   return createHash("sha256").update(secret).digest();
 }
 
-/** `v1:iv:tag:ciphertext` */
 export function encryptFaceTemplate(template: string) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", encryptionKey(), iv);

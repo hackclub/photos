@@ -33,7 +33,6 @@ type Counts = {
   repeats: number;
 };
 
-/** What the tray says, and the small print under it. */
 function summary(
   { waiting, done, failed, repeats }: Counts,
   online: boolean,
@@ -68,7 +67,6 @@ function summary(
 
 const SLIDE = "cubic-bezier(0.22, 1.12, 0.36, 1)";
 
-/** The tray stands on the bottom of the screen; its list pushes it up. */
 function useSlide() {
   const [open, setOpen] = useState(false);
   const tray = useRef<HTMLDivElement>(null);
@@ -101,7 +99,6 @@ export function UploadTray() {
   const router = useRouter();
   const { open, toggle, tray, list } = useSlide();
 
-  // The pages were made before these photos were there.
   useEffect(() => {
     window.addEventListener(UPLOADS_FINISHED, router.refresh);
     return () => window.removeEventListener(UPLOADS_FINISHED, router.refresh);

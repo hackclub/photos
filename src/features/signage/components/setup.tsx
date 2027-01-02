@@ -2,7 +2,6 @@ import { IconArrowLeft } from "@tabler/icons-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-/** What you see before you start one. A plain form: its answers are the link. */
 export function Setup({
   title,
   children,

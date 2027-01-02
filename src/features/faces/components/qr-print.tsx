@@ -3,11 +3,9 @@
 import { QRCodeSVG } from "qrcode.react";
 import { Spinner } from "@/components/ui/spinner";
 
-/** What happens to a scan. Every place that takes one says this. */
 export const FACE_PRIVACY =
   "We don't keep the pictures and never train AI on them. We save a face template, which is numbers and not a photo, so we can recognise you. You can delete it whenever you like.";
 
-/** The code to point a phone at. It jumps when one connects. */
 export function QrPrint({
   url,
   connected,

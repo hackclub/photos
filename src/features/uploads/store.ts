@@ -34,13 +34,11 @@ type Upload = {
   id: string;
   album: Album;
   uploadedById: string;
-  /** Not the uploader when it's uploaded for someone else. */
   actorId: string;
   key: string;
   filename: string;
   mimeType: string;
   fileSize: number;
-  /** What we made of the file, for images. */
   image?: ProcessedImage;
   /** What the browser knew about it. Its HEIC conversion drops metadata. */
   clientExif?: unknown;
@@ -50,7 +48,6 @@ type Upload = {
   apiKeyId?: string;
 };
 
-/** Takes back everything that was stored for an upload that didn't work out. */
 export const discardUpload = (mediaId: string, key: string) =>
   deleteObjects([key, posterKey(mediaId), ...derivativeKeys(mediaId)]).catch(
     (error) => logger.error(`Discarding upload ${mediaId} failed`, error),
@@ -67,7 +64,6 @@ export async function processUpload(mediaId: string, file: Buffer) {
   });
 }
 
-/** Turns a stored file into a photo, and starts everything that comes after. */
 export async function saveUpload(upload: Upload) {
   const { id, album, image, mimeType } = upload;
   const clientExif = toSafeJson(upload.clientExif) as ExifData | undefined;
@@ -144,7 +140,6 @@ export async function saveUpload(upload: Upload) {
   return row;
 }
 
-/** Videos show up right away. What's in them is read afterwards. */
 async function addVideoMetadata(mediaId: string, key: string) {
   const found = await readStoredVideoMetadata(key);
   const current =

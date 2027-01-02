@@ -18,7 +18,6 @@ export type Discovery = {
 export type PhoneStatus = {
   status: "created" | "opened" | "processing" | "completed" | "failed";
   eventName: string | null;
-  /** Whose account the face is saved to. */
   handle: string | null;
   error?: string;
   scanId?: string;
@@ -60,14 +59,12 @@ export const listScans = () =>
 export const deleteScan = (id: string) =>
   call(`scans/${id}`, { method: "DELETE" });
 
-/** Sends the pictures off. What comes back is a scan, and they're gone. */
 export function saveScan(
   frames: Blob[],
   options: {
     eventId?: string;
     highQuality?: boolean;
     autoSuggestions?: boolean;
-    /** From a phone that was handed a link. */
     token?: string;
   },
   signal: AbortSignal,

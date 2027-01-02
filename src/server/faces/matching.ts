@@ -47,7 +47,6 @@ export function ensureBlurQuality(scan: FaceScan) {
   );
 }
 
-/** Every photo in an album that looks like the person in the scan. */
 export async function searchAlbum(
   scan: Pick<FaceScan, "templateEncrypted">,
   eventId: string,
@@ -147,7 +146,6 @@ async function replaceSuggestions(
   await saveSuggestions(scan.userId, scan.id, matches);
 }
 
-/** Looks for everyone who joined an album and allows it, or for one of them. */
 export async function refreshEventSuggestions(
   eventId: string,
   userId?: string,

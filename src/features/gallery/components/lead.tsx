@@ -6,7 +6,6 @@ import { IntentLink } from "@/components/layout/intent-link";
 import { Letters } from "@/components/motion/letters";
 import { useFlights, useTable } from "@/components/motion/use-flights";
 
-/** A page's name, facts and buttons in as little height as they need. */
 export function Lead({
   title,
   self,
@@ -20,10 +19,8 @@ export function Lead({
   children,
 }: {
   title: string;
-  /** This page's own path, so its name can fly in from the card. */
   self?: string;
   back?: { href: string; label: string };
-  /** The album's or folder's banner image. */
   banner?: string | null;
   locked?: boolean;
   avatar?: ReactNode;

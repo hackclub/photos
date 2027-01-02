@@ -13,7 +13,6 @@ import { cn } from "@/lib/cn";
 export const PANEL_WIDTH = 380;
 export const SLIDE_MS = 340;
 
-/** A phone's keyboard covers the bottom of the page. This is how much. */
 function useKeyboard(listening: boolean) {
   const [height, setHeight] = useState(0);
   useEffect(() => {
@@ -38,10 +37,6 @@ function useKeyboard(listening: boolean) {
   return height;
 }
 
-/**
- * Next to the photo on a computer. On a phone it comes up from the bottom, and
- * you can pull it back down by its top.
- */
 export function InfoSheet({
   open,
   ms,
@@ -50,9 +45,7 @@ export function InfoSheet({
   children,
 }: {
   open: boolean;
-  /** How long it slides. */
   ms: number;
-  /** How tall it is on a phone, or null on anything bigger. */
   phone: { height: number; screen: number } | null;
   onClose: () => void;
   children: (drag: HTMLAttributes<HTMLElement>) => ReactNode;
@@ -60,7 +53,6 @@ export function InfoSheet({
   const sheet = useRef<HTMLElement>(null);
   const pull = useRef<{ y: number; at: number } | null>(null);
   const keyboard = useKeyboard(open);
-  /** Kept around while it slides away. */
   const [used, setUsed] = useState(open);
   useEffect(() => {
     if (open) return setUsed(true);
@@ -124,7 +116,6 @@ export function InfoSheet({
           : phone
             ? "translateY(100%)"
             : `translateX(${PANEL_WIDTH}px)`,
-        // Leaves first, disappears after.
         transition: `transform ${ms}ms ${EASE}, visibility 0s ${open ? 0 : ms}ms`,
         visibility: open ? "visible" : "hidden",
       }}

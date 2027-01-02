@@ -108,7 +108,6 @@ export function Piles({
   done: readonly Upload[];
   heidi: RefObject<HTMLDivElement | null>;
 }) {
-  // Bottom of each pile first.
   const prints = [
     ...waiting.map((upload, i) => ({ upload, over: false, z: 10 - i })),
     ...done.map((upload, i) => ({ upload, over: true, z: 20 + i })),
@@ -193,7 +192,6 @@ export const Row = memo(function Row({
     >
       <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-hover text-ink-2">
         <Face upload={upload} wanted={seen} />
-        {/* The photo comes out of the dark as it goes up. */}
         {busy ? (
           <span
             ref={(node) => {

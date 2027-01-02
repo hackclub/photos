@@ -35,7 +35,6 @@ const withTimeout = <T>(work: Promise<T>) =>
     ),
   ]);
 
-/** Small enough to draw. Null when there's nothing to show. */
 async function loadImage(
   photo: Photo,
   kind: "t" | "d",
@@ -69,7 +68,6 @@ async function loadImage(
   }
 }
 
-/** The newest public photos. Previews are for everyone, signed in or not. */
 async function newest(limit: number, where?: SQL) {
   const rows = await db
     .select({

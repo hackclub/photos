@@ -53,7 +53,6 @@ export const mediaThumbnailUrl = (
 export const mediaDisplayUrl = (id: string, version?: string | null) =>
   signedUrl(id, "original", "lg", version);
 
-/** The file as it was uploaded, or its blurred copy. */
 export const mediaOriginalUrl = (id: string) =>
   `/media/${id}?sig=${sign(id, "original", null)}`;
 

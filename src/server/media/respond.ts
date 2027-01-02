@@ -19,7 +19,6 @@ const wasNotModified = (error: unknown) =>
   (error as { $metadata?: { httpStatusCode?: number } })?.$metadata
     ?.httpStatusCode === 304;
 
-/** Passes a stored file on, with ranges and conditional requests. */
 export async function proxyFromStorage(
   request: NextRequest,
   key: string,

@@ -10,7 +10,6 @@ import { cn } from "@/lib/cn";
 import { FaceCamera } from "./face-camera";
 import { FACE_PRIVACY, QrPrint } from "./qr-print";
 
-/** One more reason each time they try to skip. After the last one, they can. */
 const PLEAS = [
   {
     title: "Come on, it's 10 seconds!",
@@ -35,16 +34,12 @@ export function FaceOnboarding({
   onCamera,
   onDoubt,
 }: {
-  /** Once a scan is saved. Looking for them goes on in the background. */
   onScanned: (scanId: string) => void;
   onSkip: () => void;
-  /** The camera takes the stage, or gives it back. */
   onCamera: (on: boolean) => void;
-  /** They're about to skip, or changed their mind. */
   onDoubt: (on: boolean) => void;
 }) {
   const [inCamera, setInCamera] = useState(false);
-  /** How many times they've said skip. */
   const [pleas, setPleas] = useState(0);
   const scan = useFaceScan({
     send: (frames, signal) => saveScan(frames, { highQuality: true }, signal),
@@ -103,7 +98,6 @@ export function FaceOnboarding({
           className="mt-6"
           onClick={() => {
             plead(0);
-            // Computers go back to the code, phones straight to the camera.
             if (isPhone()) showCamera(true);
           }}
         >

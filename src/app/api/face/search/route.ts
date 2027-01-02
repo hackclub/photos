@@ -28,7 +28,6 @@ const body = z.object({
   poll: z.boolean().default(false),
 });
 
-/** Photos of an album with the person in them who's asking. */
 export const POST = userRoute("Searching for a face", async (input) => {
   const { request, viewer } = input;
   await enforceRateLimit(`face_search:${viewer.id}`, {

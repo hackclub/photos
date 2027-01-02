@@ -15,7 +15,6 @@ export function createPace(most: number) {
     get limit() {
       return limit;
     },
-    /** Call every now and then with the bytes per second. */
     sample(speed: number, running: number) {
       // With fewer running than allowed, the limit isn't what holds it back.
       if (running < limit) return;

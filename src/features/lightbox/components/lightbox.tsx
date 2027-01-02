@@ -35,13 +35,10 @@ import { Slides } from "./slides";
 import { ViewerBar } from "./viewer-bar";
 
 const PHONE = 900;
-/** How much of a phone the info sheet takes. The photo gets the rest. */
 const SHEET = 0.64;
 const CLOSE_MS = 300;
 const IDLE_MS = 2000;
-/** More photos are loaded this long before the last one. */
 const AHEAD = 6;
-/** Coming off the wall, a touch too far and back. */
 const LIFT = "cubic-bezier(0.22, 1.18, 0.36, 1)";
 
 function useWindowSize() {
@@ -105,7 +102,6 @@ function usePreload(items: MediaItem[], index: number, infoOpen: boolean) {
 type Props = {
   items: MediaItem[];
   currentId: string;
-  /** Where on the wall it was pressed. */
   origin: DOMRect | null;
   getThumb: (id: string) => HTMLElement | null;
   onChange: (id: string) => void;
@@ -121,7 +117,6 @@ type Props = {
  */
 export function Lightbox(props: Props) {
   const index = props.items.findIndex((item) => item.id === props.currentId);
-  // Gone from the wall, by someone else.
   const isGone = index < 0;
   const { onClose } = props;
   useEffect(() => {
@@ -179,7 +174,6 @@ function Viewer({
   const close = (from?: Hand) => {
     if (gone.current) return;
     gone.current = true;
-    // Let go, and it carries on from your hand to its place on the wall.
     const { s, x, y } = zoom.now;
     const low = TOP + height / 2 - screen.h / 2;
     const hand = from
@@ -197,7 +191,6 @@ function Viewer({
       rect && rect.width > 0 && rect.bottom > 0 && rect.top < screen.h;
     const land = () => {
       onClose();
-      // It lands, and the photos around it feel it.
       if (visible) {
         const middle = rect.x + rect.width / 2;
         shock({ x: middle, y: rect.y + rect.height / 2 }, 0.9);
@@ -250,7 +243,6 @@ function Viewer({
     zoom.reset();
   }, [currentId, release, zoom]);
 
-  // ---- coming off the wall -------------------------------------------------
   const enter = useEffectEvent(() => {
     // The rest of the wall gets out of its way, until this closes.
     part(
@@ -277,7 +269,6 @@ function Viewer({
     return () => part(null);
   }, []);
 
-  // ---- making room for the details -----------------------------------------
   useLayoutEffect(() => {
     zoom.listen(setZoomed);
     zoom.fit(
@@ -311,7 +302,6 @@ function Viewer({
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     const target = event.target as Element;
-    // Typing, or in a dialog on top of this one.
     if (target.closest?.("input, textarea, [contenteditable]")) return;
     const dialog = target.closest?.("dialog");
     if (dialog && !dialog.contains(root.current)) return;
@@ -365,7 +355,6 @@ function Viewer({
           className="absolute inset-y-0 left-0 isolate touch-none overflow-hidden"
           style={{
             width,
-            // Its place on the wall can be where the details were.
             ...(leaving && { overflow: "visible", zIndex: 50 }),
             cursor: zoomed ? "grab" : idle && !infoOpen ? "none" : "default",
           }}

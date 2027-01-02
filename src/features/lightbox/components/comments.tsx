@@ -50,7 +50,6 @@ const flipLike = (one: Comment): Comment => ({
   likeCount: Math.max(0, one.likeCount + (one.hasLiked ? -1 : 1)),
 });
 
-/** What people said, like a chat: oldest first, yours on the right. */
 export function CommentList({
   mediaId,
   info,
@@ -182,7 +181,6 @@ function Bubble({
   );
 }
 
-/** Stays at the bottom of the panel, where your thumb is. */
 export function Composer({
   mediaId,
   replyTo,
@@ -228,7 +226,6 @@ export function Composer({
       replies: [],
       sending: true,
     };
-    // It's in the chat before the server has heard of it.
     if (replyTo) {
       editComment(mediaId, replyTo.id, (one) => ({
         ...one,
@@ -293,7 +290,6 @@ export function Composer({
               event.preventDefault();
               event.currentTarget.blur();
             }
-            // On a phone, enter is a new line like in every chat app.
             if (
               event.key === "Enter" &&
               !event.shiftKey &&
@@ -309,7 +305,6 @@ export function Composer({
         <button
           type="submit"
           aria-label="Send"
-          // Keeps the phone keyboard open.
           onPointerDown={(event) => event.preventDefault()}
           disabled={!draft.trim()}
           className="flex size-10 shrink-0 items-center justify-center rounded-full bg-ink text-outline transition-[scale,opacity] duration-300 ease-spring disabled:scale-50 disabled:opacity-0"

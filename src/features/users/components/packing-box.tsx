@@ -18,7 +18,6 @@ const SPOTS = [
   [0, 2, -13],
 ] as const;
 
-/** Your photos, and a box to put them in. */
 export function PackingBox({
   state,
   photos,
@@ -74,7 +73,6 @@ export function PackingBox({
           fill: "both",
         },
       ).onfinish = (event) => (event.currentTarget as Animation).cancel();
-      // It has landed: the box feels it.
       if (!out) {
         root
           .querySelector("[data-box]")

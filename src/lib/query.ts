@@ -4,7 +4,6 @@ import type { queries } from "@/server/queries";
 type Queries = typeof queries;
 export type QueryName = keyof Queries;
 export type QueryInput<N extends QueryName> = z.input<Queries[N]["schema"]>;
-/** What's left of something after it was sent as JSON. */
 export type Json<T> = T extends Date
   ? string
   : T extends (infer Item)[]
@@ -25,10 +24,6 @@ class QueryError extends Error {
   }
 }
 
-/**
- * Reads from the server, typed end to end. Unlike server actions, these run at
- * the same time and can be cancelled.
- */
 export async function query<N extends QueryName>(
   name: N,
   ...[input, signal]: undefined extends QueryInput<N>

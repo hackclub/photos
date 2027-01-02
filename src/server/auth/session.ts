@@ -8,7 +8,6 @@ const WEEK = 60 * 60 * 24 * 7;
 const signingKey = new TextEncoder().encode(authSecret);
 const encryptionKey = createHash("sha256").update(authSecret).digest();
 
-/** Someone who signed in, but hasn't picked a handle yet. */
 export type OnboardingUser = {
   hackclubId: string;
   email: string;
@@ -82,11 +81,9 @@ export async function deleteSessions() {
   jar.delete("onboarding_session");
 }
 
-/** A path on this site, whatever was asked for. */
 export function safeCallbackUrl(callbackUrl: unknown) {
   if (typeof callbackUrl !== "string") return "/";
   const url = URL.parse(callbackUrl, "http://here.invalid");
-  // "/.//evil.example" turns into "//evil.example", which is another site.
   if (url?.origin !== "http://here.invalid" || url.pathname.startsWith("//")) {
     return "/";
   }
@@ -103,7 +100,6 @@ export async function createOAuthState(callbackUrl: string | null) {
   return nonce;
 }
 
-/** Where to go after signing in, or null if this sign-in didn't start here. */
 export async function consumeOAuthState(state: string | null) {
   const jar = await cookies();
   const token = jar.get("oauth_state")?.value;

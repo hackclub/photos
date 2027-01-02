@@ -13,7 +13,6 @@ import { facePrivacyPreferences, faceScans, users } from "@/server/db/schema";
 import { vision } from "@/server/faces/vision-client";
 import { noStore, userRoute } from "@/server/http";
 
-/** New people were just asked, in onboarding. */
 const SETTLED_MS = 3 * 24 * 60 * 60 * 1000;
 
 /** There's one shot at this, so don't spend it while scans can't work. */

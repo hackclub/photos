@@ -60,11 +60,9 @@ export type FaceReading = {
   cx: number;
   cy: number;
   size: number;
-  /** True when part of the face is outside the frame. */
   cutOff: boolean;
   /** 0.5 = facing the camera; above = turned to their left, below = right. */
   yaw: number | null;
-  /** All landmarks (0..1), for drawing the live mesh. */
   points: { x: number; y: number }[];
 };
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -84,25 +82,18 @@ function positionHint(reading: FaceReading | null): string | null {
 export type FaceTracking = {
   available: boolean;
   latest: () => FaceReading | null;
-  /** How much of the drawing is there, 0 to 1. */
   ink: number;
-  /** The face it sees right now, as a little drawing. */
   stop: () => void;
 };
 
-// MediaPipe's landmark order for the lines worth drawing, in the order someone
-// would draw them.
 const LINES = [
-  // the head
   [
     10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379,
     378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127,
     162, 21, 54, 103, 67, 109, 10,
   ],
-  // eyebrows
   [70, 63, 105, 66, 107],
   [336, 296, 334, 293, 300],
-  // eyes
   [
     33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7,
     33,
@@ -111,10 +102,8 @@ const LINES = [
     263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390,
     249, 263,
   ],
-  // nose
   [6, 197, 195, 5, 4],
   [98, 97, 2, 326, 327],
-  // mouth
   [
     61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84,
     181, 91, 146, 61,
@@ -139,7 +128,6 @@ function createPen(canvas: HTMLCanvasElement, video: HTMLVideoElement) {
   let wide = 0;
   let tall = 0;
   const observer = new ResizeObserver(() => {
-    // The canvas is measured here, not in every frame.
     wide = canvas.clientWidth;
     tall = canvas.clientHeight;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -172,7 +160,6 @@ function createPen(canvas: HTMLCanvasElement, video: HTMLVideoElement) {
       const oy = (tall - video.videoHeight * scale) / 2;
       const sx = video.videoWidth * scale;
       const sy = video.videoHeight * scale;
-      // The hand shakes a few times a second, not sixty.
       const beat = Math.floor(now / 130);
       const at = (i: number) => {
         const shake = Math.sin(i * 12.9 + beat * 4.1);
@@ -191,7 +178,6 @@ function createPen(canvas: HTMLCanvasElement, video: HTMLVideoElement) {
           ctx.moveTo(px, py);
           for (let k = 1; k < count; k++) {
             const [x, y] = at(line[k]);
-            // Curves through the middles, so there are no corners.
             ctx.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2);
             px = x;
             py = y;
@@ -204,7 +190,6 @@ function createPen(canvas: HTMLCanvasElement, video: HTMLVideoElement) {
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.strokeStyle = "#f8f4e3";
-      // A faint sketch of the whole face, then the pen goes over it.
       ctx.globalAlpha = shade * 0.38;
       ctx.lineWidth = 2;
       trace(1);
@@ -255,7 +240,6 @@ export async function startFaceTracking(
         sourceWidth !== video.videoWidth ||
         sourceHeight !== video.videoHeight
       ) {
-        // Rotation / camera renegotiation invalidates the previous projection.
         reading = null;
         seenAt = 0;
       } else if (next) {
@@ -299,15 +283,11 @@ export async function startFaceTracking(
 }
 
 export type GuideState = {
-  /** What to tell the person right now. */
   message: string;
   /** Seconds left in the countdown, or null once capturing. */
   countdown: number | null;
-  /** Overall progress 0..1. */
   progress: number;
-  /** A gentle fix to make (position, angle); null when fine. */
   hint: string | null;
-  /** Which way to look. */
   pose: "ahead" | "left" | "right";
 };
 
@@ -315,7 +295,6 @@ type Pose = {
   message: string;
   way: GuideState["pose"];
   frames: number;
-  /** Accepts a reading once the head is where we want it. */
   ready: (reading: FaceReading) => boolean;
   nudge: string;
 };
@@ -369,7 +348,6 @@ export async function captureGuided(
   for (let n = 3; n >= 1; n--) {
     emit("Get your face in the picture", n, 0);
     if (tracking?.available) {
-      // Use the countdown to show position hints early.
       hint = positionHint(tracking.latest());
       emit("Get your face in the picture", n, 0);
     }

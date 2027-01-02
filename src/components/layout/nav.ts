@@ -10,7 +10,6 @@ export const NAV = [
   { href: "/map", label: "Map", icon: IconMapPinFilled },
 ] as const;
 
-/** Whether a path is in a section. Folders are among the albums. */
 export const isIn = (href: string, path: string) =>
   href === "/"
     ? path === "/"

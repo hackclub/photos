@@ -18,10 +18,8 @@ import type { MediaItem } from "@/lib/media-types";
 import { query } from "@/lib/query";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-/** How many photos to get ready at a time once you open one. */
 const BATCH = 24;
 
-/** The photos you're flicking through on the map, and the ones after them. */
 function useQueue() {
   const [queue, setQueue] = useState<string[]>([]);
   const [items, setItems] = useState<MediaItem[]>([]);
@@ -67,7 +65,6 @@ export function PhotoMap({
   const [origin, setOrigin] = useState<DOMRect | null>(null);
   const queue = useQueue();
 
-  /** Opens a photo right out of the pin you pressed. */
   const look = async (ids: string[], pin: HTMLElement | null) => {
     setAlbum(null);
     pin?.setAttribute("data-busy", "");
@@ -102,7 +99,6 @@ export function PhotoMap({
       created.remove();
     };
   }, [made]);
-  // Before the pins are gone from the page.
   useLayoutEffect(() => () => map.current?.leave(), []);
 
   useEffect(() => {

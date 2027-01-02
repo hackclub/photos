@@ -10,7 +10,6 @@ import { cn } from "@/lib/cn";
  */
 const loaded = new Set<string>();
 const MAX_RETRIES = 4;
-/** Photos in the server's HTML show up on their own, before any of this runs. */
 const served = typeof window === "undefined" ? "" : undefined;
 
 function withRetry(src: string, attempt: number) {
@@ -38,9 +37,7 @@ export function Photo({
   className?: string;
   /** Average colour shown until the image has loaded. */
   color?: string | null;
-  /** Tiny inline preview supplied by the server, not another network request. */
   blurDataURL?: string | null;
-  /** 720px candidate; src is the 320px candidate. */
   largeSrc?: string | null;
   sizes?: string;
 }) {
@@ -67,7 +64,6 @@ export function Photo({
         const frame = node.parentElement;
         if (frame) frame.style.backgroundImage = "none";
       };
-      // Images served from the HTTP cache can finish before this.
       if (node.complete && node.naturalWidth > 0) return done();
       if (!loaded.has(src) && node.dataset.served === undefined) {
         node.style.opacity = "0";

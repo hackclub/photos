@@ -30,7 +30,6 @@ export function PageHeader({
   );
 }
 
-/** Part of a page, under its own heading. */
 export function Section({
   title,
   description,

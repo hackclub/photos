@@ -21,17 +21,13 @@ type Spot = {
   y: number;
   w: number;
   h: number;
-  /** Text is matched by size, photos by width. */
   font: number;
-  /** The tile itself, for a copy of it once it's gone. */
   element?: HTMLElement;
 };
 export type Spots = Map<string, Spot>;
 export type Point = { x: number; y: number };
-/** A photo that was on the last page. */
 type Print = { key: string; spot: Spot; home: string | null; image: Node };
 
-/** The physics table plugs in here (see physics.ts). */
 export const hooks = {
   shock: (_at: Point, _power?: number) => {},
   nudge: (_element: HTMLElement, _delay?: number, _power?: number) => {},
@@ -49,7 +45,6 @@ const measure = () => {
 };
 
 const FLY = "cubic-bezier(0.22, 1.12, 0.36, 1)";
-/** A page that takes longer than this just appears. */
 const PATIENCE = 4000;
 const most = () => (pace.light ? 36 : 90);
 /** Copies in the air at once. */
@@ -62,12 +57,10 @@ let playedAt = Number.NEGATIVE_INFINITY;
 let carried: Spots = new Map();
 let homes: Spots = new Map();
 let prints: Print[] = [];
-/** Pins on the map we just left. */
 let pinned: Spot[] = [];
 let carriedAt = Number.NEGATIVE_INFINITY;
 let press: (Point & { at: number }) | null = null;
 let dealtAt: number | null = null;
-/** What this page's lists have claimed so far; leftovers go after the last. */
 let claims: {
   used: Set<string>;
   piles: Map<string, { unit: HTMLElement; spot: Spot }>;
@@ -83,7 +76,6 @@ const clamp = (value: number, low: number, high: number) =>
 /* The next two also run as text in the page (see early-wall.ts), so they can't
    use anything from outside themselves. */
 
-/** Steady per-photo randomness, so a photo always tumbles its own way. */
 export function quirk(key: string) {
   let hash = 7;
   for (let i = 0; i < key.length; i++) {
@@ -92,7 +84,6 @@ export function quirk(key: string) {
   return ((hash >>> 0) % 1000) / 500 - 1;
 }
 
-/** How far along a sprung move is at `t` (0 to 1): overshoots, then settles. */
 export function spring(t: number) {
   if (t <= 0) return 0;
   if (t >= 1) return 1;
@@ -122,7 +113,6 @@ const coverOf = (element: Element) =>
 const inView = (spot: Spot) =>
   spot.w > 0 && spot.y + spot.h / 2 > 0 && spot.y - spot.h / 2 < view.h;
 
-/** Remember where the press came from: that's what things come out of. */
 export function trackPresses() {
   const onDown = (event: PointerEvent) => {
     const card = (event.target as Element).closest?.("[data-arrive]");
@@ -149,8 +139,6 @@ export function trackPresses() {
 export const lastPress = () =>
   press && performance.now() - press.at < 1200 ? press : null;
 
-// ------------------------------------------------------------ in the air --
-
 type Toss = {
   delay?: number;
   /** Degrees it's turned when it leaves. */
@@ -164,13 +152,11 @@ type Toss = {
 const FRAMES = 18;
 const flying = new WeakMap<Element, Animation>();
 
-/** Throw an element from one spot to where it is: an arc, a turn, a bounce. */
 function toss(element: HTMLElement, from: Spot, to: Spot, how: Toss = {}) {
   const dx = from.x - to.x;
   const dy = from.y - to.y;
   const wide = from.w / to.w;
   const tall = from.h / to.h;
-  // A banner is a very different shape on its card: match its short side.
   const stretched = Math.max(wide / tall, tall / wide) > 1.8;
   const size =
     from.font && to.font
@@ -196,8 +182,6 @@ function toss(element: HTMLElement, from: Spot, to: Spot, how: Toss = {}) {
       rotate: `${(spin * (1 - p) + turn * p).toFixed(2)}deg`,
     });
   }
-  // On top while it flies. Not a keyframe: that would take the whole flight off
-  // the graphics thread, and it has to stay smooth while the page is busy.
   element.dataset.flying = "";
   const flight = element.animate(path, {
     duration: how.duration ?? 520 + clamp(far * 0.16, 0, 190),
@@ -215,7 +199,6 @@ function toss(element: HTMLElement, from: Spot, to: Spot, how: Toss = {}) {
   return flight;
 }
 
-/** Names and numbers fly straight. */
 function glide(element: HTMLElement, from: Spot, to: Spot) {
   toss(element, from, to, { duration: 520 });
 }
@@ -255,7 +238,6 @@ const gone = (copy: HTMLElement, flight: Animation | null) => {
   }
 };
 
-/** Off the table: a little hop, then gravity. */
 function drop(copy: HTMLElement, print: Print, delay: number, sideways = 0) {
   const luck = quirk(print.key) * loose();
   const floor = view.h - print.spot.y + print.spot.h;
@@ -282,7 +264,6 @@ function drop(copy: HTMLElement, print: Print, delay: number, sideways = 0) {
   );
 }
 
-/** Pushed off the page, away from the thing that's opening. */
 function blow(copy: HTMLElement, print: Print, from: Point) {
   const dx = print.spot.x - from.x;
   const dy = print.spot.y - from.y;
@@ -317,7 +298,6 @@ function land(copy: HTMLElement, print: Print, to: Spot, delay: number) {
   const dy = to.y - spot.y;
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    // Pick up slowly, arrive with some weight.
     const p = t * t * (3 - 2 * t);
     const swing = Math.sin(Math.PI * p) * (50 + Math.abs(luck) * 70);
     path.push({
@@ -330,8 +310,6 @@ function land(copy: HTMLElement, print: Print, to: Spot, delay: number) {
   gone(copy, copy.animate(path, { duration, delay, fill: "both" }));
   return delay + duration;
 }
-
-// ------------------------------------------------------- between two pages --
 
 /** Called while the old page is still in the document. */
 export function leave(root: Element) {
@@ -386,15 +364,12 @@ export function journeyBetween(from: string, to: string): Journey {
   return a.deep && b.deep ? "in" : "beside";
 }
 
-/** Bring a freshly rendered set of photos or cards in from the last page. */
 export function arrive(root: HTMLElement) {
-  // After every layout effect of this commit (scroll included), before paint.
   queueMicrotask(() => {
     if (!view.h) measure();
     const now = performance.now();
     if (here === null || !root.isConnected || plain()) return;
     if (previous === null) {
-      // The very first photos get dealt onto the table.
       if (dealtAt === null || now - dealtAt < 80) {
         if (root.querySelector("[data-arrive]")) dealtAt ??= now;
         deal(root);
@@ -419,7 +394,6 @@ export function arrive(root: HTMLElement) {
     const landed = new Set<HTMLElement>();
     if (!claims) {
       claims = { used: new Set(), piles: new Map() };
-      // Runs once every list on the page has had its turn.
       queueMicrotask(() => tidy(how, origin));
     }
     const { used, piles } = claims;
@@ -432,7 +406,6 @@ export function arrive(root: HTMLElement) {
       let target = photo && photo !== unit ? spotOf(photo) : spot;
       const cover = photo && coverOf(photo);
       if (cover) {
-        // The whole pile moves, but it's the cover that has to match.
         const { w, h } = spotOf(cover);
         target = { ...target, w, h };
       }
@@ -452,7 +425,6 @@ export function arrive(root: HTMLElement) {
         landed.add(unit);
         toss(photo, from, target, { bend: quirk(key) * 40 });
       } else if (pile) {
-        // Out of the album it lives in.
         toss(unit, pile, spot, {
           spin: quirk(key) * 40,
           bend: quirk(`${key}b`) * 120,
@@ -472,7 +444,6 @@ export function arrive(root: HTMLElement) {
   });
 }
 
-/** What the last page leaves behind: into its pile, or off the table. */
 function tidy(how: Journey, origin: Point | null) {
   const { used, piles } = claims ?? { used: new Set(), piles: new Map() };
   claims = null;
@@ -496,7 +467,6 @@ function tidy(how: Journey, origin: Point | null) {
   }
 }
 
-/** Photos the page dealt before the app was there, and how far along they are. */
 let handed: { at: number; times: Map<string, number> } | null = null;
 export function takeOver(times: Map<string, number>) {
   handed = times.size > 0 ? { at: performance.now(), times } : null;
@@ -549,7 +519,6 @@ function enter(
   const key = unit.dataset.arrive as string;
   const luck = quirk(key);
   if (origin && how === "in") {
-    // Out of the thing you pressed.
     toss(unit, { ...spot, ...origin, w: spot.w * 0.3, h: spot.h * 0.3 }, spot, {
       spin: luck * 40,
       bend: quirk(`${key}b`) * 110,
@@ -562,7 +531,6 @@ function enter(
     return;
   }
   if (how === "out") {
-    // Make room, then close in around the album that came back.
     const middle = origin ?? {
       x: view.w / 2,
       y: view.h / 2,
@@ -579,7 +547,6 @@ function enter(
     );
     return;
   }
-  // The wall swings in: the lower the row, the further it has to come.
   const side = how === "right" ? 1 : how === "left" ? -1 : 0;
   toss(
     unit,
@@ -605,7 +572,6 @@ export function moved(path: string, main: HTMLElement | null) {
     if (!main || still() || performance.now() - playedAt < 60) return;
     const how = journeyBetween(from, path);
     if (plain()) {
-      // Just enough to see that it's another page.
       const x = how === "right" ? 14 : how === "left" ? -14 : 0;
       main.animate(
         [
@@ -629,9 +595,6 @@ export function moved(path: string, main: HTMLElement | null) {
   });
 }
 
-// ------------------------------------------------------------ in between --
-
-/** Picked up off the last page, waiting for the next one to be there. */
 let waiting: { print: Print; copy: HTMLElement; w: number; h: number }[] = [];
 let giveUp: ReturnType<typeof setTimeout> | undefined;
 
@@ -665,7 +628,6 @@ function lift(place: (print: Print, i: number) => Spot, patience: number) {
   giveUp = setTimeout(() => settle(() => null), patience);
 }
 
-/** Swap the waiting copies for prints that start where those hang now. */
 function takeBack(): Print[] {
   clearTimeout(giveUp);
   const spots = waiting.map(({ copy }) => spotOf(copy));
@@ -724,7 +686,6 @@ export function settle(locate: (id: string) => Point | null) {
   });
 }
 
-/** Leaving the map: photos come out of the pins. */
 export function leaveFrom(pins: { photo: string | null; element: Element }[]) {
   if (performance.now() - carriedAt > 60) {
     carried = new Map();
@@ -741,9 +702,6 @@ export function leaveFrom(pins: { photo: string | null; element: Element }[]) {
   }
 }
 
-// ------------------------------------------------------------ same page --
-
-/** Where everything is right now, mid-flight included. */
 export function spotsIn(root: Element): Spots {
   const spots: Spots = new Map();
   for (const element of root.querySelectorAll<HTMLElement>("[data-arrive]")) {
@@ -766,7 +724,6 @@ export function reflow(root: Element, before: Spots, origin?: Point | null) {
   for (const element of elements) {
     for (const animation of element.getAnimations()) animation.cancel();
   }
-  // Read everything, then write.
   const after = elements
     .map((element) => ({ element, to: spotOf(element) }))
     .filter(({ element, to }) => {

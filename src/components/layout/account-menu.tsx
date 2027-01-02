@@ -18,7 +18,6 @@ import { useViewer } from "./viewer-provider";
 
 export function useSignOut() {
   const [run] = useAction(signOut, {
-    // A full load, so nothing of theirs stays in memory.
     onSuccess: () => window.location.assign("/"),
     toast: true,
   });

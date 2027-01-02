@@ -19,7 +19,6 @@ type Entry<T> = {
 };
 export type Layout<T> = {
   entries: Entry<T>[];
-  /** Where the list of files at the end starts. */
   listStart: number;
   total: number;
 };
@@ -91,7 +90,6 @@ function header({ file, name, big }: Entry<ZipFile>) {
   return Buffer.concat([out, name, extra]);
 }
 
-/** After a file. */
 function footer({ file, big }: Entry<ZipFile>, crc: number) {
   const out = Buffer.alloc(big ? 24 : 16);
   out.writeUInt32LE(0x08074b50, 0);
@@ -106,7 +104,6 @@ function footer({ file, big }: Entry<ZipFile>, crc: number) {
   return out;
 }
 
-/** The list of files at the very end. */
 function fileList(layout: Layout<ZipFile>, crcs: Record<number, number>) {
   const { entries, listStart } = layout;
   const chunks = entries.map((entry, index) => {
@@ -176,10 +173,6 @@ export type ReadFile<T> = (
   to: number,
 ) => AsyncIterable<Uint8Array>;
 
-/**
- * Bytes `from` up to `to` of the zip. The checksums it works out on the way go in
- * `crcs`, by the file's place in the zip. The end of the zip needs all of them.
- */
 export async function* zipBytes<T extends ZipFile>(
   layout: Layout<T>,
   from: number,
@@ -199,8 +192,6 @@ export async function* zipBytes<T extends ZipFile>(
     if (from < dataStart) yield cut(header(entry), entry.start);
     const first = Math.min(file.size, Math.max(0, from - dataStart));
     const last = Math.min(file.size, Math.max(0, to - dataStart));
-    // Whoever writes a file's checksum has to see all of it, also the bytes that
-    // went into the piece before.
     const closes = to > dataEnd;
     let at = closes ? 0 : first;
     let crc = 0;
@@ -224,7 +215,6 @@ export async function* zipBytes<T extends ZipFile>(
 }
 
 const MB = 1024 ** 2;
-/** Storage takes 10,000 parts at most, and wants them all the same size. */
 export function partSize(total: number) {
   return Math.max(1, Math.ceil(total / (16 * MB * 9000))) * 16 * MB;
 }

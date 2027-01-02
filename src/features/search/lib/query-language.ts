@@ -34,7 +34,6 @@ export type OperatorInfo = {
   key: OperatorKey;
   description: string;
   example: string;
-  /** Fixed value choices, if the operator has a closed set. */
   values?: { value: string; label: string }[];
 };
 
@@ -144,7 +143,6 @@ const OPERATOR_KEYS = new Set<string>(
 export type Term = {
   key: OperatorKey;
   value: string;
-  /** The exact text in the query, e.g. `from:@Tom`. */
   raw: string;
   start: number;
   end: number;
@@ -157,7 +155,6 @@ export type ParsedQuery = {
 
 type Token = { raw: string; start: number; end: number };
 
-/** Split on whitespace, keeping `key:"quoted value"` together. */
 export function tokenize(input: string): Token[] {
   const tokens: Token[] = [];
   let i = 0;
@@ -210,14 +207,11 @@ export function parseQuery(input: string): ParsedQuery {
   return { text: words.join(" ").trim(), terms };
 }
 
-/** Remove one term (by position) from the query string. */
 export function removeTerm(input: string, term: Term) {
   return `${input.slice(0, term.start)}${input.slice(term.end)}`
     .replace(/\s{2,}/g, " ")
     .trimStart();
 }
-
-// ---------------------------------------------------------------- dates ----
 
 const MONTHS = [
   "january",
@@ -244,7 +238,6 @@ function shift(base: Date, days: number) {
   return date;
 }
 
-/** `today`, `yesterday`, `week`, `month`, `year`, or an ISO date. */
 function resolveInstant(value: string, now: Date): string | null {
   const v = value.toLowerCase();
   if (v === "today") return iso(now);
@@ -264,7 +257,6 @@ function resolveInstant(value: string, now: Date): string | null {
   return null;
 }
 
-/** `2025`, `2025-06`, `june`, `june-2025` -> inclusive range. */
 function resolveDuring(
   value: string,
   now: Date,
@@ -293,8 +285,6 @@ function resolveDuring(
   }
   return null;
 }
-
-// -------------------------------------------------------------- filters ----
 
 export function queryToFilters(
   parsed: ParsedQuery,
@@ -391,7 +381,6 @@ export function queryToFilters(
   return filters;
 }
 
-/** Human label for a term, used on removable chips. */
 export function describeTerm(term: Term): string {
   const value = term.value.replace(/^@/, "");
   switch (term.key) {

@@ -13,7 +13,6 @@ import {
 } from "./format";
 import { zipNames } from "./names";
 
-/** Files whose bytes can be worked out, so nothing has to be stored. */
 const byteAt = (file: ZipFile, at: number) => (at * 7 + file.size) & 255;
 async function* read(file: ZipFile, from: number, to: number) {
   for (let at = from; at < to; at += 1000) {
@@ -29,7 +28,6 @@ async function make(files: ZipFile[], cuts: number[]) {
   const crcs: Record<number, number> = {};
   const edges = [0, ...cuts, layout.total];
   const pieces = edges.slice(1).map((to, i) => ({ from: edges[i], to }));
-  // Backwards, but the last piece goes last.
   const last = pieces.pop();
   for (const piece of [...pieces.reverse(), last]) {
     if (!piece) continue;

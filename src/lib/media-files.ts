@@ -28,21 +28,18 @@ export const isHeic = ({ type, name }: Pick<FileInfo, "type" | "name">) =>
   /^image\/hei[cf](-sequence)?$/.test(mimeOf(type)) ||
   /\.hei[cf]$/i.test(name?.trim() ?? "");
 
-/** HEIC by what's in the file, whatever it's called. */
 export function isHeicData(data: Uint8Array) {
   const brand = (at: number) =>
     String.fromCharCode(...data.subarray(at, at + 4));
   if (data.length < 12 || brand(4) !== "ftyp") return false;
   const size = new DataView(data.buffer, data.byteOffset).getUint32(0);
   const end = Math.min(data.length, Math.max(size, 16), 4096);
-  // The major brand, then the compatible ones. Between them is a version.
   for (let at = 8; at + 4 <= end; at += at === 8 ? 8 : 4) {
     if (/^he[iv][cx]$/.test(brand(at))) return true;
   }
   return false;
 }
 
-/** What's wrong with the file, or null. */
 export function mediaFileProblem(file: FileInfo) {
   if (isHeic(file)) return UNSUPPORTED_IMAGE;
   const isImage = isSupportedImage(file.type);

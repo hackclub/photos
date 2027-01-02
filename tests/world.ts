@@ -67,7 +67,6 @@ export async function addPhoto(
   return photo;
 }
 
-/** Them, as they are in the database right now. */
 export async function signIn(userId: string) {
   const viewer = await getViewerById(userId);
   if (!viewer) throw new Error("There's nobody with that id");

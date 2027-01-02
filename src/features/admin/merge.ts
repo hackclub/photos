@@ -84,9 +84,7 @@ export const mergeInput = z
     mentionsIn: albumIds,
     attendanceIn: albumIds,
     move: z.array(z.enum(moveNames)).default([]),
-    /** Parts of the source's profile that replace the target's. */
     profile: z.array(z.enum(profileFields)).default([]),
-    /** What signing in with the source does from now on. */
     login: z.enum(["keep", "notify", "alias"]),
     scrubSource: z.boolean().default(false),
   })
@@ -125,7 +123,6 @@ async function move(
 const findAccount = (id: string) =>
   db.query.users.findFirst({ where: eq(users.id, id) });
 
-/** Moves what was picked from one account to another, all of it or nothing. */
 export async function mergeAccounts(input: z.output<typeof mergeInput>) {
   const { sourceId, targetId } = input;
   const [source, target] = await Promise.all([
@@ -172,7 +169,6 @@ export async function mergeAccounts(input: z.output<typeof mergeInput>) {
         await move(tx, claim, sourceId, targetId);
       }
     }
-    // Consent to being recognised is about a person, not about an account.
     await deleteFaceData(tx, sourceId);
 
     const updatedAt = new Date();

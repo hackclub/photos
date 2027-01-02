@@ -32,7 +32,6 @@ export const users = pgTable("users", {
   bio: text("bio"),
   socialLinks: jsonb("social_links").$type<Record<string, string>>(),
   isGlobalAdmin: boolean("is_global_admin").notNull().default(false),
-  /** In bytes. -1 is no limit. */
   storageLimit: bigint("storage_limit", { mode: "number" })
     .notNull()
     .default(53687091200),
@@ -47,7 +46,6 @@ export const users = pgTable("users", {
   migrationMode: userMigrationModeEnum("migration_mode"),
   migrationMessage: text("migration_message"),
   deletedAt: timestamp("deleted_at"),
-  /** When we reminded them, once, that they can scan their face. */
   faceNudgedAt: timestamp("face_nudged_at"),
   ...timestamps(),
 });
@@ -60,7 +58,6 @@ export const apiKeys = pgTable("api_keys", {
   name: text("name"),
   note: text("note"),
   lastUsedAt: timestamp("last_used_at"),
-  /** Both unused. Dropping them would break going back to an older deploy. */
   rateLimitWindowStart: timestamp("rate_limit_window_start"),
   rateLimitRequestCount: integer("rate_limit_request_count").default(0),
   isRevoked: boolean("is_revoked").notNull().default(false),

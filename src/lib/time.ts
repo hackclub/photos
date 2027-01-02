@@ -7,7 +7,6 @@ const STEPS = [
   [12, "mo"],
 ] as const;
 
-/** "5m", "3d". Short enough to stand next to anything. */
 export function timeAgo(date: string | Date) {
   let amount = Math.max(1, (Date.now() - new Date(date).getTime()) / 1000);
   if (amount < 60) return "now";

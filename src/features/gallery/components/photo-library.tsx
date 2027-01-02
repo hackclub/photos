@@ -40,7 +40,6 @@ const IncludesMeDrawer = dynamic(
 
 const MOST_AT_ONCE = 60;
 
-/** `?photo=<id>` in the address, so you can send someone what you're looking at. */
 function syncUrl(id: string | null) {
   const url = new URL(window.location.href);
   if (id) url.searchParams.set("photo", id);
@@ -68,14 +67,10 @@ export function PhotoLibrary({
 }: {
   initial: { items: MediaItem[]; nextCursor: string | null };
   scope: LibraryScope;
-  /** From a search. */
   filters?: LibraryFilters;
-  /** Where "Includes me" looks: in every album, or in one. */
   faces?: "everywhere" | { eventId: string };
-  /** Sorting and "Includes me" in the top bar. */
   controls?: boolean;
   grouped?: boolean;
-  /** The photo to start with. */
   openPhoto?: string;
   empty: { title: string; description?: string; action?: ReactNode };
   /** The page's name and buttons, above the photos. */
@@ -86,7 +81,6 @@ export function PhotoLibrary({
   const grid = useRef<JustifiedGridHandle>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [origin, setOrigin] = useState<DOMRect | null>(null);
-  /** Opened by its address, and not on the wall yet. */
   const [extra, setExtra] = useState<MediaItem | null>(null);
   const [withMe, setWithMe] = useState<ReadonlySet<string> | null>(null);
   const [findingMe, setFindingMe] = useState(false);
@@ -123,7 +117,6 @@ export function PhotoLibrary({
     selection.clear();
   };
 
-  // ---- one photo, big ------------------------------------------------
   const open = useCallback((item: MediaItem) => {
     setOrigin(grid.current?.element(item.id)?.getBoundingClientRect() ?? null);
     setOpenId(item.id);
@@ -158,7 +151,6 @@ export function PhotoLibrary({
     if (openPhoto) void openLinked(openPhoto);
   }, [openPhoto]);
 
-  // ---- only photos with you in them ----------------------------------
   const showMatches = async ({ ids }: FoundMe) => {
     setFindingMe(false);
     if (faces === "everywhere") {
@@ -282,7 +274,6 @@ export function PhotoLibrary({
   );
 }
 
-/** Puts a gallery's own buttons in the top bar. */
 function TopBarTools({ children }: { children: ReactNode }) {
   const [bar, setBar] = useState<HTMLElement | null>(null);
   useEffect(() => setBar(document.getElementById(VIEW_TOOLS_ID)), []);

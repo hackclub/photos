@@ -30,15 +30,10 @@ import { useQuery } from "@/hooks/use-query";
 import { cn } from "@/lib/cn";
 import type { QueryOutput } from "@/lib/query";
 
-/**
- * Search, hanging from the top bar. Words find things right away, and operators
- * like `from:` complete as you type them.
- */
 export function CommandSearch({
   initial = "",
   onClose,
 }: {
-  /** The search that's on screen, ready to be changed. */
   initial?: string;
   onClose: () => void;
 }) {
@@ -198,7 +193,6 @@ function Options({
             ) : null}
             <button
               type="button"
-              // The caret stays where it is.
               onMouseDown={(event) => event.preventDefault()}
               onMouseMove={() => onActive(index)}
               onClick={() => onChoose(option)}

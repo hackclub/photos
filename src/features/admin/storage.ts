@@ -29,8 +29,6 @@ import {
 } from "@/server/media/storage";
 import { readStoredVideoMetadata } from "@/server/media/video-metadata";
 
-// --------------------------------------------------------------- usage ----
-
 const GROUPS = {
   photos: /^(media\/[^/]+\/(?!thumbnail)|events\/)/,
   thumbnails: /^(media\/[^/]+\/thumbnail|thumbnails\/|derived\/)/,
@@ -78,8 +76,6 @@ export function scanStorage() {
   }
   return lastScan.result;
 }
-
-// --------------------------------------------------------- ghost files ----
 
 const DAY_MS = 24 * 60 * 60_000;
 const MEDIA_KEY = /^(?:media|derived)\/([0-9a-f-]{36})\//i;
@@ -143,7 +139,6 @@ async function findOwners(keys: string[]) {
   return { owned, liveIds: new Set(photos.map((photo) => photo.id)) };
 }
 
-/** Deletes files nothing points at. Comes back with a cursor when there's more. */
 export async function cleanUpFiles({
   cursor,
   minAgeMs = DAY_MS,
@@ -178,11 +173,8 @@ export async function cleanUpFiles({
   return { checked, deleted, nextCursor: next };
 }
 
-// -------------------------------------------------------- reading again ----
-
 const REPAIR_BATCH = 100;
 const REPAIR_BUDGET_MS = 4 * 60_000;
-/** Metadata is at the start of an image, but sometimes not at the very start. */
 const IMAGE_BYTES = [2, 8].map((mb) => mb * 1024 * 1024);
 
 async function readStoredImageMetadata(key: string) {
@@ -232,7 +224,6 @@ export async function repairMetadata(cursor?: string) {
         return;
       }
       try {
-        // A blurred copy has no metadata; the original does.
         const key = row.originalS3Key ?? row.s3Key;
         const exif = mergeExif(
           row.exifData,

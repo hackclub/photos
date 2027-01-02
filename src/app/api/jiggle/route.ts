@@ -3,7 +3,6 @@ import { asJiggle, JIGGLE_COOKIE } from "@/components/motion/jiggle";
 import { ensure } from "@/server/errors";
 import { publicRoute, readJson } from "@/server/http";
 
-/** Remembers how much this device wants things to move. */
 export const POST = publicRoute("Saving the jiggle", async ({ request }) => {
   const body = await readJson<{ jiggle: string }>(request);
   const jiggle = asJiggle(body.jiggle);

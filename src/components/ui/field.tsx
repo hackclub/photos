@@ -5,7 +5,6 @@ import { cn } from "@/lib/cn";
 export const control =
   "h-12 w-full rounded-ctl border-2 border-transparent bg-raised px-3.5 text-base font-medium text-ink transition-colors placeholder:text-ink-3 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-accent sm:text-[15px]";
 
-/** What went wrong, next to where it did. */
 export function Problem({
   children,
   className,
@@ -23,7 +22,6 @@ export function Problem({
   ) : null;
 }
 
-/** A name on top of a control. It's a label, so nothing needs an id. */
 export function Field({
   label,
   hint,
@@ -157,7 +155,6 @@ export function Checkbox({ className, ...props }: ComponentProps<"input">) {
   );
 }
 
-/** A row you can flip. The knob squashes while you hold it. */
 export function Switch({
   label,
   hint,
@@ -190,7 +187,6 @@ export function Switch({
   );
 }
 
-/** A few choices that each need a word of explanation. */
 export function RadioCards<T extends string>({
   label,
   name,

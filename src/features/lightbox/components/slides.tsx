@@ -15,7 +15,6 @@ import type { Hand } from "@/features/lightbox/lib/use-gestures";
 import type { MediaItem } from "@/lib/media-types";
 import { Clip } from "./clip";
 
-/** Letting go of a photo: it drops back and settles. */
 const DROP = "cubic-bezier(0.22, 1.3, 0.36, 1)";
 const RETRIES = 3;
 
@@ -133,7 +132,6 @@ function Video({ item, active }: { item: MediaItem; active: boolean }) {
   );
 }
 
-/** Soft colours first, then the photo from the wall, then the big one. */
 function Picture({
   item,
   load,
@@ -141,7 +139,6 @@ function Picture({
   attach,
 }: {
   item: MediaItem;
-  /** Get the big one. */
   load: boolean;
   constrained: boolean;
   attach?: (node: HTMLElement | null) => void;

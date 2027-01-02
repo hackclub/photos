@@ -1,16 +1,13 @@
 export type Endpoint = {
   method: "GET" | "POST" | "PATCH" | "DELETE";
   path: string;
-  /** What to put behind the ? or in the body. */
   takes?: string;
-  /** Fills the box when you tap it. */
   example?: string;
   adminOnly?: boolean;
 };
 
 const list = "page, limit";
 
-/** What's on the developer page. The details are in docs/API.md. */
 export const endpointsFor = (
   album: string | null,
   isAdmin: boolean,

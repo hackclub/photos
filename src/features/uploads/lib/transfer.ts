@@ -7,7 +7,6 @@ import {
 
 const MB = 1024 * 1024;
 const PARTS_FROM = 100 * MB;
-/** Signed links are asked for in helpings this big. */
 const SIGN_AT_ONCE = 100;
 const ATTEMPTS = 4;
 const STALLED_MS = 60_000;
@@ -23,7 +22,6 @@ export class UploadError extends Error {
   }
 }
 
-/** Actions say "Failed to …" when it broke, and what's wrong when it's you. */
 function unwrap<T extends { success: boolean; error?: string }>(result: T) {
   if (result.success) return result as Extract<T, { success: true }>;
   const message = result.error ?? "Failed to upload";
@@ -206,7 +204,6 @@ export async function sendFile(
     }
     return { key, mediaId };
   };
-  // 403 means the link ran out, so get a new one.
   return retry(
     signal,
     attempt,

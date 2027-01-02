@@ -4,7 +4,6 @@ import { type RefObject, useEffect, useRef } from "react";
 import { plain } from "@/components/motion/jiggle";
 
 type Point = { x: number; y: number };
-/** How far you pinch for one size, as a ratio. */
 const STEP = 1.22;
 
 /**

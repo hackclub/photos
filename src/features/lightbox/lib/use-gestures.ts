@@ -11,11 +11,9 @@ import {
 } from "react";
 import type { createLightboxZoom, Point } from "./zoom";
 
-/** A flick has to go somewhere, or any quick touch would be one. */
 const FLICK = 24;
 const DOUBLE_TAP_MS = 300;
 
-/** Where you're holding the photo. `slide` is sideways, to the next one. */
 export type Hand = { slide: number; x: number; y: number; turn: number };
 const EMPTY: Hand = { slide: 0, x: 0, y: 0, turn: 0 };
 
@@ -31,10 +29,6 @@ type Mode =
 const elsewhere = (target: EventTarget | null) =>
   Boolean((target as Element | null)?.closest("[data-no-gesture]"));
 
-/**
- * Swipe to the next photo, carry one away to close it, pinch, scroll or double
- * tap to zoom.
- */
 export function useGestures({
   root,
   stage,
@@ -64,7 +58,6 @@ export function useGestures({
   onClose: (hand: Hand) => void;
 }) {
   const [hand, setHand] = useState(EMPTY);
-  /** Going back to its place after you let go. */
   const [settling, setSettling] = useState(false);
   const pointers = useRef(new Map<number, Point>());
   const start = useRef({ x: 0, y: 0, at: 0, mouse: false });
@@ -105,7 +98,6 @@ export function useGestures({
       if (zoom.zoomed) zoom.grab(fingers);
       return;
     }
-    // A second finger makes it a pinch, whatever the first one was up to.
     if (mode.current === "swipe" || mode.current === "carry") {
       setSettling(true);
       setHand(EMPTY);
@@ -137,7 +129,6 @@ export function useGestures({
       const atEdge = dx > 0 ? isFirst : isLast;
       setHand({ ...EMPTY, slide: atEdge ? dx * 0.3 : dx });
     } else if (mode.current === "carry") {
-      // Held by its left half it swings one way, by its right half the other.
       const grip = (start.current.x - width / 2) / (width / 2);
       const turn = (dx / width) * 16 + (dy / height) * grip * 14;
       setHand({ slide: 0, x: dx, y: dy, turn });
@@ -251,7 +242,6 @@ export function useGestures({
       onPointerCancel,
       onLostPointerCapture: onPointerCancel,
       onDoubleClick: (event: React.MouseEvent) => {
-        // Phones send this for a double tap too, which is done by now.
         if (elsewhere(event.target) || !canZoom || !start.current.mouse) return;
         if (!isLeaving()) zoom.toggle(event.clientX, event.clientY);
       },

@@ -7,10 +7,6 @@ import { plainError } from "@/lib/plain-error";
 // biome-ignore lint/suspicious/noConfusingVoidType: most handlers return nothing
 export type Result = { success: boolean; error?: string } | void;
 
-/**
- * Runs a server action and keeps track of it. `error` is always something you
- * can show to a person; with `toast` it pops up by itself.
- */
 export function useAction<A extends readonly unknown[], R extends Result>(
   action: (...args: A) => R | Promise<R>,
   {

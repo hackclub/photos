@@ -24,7 +24,6 @@ type MediaRow = Pick<
 export function toClientMedia(row: MediaRow): MediaItem {
   const isImage = row.mimeType.startsWith("image/");
   const hasThumbnail = isImage || row.thumbnailS3Key !== null;
-  // Some cameras write empty GPS tags, which were saved as NaN.
   const placed = validCoordinates(row.latitude, row.longitude);
   const { color } = (row.metadata ?? {}) as { color?: string | null };
   return {

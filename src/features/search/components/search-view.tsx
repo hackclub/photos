@@ -32,7 +32,6 @@ const searchFor = (query: string) =>
     ? `/search?${new URLSearchParams({ q: query.trim() })}`
     : "/search";
 
-/** What you can write in a search. Here when you haven't searched yet. */
 export function SearchHelp() {
   return (
     <div className="px-4 pb-8 pt-4 sm:px-6">
@@ -128,7 +127,6 @@ export function SearchResults({
         </ul>
       ) : null}
 
-      {/* Folders and albums share one grid; a folder is the one with a tab. */}
       {places.length > 0 ? (
         <section aria-label="Albums and folders" className="pb-3 pt-4">
           <PocketGrid>

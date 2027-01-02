@@ -96,11 +96,9 @@ export const slackNotificationQueue = pgTable(
   ],
 );
 
-/** A file in a zip that's being made. */
 export type StoredZipFile = {
   id: string;
   key: string;
-  /** Its place in the zip. */
   path: string;
   date: number;
   size: number;

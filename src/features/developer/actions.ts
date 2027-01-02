@@ -48,7 +48,6 @@ export const createApiKey = userAction(
   },
 );
 
-/** People revoke their own keys, global admins anybody's. */
 export const revokeApiKey = userAction(
   "Failed to revoke API key",
   [id],

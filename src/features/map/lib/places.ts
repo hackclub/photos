@@ -1,9 +1,7 @@
 import { NOMINATIM_API_URL } from "@/lib/constants";
 
 export type Place = {
-  /** Short, like "Tokyo Tower" or "Tokyo". */
   name: string;
-  /** Where that is, for telling two Springfields apart. */
   detail: string;
   city: string;
   country: string;
@@ -19,7 +17,6 @@ type Answer = {
   lon: string;
 };
 
-/** Pasted from a map app: "35.6586, 139.7454". */
 function parseCoordinates(text: string): Place | null {
   const match = /^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(
     text,

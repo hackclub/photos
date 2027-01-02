@@ -18,7 +18,6 @@ export const defineQuery = <Schema extends z.ZodType, Output>(
   run: Query<z.output<Schema>, Output>,
 ): QueryDefinition<Schema, Output> => ({ schema, run });
 
-/** The same, for people who are signed in. */
 export const defineUserQuery = <Schema extends z.ZodType, Output>(
   schema: Schema,
   run: (viewer: Viewer, input: z.output<Schema>) => Promise<Output>,
@@ -28,7 +27,6 @@ export const defineUserQuery = <Schema extends z.ZodType, Output>(
     return run(viewer, input);
   });
 
-/** The same, for global admins. */
 export const defineAdminQuery = <Schema extends z.ZodType, Output>(
   schema: Schema,
   run: (viewer: Viewer, input: z.output<Schema>) => Promise<Output>,
@@ -41,5 +39,4 @@ export const defineAdminQuery = <Schema extends z.ZodType, Output>(
 export const nothing = z.undefined();
 export const searchText = z.string().trim().max(200);
 
-/** Makes what someone typed mean itself in `ilike`. */
 export const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");

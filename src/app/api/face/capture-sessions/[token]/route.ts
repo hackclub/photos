@@ -12,7 +12,6 @@ import { publicRoute, userRoute } from "@/server/http";
 type Params = { token: string };
 const EXPIRED = "Capture link expired";
 
-/** Both the computer and the phone ask this while the scan is going on. */
 export const GET = publicRoute<Params>(
   "Checking a phone link",
   async ({ params, viewer }) => {
@@ -35,7 +34,6 @@ export const GET = publicRoute<Params>(
   },
 );
 
-/** The phone opened the link. */
 export const POST = publicRoute<Params>(
   "Opening a phone link",
   async ({ params }) => {

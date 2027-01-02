@@ -14,7 +14,6 @@ import { useForm } from "@/hooks/use-form";
 import { plainError } from "@/lib/plain-error";
 import { SocialFields } from "./social-fields";
 
-/** Null while it's being looked up, or when it's fine. */
 function useHandleProblem(handle: string, profile: Profile) {
   const wanted = useDebounced(handle, 400);
   const [answer, setAnswer] = useState({ handle: "", error: "" });
@@ -56,7 +55,6 @@ export function EditProfileDialog({
       }),
     {
       onSuccess: () => {
-        // The address of this page has the name in it.
         if (handle !== profile.handle) router.replace(`/users/${handle}`);
         onClose();
       },

@@ -22,7 +22,6 @@ export type OwnKey = {
   lastUsedAt: string | null;
 };
 
-/** Off the hook and down behind everything. */
 const fallOff = (node: HTMLElement) =>
   node.animate(
     [
@@ -33,7 +32,6 @@ const fallOff = (node: HTMLElement) =>
     { duration: 560, easing: "ease-in", fill: "forwards" },
   );
 
-/** Your keys on their hooks, a way to make one, and something to try it on. */
 export function KeyWall({
   keys,
   isAdmin,
@@ -41,7 +39,6 @@ export function KeyWall({
 }: {
   keys: OwnKey[];
   isAdmin: boolean;
-  /** A public album to use in examples. */
   album: string | null;
 }) {
   const [secret, setSecret] = useState<string | null>(null);

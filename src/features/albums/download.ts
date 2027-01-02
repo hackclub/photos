@@ -5,7 +5,6 @@ import { notify } from "@/components/ui/notify";
 import { plainError } from "@/lib/plain-error";
 import { saveFile } from "@/lib/save-file";
 
-/** Albums that are being packed, and how far. They go on when you leave a page. */
 const packing = new Map<string, number>();
 const listeners = new Set<() => void>();
 function set(id: string, progress: number | null) {
@@ -27,7 +26,6 @@ export function usePacking(id: string) {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Packs an album and saves it once it's done. */
 export async function downloadAlbum(id: string) {
   if (packing.has(id)) return;
   set(id, 0);
