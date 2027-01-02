@@ -1,5 +1,5 @@
-import { createLimiter } from "../lib/concurrency";
-import { mediaCachePolicy } from "../lib/media/cache-policy";
+import { createLimiter } from "../src/lib/concurrency";
+import { mediaCachePolicy } from "../src/server/media/cache-policy";
 
 function assert(condition: boolean, message: string) {
   if (!condition) throw new Error(message);

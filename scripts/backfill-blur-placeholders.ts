@@ -1,12 +1,12 @@
 import { sql } from "drizzle-orm";
-import { db } from "../lib/db";
-import { media } from "../lib/db/schema";
+import { db } from "../src/server/db";
+import { media } from "../src/server/db/schema";
 import {
   ensureDerivative,
   readObject,
   storeImagePlaceholder,
-} from "../lib/media/derivatives";
-import { getDerivativeSourceTag } from "../lib/media/thumbnail";
+} from "../src/server/media/derivatives";
+import { getDerivativeSourceTag } from "../src/server/media/thumbnail";
 
 // Dry-run by default. Deliberately separate generation from normal gallery reads.
 const write = process.argv.includes("--write");

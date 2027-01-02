@@ -29,29 +29,29 @@ import {
 import { basename, extname, join } from "node:path";
 import { HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { eq, ilike, or, sql } from "drizzle-orm";
-import { db } from "../lib/db";
+import { db } from "../src/server/db";
 import {
   auditLogs,
   eventParticipants,
   events,
   media,
   users,
-} from "../lib/db/schema";
+} from "../src/server/db/schema";
 import {
   derivativeKey,
   ensureDerivative,
   processImage,
-} from "../lib/media/derivatives";
-import { extractExifData } from "../lib/media/exif";
-import { cleanString, stripJsonUnsafe } from "../lib/media/json-safe";
-import { assessMetadataQuality } from "../lib/media/metadata-quality";
-import { deleteFromS3, S3_BUCKET_NAME, s3Client } from "../lib/media/s3";
+} from "../src/server/media/derivatives";
+import { extractExifData } from "../src/server/media/exif";
+import { cleanString, stripJsonUnsafe } from "../src/lib/json-safe";
+import { assessMetadataQuality } from "../src/lib/metadata-quality";
+import { deleteFromS3, S3_BUCKET_NAME, s3Client } from "../src/server/media/storage";
 import {
   isUnsupportedImageBuffer,
   MAX_IMAGE_SIZE,
   validateMediaFile,
-} from "../lib/media/validation";
-import { extractVideoMetadataFromS3Key } from "../lib/media/video-metadata";
+} from "../src/server/media/validation";
+import { extractVideoMetadataFromS3Key } from "../src/server/media/video-metadata";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
