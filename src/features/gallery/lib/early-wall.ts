@@ -2,6 +2,7 @@ import { quirk, spring } from "@/components/motion/flights";
 import type { MediaItem } from "@/lib/media-types";
 import {
   arrange,
+  arrangeDays,
   aspectOf,
   clusterKey,
   dayLabel,
@@ -38,6 +39,7 @@ type Setup = {
 };
 type Helpers = {
   arrange: typeof arrange;
+  arrangeDays: typeof arrangeDays;
   target: (width: number) => number;
   spring: (t: number) => number;
   quirk: (key: string) => number;
@@ -47,18 +49,17 @@ type Helpers = {
 export function placeEarly(
   box: HTMLElement,
   setup: Setup,
-  { arrange, target, spring, quirk }: Helpers,
+  helpers: Helpers,
   tries = 0,
 ) {
   const { items, more, gap, header, sizes } = setup;
+  const { arrange, arrangeDays, target, spring, quirk } = helpers;
   if (!box.isConnected) return;
   const width = Math.floor(box.clientWidth);
   if (!width) {
     // Still in the hidden part of the page.
     if (tries < 600) {
-      requestAnimationFrame(() =>
-        placeEarly(box, setup, { arrange, target, spring, quirk }, tries + 1),
-      );
+      requestAnimationFrame(() => placeEarly(box, setup, helpers, tries + 1));
     }
     return;
   }
@@ -84,27 +85,7 @@ export function placeEarly(
   const wide = window.innerWidth;
   const tall = window.innerHeight;
   const place = box.getBoundingClientRect();
-  const height = target(width) * size;
-  let y = 0;
-  let group: EarlyItem[] = [];
   let dealt = 0;
-  const flush = (ends: boolean) => {
-    const { rows, height: taken } = arrange(
-      group.map((item) => item.ratio),
-      width,
-      gap,
-      height,
-      ends,
-    );
-    for (const row of rows) {
-      if (place.top + y + row.y > tall * 1.3) break;
-      row.spots.forEach((spot, i) => {
-        put(group[row.from + i], spot.x, y + spot.y, spot.w, spot.h);
-      });
-    }
-    y += taken;
-    group = [];
-  };
   const put = (item: EarlyItem, x: number, y: number, w: number, h: number) => {
     const tile = document.createElement("div");
     tile.dataset.early = item.id;
@@ -146,28 +127,46 @@ export function placeEarly(
       });
     }
   };
+  const days: EarlyItem[][] = [];
   for (const item of items) {
-    if (place.top + y > tall * 1.3) return;
-    if (item.day !== undefined) {
-      flush(true);
-      const title = document.createElement("h2");
-      title.className =
-        "absolute left-0 flex max-w-full items-end gap-3 whitespace-nowrap px-1.5 pb-2 text-sm font-semibold leading-tight text-ink";
-      title.style.cssText = `top:${y}px;height:${header}px`;
-      title.textContent = item.day;
-      if (item.album) {
-        const album = document.createElement("span");
-        album.className = "min-w-0 truncate font-medium text-ink-2";
-        album.textContent = item.album;
-        title.appendChild(album);
-      }
-      box.appendChild(title);
-      y += header;
-    }
-    group.push(item);
+    if (item.day !== undefined || days.length === 0) days.push([]);
+    days[days.length - 1].push(item);
   }
-  // With more photos to come, only the real wall knows how this day ends.
-  flush(!more);
+  const { heads, rows } = arrangeDays(
+    days.map((day) => day.map((item) => item.ratio)),
+    {
+      width,
+      gap,
+      target: target(width) * size,
+      header: items[0]?.day === undefined ? 0 : header,
+      // With more photos to come, only the real wall knows how this day ends.
+      ends: !more,
+    },
+    arrange,
+  );
+  const isNear = (y: number) => place.top + y < tall * 1.3;
+  for (const { day, x, y, w } of heads) {
+    if (!isNear(y)) break;
+    const [first] = days[day];
+    const title = document.createElement("h2");
+    title.className =
+      "absolute flex items-end gap-3 whitespace-nowrap px-1.5 pb-2 text-sm font-semibold leading-tight text-ink";
+    title.style.cssText = `left:${x}px;top:${y}px;max-width:${w}px;height:${header}px`;
+    title.textContent = first.day ?? "";
+    if (first.album) {
+      const album = document.createElement("span");
+      album.className = "min-w-0 truncate font-medium text-ink-2";
+      album.textContent = first.album;
+      title.appendChild(album);
+    }
+    box.appendChild(title);
+  }
+  for (const { y, from, spots } of rows) {
+    if (!isNear(y)) break;
+    spots.forEach((spot, i) => {
+      put(items[from + i], spot.x, spot.y, spot.w, spot.h);
+    });
+  }
 }
 
 const MOST = 40;
@@ -211,5 +210,5 @@ export function earlyScript(items: EarlyItem[], gap: number) {
     sizes: PHOTO_SIZES,
   };
   const data = JSON.stringify(setup).replace(/</g, "\\u003c");
-  return `<script>(function(){var placeEarly=${placeEarly};placeEarly(document.currentScript.parentNode,${data},{arrange:${arrange},target:${targetRowHeight},spring:${spring},quirk:${quirk}})})()</script>`;
+  return `<script>(function(){var placeEarly=${placeEarly};placeEarly(document.currentScript.parentNode,${data},{arrange:${arrange},arrangeDays:${arrangeDays},target:${targetRowHeight},spring:${spring},quirk:${quirk}})})()</script>`;
 }

@@ -28,26 +28,29 @@ export default async function PhotosPage({ searchParams }: Props) {
 
   const photos = await getLibraryPage(viewer, { scope: { kind: "all" } });
   return (
-    <PhotoLibrary
-      initial={photos}
-      scope={{ kind: "all" }}
-      faces="everywhere"
-      openPhoto={photo?.toString()}
-      empty={{
-        title: viewer ? "No photos yet" : "Nothing public yet",
-        description: viewer
-          ? "Join an album and add some."
-          : "Sign in to see the ones from your albums.",
-        action: (
-          <ButtonLink
-            variant="primary"
-            size="lg"
-            href={viewer ? "/events" : "/auth/signin"}
-          >
-            {viewer ? "Browse albums" : "Sign in"}
-          </ButtonLink>
-        ),
-      }}
-    />
+    <>
+      <h1 className="sr-only">Photos</h1>
+      <PhotoLibrary
+        initial={photos}
+        scope={{ kind: "all" }}
+        faces="everywhere"
+        openPhoto={photo?.toString()}
+        empty={{
+          title: viewer ? "No photos yet" : "Nothing public yet",
+          description: viewer
+            ? "Join an album and add some."
+            : "Sign in to see the ones from your albums.",
+          action: (
+            <ButtonLink
+              variant="primary"
+              size="lg"
+              href={viewer ? "/events" : "/auth/signin"}
+            >
+              {viewer ? "Browse albums" : "Sign in"}
+            </ButtonLink>
+          ),
+        }}
+      />
+    </>
   );
 }

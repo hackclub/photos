@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { profileOf } from "@/components/layout/nav";
 import { Avatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import {
   AlbumPile,
   FolderPile,
@@ -16,7 +16,6 @@ import type { AlbumCard, FolderCard } from "@/features/albums/queries";
 import { PhotoLibrary } from "@/features/gallery/components/photo-library";
 import {
   describeTerm,
-  OPERATORS,
   parseQuery,
   queryToFilters,
   removeTerm,
@@ -32,28 +31,31 @@ const searchFor = (query: string) =>
     ? `/search?${new URLSearchParams({ q: query.trim() })}`
     : "/search";
 
-export function SearchHelp() {
+const IDEAS = [
+  { label: "Liked by you", query: "is:liked" },
+  { label: "Your uploads", query: "is:mine" },
+  { label: "Videos", query: "is:video" },
+  { label: "This year", query: `during:${new Date().getUTCFullYear()}` },
+  { label: "Past month", query: "after:month" },
+  { label: "On the map", query: "has:location" },
+  { label: "With comments", query: "has:comments" },
+  { label: "Upright", query: "orientation:portrait" },
+];
+
+/** Searching for nothing yet. The top bar has people, albums and dates. */
+export function SearchIdeas() {
   return (
-    <div className="px-4 pb-8 pt-4 sm:px-6">
+    <div className="px-4 pt-6 sm:px-6">
       <h1 className="lettering text-3xl leading-tight text-ink">
-        Search filters
+        What are you looking for?
       </h1>
       <p className="mt-1 text-[15px] text-ink-2">
-        Add these to a search to narrow it down. Use as many as you like.
+        Type in the bar above, or start with one of these.
       </p>
-      <ul className="mt-4 grid gap-x-8 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
-        {OPERATORS.map((operator) => (
-          <li key={operator.key} className="flex items-center gap-3">
-            <Link
-              prefetch={false}
-              href={searchFor(operator.example)}
-              className="shrink-0 rounded-ctl bg-raised px-3 py-1.5 font-mono text-sm text-ink hover:bg-hover"
-            >
-              {operator.example}
-            </Link>
-            <span className="text-[15px] text-ink-2">
-              {operator.description}
-            </span>
+      <ul className="mt-4 flex max-w-2xl flex-wrap gap-2">
+        {IDEAS.map(({ label, query }) => (
+          <li key={query}>
+            <ButtonLink href={searchFor(query)}>{label}</ButtonLink>
           </li>
         ))}
       </ul>
@@ -87,19 +89,20 @@ export function SearchResults({
 
   return (
     <div className="pb-8">
+      <h1 className="sr-only">Results for {q}</h1>
       {parsed.terms.length > 0 ? (
         <div className="sub-bar flex flex-wrap gap-1.5 px-2 pb-2 pt-0.5 sm:px-4">
           {parsed.terms.map((term) => (
             <span
               key={term.start}
-              className="animate-pop inline-flex h-9 items-center gap-1 rounded-full bg-raised pl-4 pr-2 text-sm font-bold text-ink"
+              className="animate-pop inline-flex h-10 items-center rounded-full bg-raised pl-4 pr-2 text-sm font-bold text-ink"
             >
               {describeTerm(term)}
               <button
                 type="button"
                 aria-label={`Remove ${term.raw}`}
                 onClick={() => router.push(searchFor(removeTerm(q, term)))}
-                className="rounded-full p-1 hover:bg-hover"
+                className="-mr-1 flex size-8 items-center justify-center rounded-full hover:bg-hover"
               >
                 <IconX size={15} stroke={3.5} />
               </button>

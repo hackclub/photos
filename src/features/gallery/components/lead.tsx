@@ -5,6 +5,8 @@ import { type ReactNode, useRef } from "react";
 import { IntentLink } from "@/components/layout/intent-link";
 import { Letters } from "@/components/motion/letters";
 import { useFlights, useTable } from "@/components/motion/use-flights";
+import { Clamped } from "@/components/ui/clamped";
+import { cn } from "@/lib/cn";
 
 export function Lead({
   title,
@@ -50,7 +52,7 @@ export function Lead({
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="flex min-w-0 flex-1 basis-80 items-center gap-3">
+        <div className="flex min-w-0 flex-1 basis-80 items-start gap-3">
           {back ? (
             <IntentLink
               href={back.href}
@@ -63,7 +65,12 @@ export function Lead({
           ) : null}
           {avatar}
           <div className="min-w-0">
-            <h1 className="lettering text-balance text-[26px] leading-tight text-ink [overflow-wrap:anywhere] sm:text-[32px]">
+            <h1
+              className={cn(
+                "lettering text-balance leading-tight text-ink [overflow-wrap:anywhere] sm:text-[32px]",
+                title.length > 32 ? "text-xl" : "text-[26px]",
+              )}
+            >
               <span
                 data-fly={self ? `name:${self}` : undefined}
                 className="inline-block"
@@ -92,7 +99,11 @@ export function Lead({
       </div>
       {description ? (
         <div className="mt-1.5 max-w-3xl text-pretty text-sm text-ink-2">
-          {description}
+          {typeof description === "string" ? (
+            <Clamped>{description}</Clamped>
+          ) : (
+            description
+          )}
         </div>
       ) : null}
       {children}

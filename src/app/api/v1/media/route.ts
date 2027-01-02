@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { desc, eq, inArray } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { parseList } from "@/features/api/list";
 import { listApiMedia, toApiMedia } from "@/features/api/media";
@@ -14,7 +14,7 @@ import { isUuid } from "@/lib/uuid";
 import type { ApiKeyAuth } from "@/server/auth/api-key";
 import { canUploadToEvent } from "@/server/auth/permissions";
 import { db } from "@/server/db";
-import { eventParticipants, events, mediaTags, tags } from "@/server/db/schema";
+import { eventParticipants, events } from "@/server/db/schema";
 import { ensure } from "@/server/errors";
 import { apiRoute, apiUploadRoute } from "@/server/http";
 import { withFinalizeSlot } from "@/server/media/images";
@@ -73,32 +73,6 @@ function parseMetadata(value: string | null) {
   return parsed.data;
 }
 
-const parseTags = (value: string | null) =>
-  [
-    ...new Set(
-      (value ?? "")
-        .split(",")
-        .map((tag) => tag.trim().toLowerCase())
-        .filter((tag) => /^[a-z0-9][a-z0-9 -]{0,38}[a-z0-9]$/.test(tag)),
-    ),
-  ].slice(0, 25);
-
-async function addTags(mediaId: string, names: string[]) {
-  if (names.length === 0) return;
-  await db
-    .insert(tags)
-    .values(names.map((name) => ({ name })))
-    .onConflictDoNothing();
-  const rows = await db.query.tags.findMany({
-    where: inArray(tags.name, names),
-    columns: { id: true },
-  });
-  await db
-    .insert(mediaTags)
-    .values(rows.map((tag) => ({ mediaId, tagId: tag.id })))
-    .onConflictDoNothing();
-}
-
 export const POST = apiUploadRoute("Uploading", async ({ request, auth }) => {
   const length = Number(request.headers.get("content-length"));
   ensure(length, "Content-Length is required", 411);
@@ -133,7 +107,6 @@ export const POST = apiUploadRoute("Uploading", async ({ request, auth }) => {
 
   const id = randomUUID();
   const key = originalKey(id, file.name);
-  const names = parseTags(text("tags"));
   const row = await withFinalizeSlot(async () => {
     const buffer = Buffer.from(await file.arrayBuffer());
     try {
@@ -165,9 +138,8 @@ export const POST = apiUploadRoute("Uploading", async ({ request, auth }) => {
     }
   });
   if (owner.pending) await reserveFor(id, owner.pending, auth.viewer.id);
-  await addTags(id, names);
   return Response.json(
-    { data: { ...toApiMedia({ ...row, event: album }, auth), tags: names } },
+    { data: toApiMedia({ ...row, event: album }, auth) },
     { status: 201 },
   );
 });

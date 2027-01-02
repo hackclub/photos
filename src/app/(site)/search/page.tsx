@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { getAlbumsAndFolders } from "@/features/albums/queries";
 import { getLibraryPage } from "@/features/gallery/queries";
 import {
-  SearchHelp,
+  SearchIdeas,
   SearchResults,
 } from "@/features/search/components/search-view";
 import {
@@ -55,7 +55,7 @@ export default async function SearchPage({
   const q = String((await searchParams).q ?? "")
     .trim()
     .slice(0, 300);
-  if (!q) return <SearchHelp />;
+  if (!q) return <SearchIdeas />;
   return (
     <Suspense key={q} fallback={<Waiting />}>
       <Results q={q} />

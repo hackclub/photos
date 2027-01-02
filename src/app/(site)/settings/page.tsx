@@ -4,6 +4,8 @@ import { PrivacyPanel } from "@/features/faces/components/privacy-panel";
 import { getPrivacyOverview } from "@/features/faces/queries";
 import { getLibraryPage } from "@/features/gallery/queries";
 import { DataBox } from "@/features/users/components/data-box";
+import { DeleteAccount } from "@/features/users/components/delete-account";
+import { MyRequests } from "@/features/users/components/my-requests";
 import { getLatestExport } from "@/features/users/export";
 import { createPageOgMetadata } from "@/lib/page-metadata";
 import { requireViewer } from "@/server/auth/guards";
@@ -39,6 +41,7 @@ export default async function SettingsPage() {
           <h2 className="lettering mb-2 text-2xl text-ink">Your privacy</h2>
           <PrivacyPanel overview={privacy} />
         </section>
+        <MyRequests />
       </div>
       <section id="data" className="mt-10 scroll-mt-16">
         <DataBox
@@ -55,6 +58,7 @@ export default async function SettingsPage() {
           )}
         />
       </section>
+      <DeleteAccount photos={uploads.items} />
     </div>
   );
 }

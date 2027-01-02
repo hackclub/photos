@@ -103,6 +103,8 @@
 }
 
 .maplibregl-map .maplibregl-ctrl-group button {
+  width: 40px;
+  height: 40px;
   background-color: var(--color-raised);
 }
 

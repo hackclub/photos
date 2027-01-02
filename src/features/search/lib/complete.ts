@@ -53,7 +53,11 @@ export function optionsFor(
   if (!input.trim()) {
     return [
       ...recent.map((query) => ({ kind: "recent" as const, query })),
-      ...OPERATORS.map((one) => ({ kind: "operator" as const, operator: one })),
+      // `is:video` does the same as `type:video`.
+      ...OPERATORS.filter(({ key }) => key !== "type").map((one) => ({
+        kind: "operator" as const,
+        operator: one,
+      })),
     ];
   }
   if (operator) {

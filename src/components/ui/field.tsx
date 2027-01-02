@@ -118,12 +118,17 @@ export function Select({ className, ...props }: ComponentProps<"select">) {
 export function SearchInput({
   label,
   busy,
+  icon: Icon = IconSearch,
   className,
   ...props
-}: ComponentProps<"input"> & { label: string; busy?: ReactNode }) {
+}: ComponentProps<"input"> & {
+  label: string;
+  busy?: ReactNode;
+  icon?: typeof IconSearch;
+}) {
   return (
     <span className={cn("relative block min-w-0 flex-1", className)}>
-      <IconSearch
+      <Icon
         size={18}
         stroke={2.75}
         aria-hidden="true"

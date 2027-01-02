@@ -11,21 +11,20 @@ curl 'https://photos.hackclub.com/api/v1/media?event=outernet&type=photo&limit=1
 curl 'https://photos.hackclub.com/api/v1/media' \
   -H 'Authorization: Bearer hcp_EXAMPLE_NOT_A_REAL_KEY' \
   -F 'eventId=00000000-0000-4000-8000-000000000000' \
-  -F 'file=@photo.jpg' \
-  -F 'tags=hackathon,berlin'
+  -F 'file=@photo.jpg'
 ```
 
 ## Endpoints
 
-|        |                 | Takes                                                                                                                                 |
-| ------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/media`        | `type` (`photo` or `video`), `event` (slug), `random`, `page`, `limit` (up to 100)                                                    |
-| `GET`  | `/media/:id`    |                                                                                                                                       |
-| `POST` | `/media`        | A form with `file`, and optionally `eventId`, `tags` and `metadata` (JSON). Without `eventId` it goes into the album you joined last. |
-| `GET`  | `/events`       | `search`, `page`, `limit` (up to 50)                                                                                                  |
-| `GET`  | `/events/:slug` |                                                                                                                                       |
-| `GET`  | `/series`       | `page`, `limit` (up to 50)                                                                                                            |
-| `GET`  | `/series/:slug` |                                                                                                                                       |
+|        |                 | Takes                                                                                                                         |
+| ------ | --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/media`        | `type` (`photo` or `video`), `event` (slug), `random`, `page`, `limit` (up to 100)                                            |
+| `GET`  | `/media/:id`    |                                                                                                                               |
+| `POST` | `/media`        | A form with `file`, and optionally `eventId` and `metadata` (JSON). Without `eventId` it goes into the album you joined last. |
+| `GET`  | `/events`       | `search`, `page`, `limit` (up to 50)                                                                                          |
+| `GET`  | `/events/:slug` |                                                                                                                               |
+| `GET`  | `/series`       | `page`, `limit` (up to 50)                                                                                                    |
+| `GET`  | `/series/:slug` |                                                                                                                               |
 
 With an admin key:
 

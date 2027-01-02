@@ -2,11 +2,19 @@
 
 import {
   IconAlbum,
+  IconCalendar,
+  IconCamera,
   IconClock,
+  IconCrop,
   IconFolder,
   IconFolderFilled,
+  IconHeart,
   IconLibraryFilled,
+  IconMapPin,
+  IconPhoto,
   IconSearch,
+  IconUpload,
+  IconUser,
   IconX,
 } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
@@ -23,7 +31,10 @@ import {
   remoteKind,
   spotAt,
 } from "@/features/search/lib/complete";
-import { parseQuery } from "@/features/search/lib/query-language";
+import {
+  type OperatorKey,
+  parseQuery,
+} from "@/features/search/lib/query-language";
 import { useRecentSearches } from "@/features/search/lib/use-recent-searches";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useQuery } from "@/hooks/use-query";
@@ -45,6 +56,7 @@ export function CommandSearch({
   const { recent, remember, forget } = useRecentSearches();
 
   const spot = spotAt(value, caret);
+  const wantsDay = spot.operator ? DAYS.includes(spot.operator.key) : false;
   const kind = remoteKind(spot);
   const partial = useDebounced(spot.partial, 120);
   const { data: remote } = useQuery("suggest", kind && { kind, text: partial });
@@ -133,11 +145,28 @@ export function CommandSearch({
             type="button"
             onClick={onClose}
             aria-label="Close search"
-            className="shrink-0 text-[13px] font-bold text-ink-3 hover:text-ink"
+            className="-mr-2 h-10 shrink-0 px-2 text-[13px] font-bold text-ink-3 hover:text-ink"
           >
-            esc
+            <span className="md:hidden">Cancel</span>
+            <span className="max-md:hidden">esc</span>
           </button>
         </div>
+        {wantsDay ? (
+          <label className="flex items-center gap-3 border-t border-line px-5 py-3 text-[15px]">
+            <IconCalendar size={18} stroke={2} className="text-ink-3" />
+            <span className="flex-1">Pick a day</span>
+            <input
+              type="date"
+              className="h-10 rounded-ctl bg-hover px-3 text-ink"
+              onChange={({ target }) => {
+                const key = spot.operator?.key;
+                if (!key || !target.value) return;
+                const suggestion = { value: target.value, label: target.value };
+                choose({ kind: "value", key, suggestion });
+              }}
+            />
+          </label>
+        ) : null}
         {options.length > 0 ? (
           <Options
             options={options}
@@ -146,13 +175,31 @@ export function CommandSearch({
             onChoose={choose}
             onForget={forget}
           />
-        ) : value.trim() ? (
+        ) : value.trim() && !(wantsDay && !spot.partial) ? (
           <Results query={value.trim()} onSearch={search} onGo={go} />
         ) : null}
       </div>
     </Modal>
   );
 }
+
+const FILTER_ICONS: Record<OperatorKey, typeof IconAlbum> = {
+  from: IconUpload,
+  with: IconUser,
+  in: IconAlbum,
+  folder: IconFolder,
+  after: IconCalendar,
+  before: IconCalendar,
+  on: IconCalendar,
+  during: IconCalendar,
+  has: IconMapPin,
+  is: IconHeart,
+  type: IconPhoto,
+  camera: IconCamera,
+  orientation: IconCrop,
+};
+/** These take a day, and nobody should have to type one. */
+const DAYS: readonly string[] = ["on", "after", "before"];
 
 const ROW = "flex w-full items-center gap-3 px-4 py-2 text-left";
 
@@ -203,7 +250,7 @@ function Options({
           </li>
         ))}
       </ul>
-      <p className="border-t border-line px-4 py-2 text-[13px] text-ink-2 [&_kbd]:font-mono">
+      <p className="border-t border-line px-4 py-2 text-[13px] max-md:hidden text-ink-2 [&_kbd]:font-mono">
         <kbd>Tab</kbd> to complete · <kbd>↑↓</kbd> to move · <kbd>Enter</kbd> to
         search
       </p>
@@ -229,30 +276,27 @@ function OptionRow({ option }: { option: Option }) {
   }
   if (option.kind === "operator") {
     const { key, description, example } = option.operator;
+    const Icon = FILTER_ICONS[key];
     return (
       <>
-        <code className="w-24 shrink-0 font-mono text-[13px]">{key}:</code>
-        <span className="min-w-0 flex-1 truncate text-sm text-ink-2">
+        <Icon size={18} stroke={2} className="shrink-0 text-ink-3" />
+        <span className="min-w-0 flex-1 truncate text-[15px]">
           {description}
         </span>
-        <span className="hidden shrink-0 font-mono text-[13px] text-ink-2 sm:block">
+        <code className="hidden shrink-0 font-mono text-[13px] text-ink-3 sm:block">
           {example}
-        </span>
+        </code>
       </>
     );
   }
   const { key, suggestion } = option;
-  const Icon = { in: IconAlbum, folder: IconFolder }[key as string];
+  const Icon = FILTER_ICONS[key];
   return (
     <>
       {suggestion.user ? (
         <Avatar user={suggestion.user} size="xs" className="size-6" />
-      ) : Icon ? (
-        <Icon size={17} stroke={1.75} className="shrink-0 text-ink-3" />
       ) : (
-        <code className="shrink-0 font-mono text-[13px] text-ink-3">
-          {key}:
-        </code>
+        <Icon size={18} stroke={2} className="shrink-0 text-ink-3" />
       )}
       <span className="min-w-0 flex-1 truncate text-sm">
         {suggestion.label}

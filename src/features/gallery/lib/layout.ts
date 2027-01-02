@@ -10,7 +10,9 @@ export type Tile = {
 export type Block =
   | {
       type: "header";
+      x: number;
       y: number;
+      w: number;
       h: number;
       key: string;
       label: string;
@@ -232,7 +234,7 @@ export function arrange(
       const fit = (width - gaps) / sum;
       // The last row keeps its size, unless it's nearly full anyway.
       height =
-        full || sum * goal + gaps >= width * 0.8 ? fit : Math.min(goal, fit);
+        full || sum * goal + gaps >= width * 0.7 ? fit : Math.min(goal, fit);
       let x = 0;
       for (let i = from; i < to; i++) {
         const w = ratios[i] * height;
@@ -247,6 +249,104 @@ export function arrange(
   return { rows, height: y };
 }
 
+/**
+ * Lays out days below each other, and short days side by side: otherwise every
+ * day with two photos would leave half the screen empty. Takes the proportions
+ * of each day's photos. Runs as text in the page too, like `arrange`.
+ */
+export function arrangeDays(
+  days: number[][],
+  {
+    width,
+    gap,
+    target,
+    header,
+    ends,
+  }: {
+    width: number;
+    gap: number;
+    target: number;
+    header: number;
+    /** Off when the last day goes on with photos that aren't here yet. */
+    ends: boolean;
+  },
+  arrangeDay: typeof arrange,
+) {
+  const heads: { day: number; x: number; y: number; w: number }[] = [];
+  const rows: ReturnType<typeof arrange>["rows"] = [];
+  const between = width < 520 ? 12 : 24;
+  /** Or there's no room for its name. */
+  const least = Math.min(150, (width - between) / 2);
+  const sums = days.map((ratios) => ratios.reduce((sum, one) => sum + one, 0));
+  const wide = (day: number, h: number) =>
+    Math.max(least, sums[day] * h + gap * (days[day].length - 1));
+  const total = (line: number[], h: number) =>
+    line.reduce((sum, day) => sum + wide(day, h), between * (line.length - 1));
+
+  let y = 0;
+  let from = 0;
+  let line: number[] = [];
+  const below = (day: number, isWhole: boolean) => {
+    if (header) heads.push({ day, x: 0, y, w: width });
+    y += header;
+    const placed = arrangeDay(days[day], width, gap, target, isWhole);
+    for (const row of placed.rows) {
+      rows.push({
+        y: y + row.y,
+        h: row.h,
+        from: from + row.from,
+        spots: row.spots.map((spot) => ({ ...spot, y: y + spot.y })),
+      });
+    }
+    y += placed.height;
+    from += days[day].length;
+  };
+  const closeLine = () => {
+    if (line.length === 1) below(line[0], true);
+    if (line.length > 1) {
+      let h = target;
+      if (total(line, h) > width * 0.75) {
+        let low = target * 0.8;
+        let high = target * 1.35;
+        for (let i = 0; i < 24; i++) {
+          h = (low + high) / 2;
+          if (total(line, h) > width) high = h;
+          else low = h;
+        }
+        h = low;
+      }
+      const spots: Spot[] = [];
+      let x = 0;
+      for (const day of line) {
+        const w = wide(day, h);
+        heads.push({ day, x, y, w });
+        let along = x;
+        for (const ratio of days[day]) {
+          spots.push({ x: along, y: y + header, w: ratio * h, h });
+          along += ratio * h + gap;
+        }
+        x += w + between;
+      }
+      rows.push({ y: y + header, h, from, spots });
+      from += spots.length;
+      y += header + h + gap;
+    }
+    line = [];
+  };
+
+  for (let day = 0; day < days.length; day++) {
+    const isWhole = ends || day < days.length - 1;
+    const isShort = header > 0 && wide(day, target) < width * 0.66;
+    // It may still get longer, so nobody knows where it goes.
+    if (isShort && !isWhole) return { heads, rows, height: y };
+    if (!isShort || total([...line, day], target * 0.8) > width) closeLine();
+    if (isShort) line.push(day);
+    else below(day, isWhole);
+  }
+  closeLine();
+  return { heads, rows, height: y };
+}
+
 export function layoutBlocks(
   items: MediaItem[],
   width: number,
@@ -259,58 +359,51 @@ export function layoutBlocks(
   },
 ): { blocks: Block[]; height: number } {
   const { gap, grouped } = options;
-  const target = targetRowHeight(width) * (options.scale ?? 1);
-  const blocks: Block[] = [];
-  let y = 0;
-  let group: MediaItem[] = [];
-
-  const flush = () => {
-    const { rows, height } = arrange(
-      group.map(aspectOf),
+  const days: MediaItem[][] = [];
+  let current: string | null = null;
+  for (const item of items) {
+    const key = grouped ? clusterKey(item, options) : "";
+    if (key !== current) days.push([]);
+    current = key;
+    days.at(-1)?.push(item);
+  }
+  const { heads, rows, height } = arrangeDays(
+    days.map((day) => day.map(aspectOf)),
+    {
       width,
       gap,
-      target,
-      true,
-    );
-    for (const row of rows) {
-      blocks.push({
+      target: targetRowHeight(width) * (options.scale ?? 1),
+      header: grouped ? HEADER_HEIGHT : 0,
+      ends: true,
+    },
+    arrange,
+  );
+  const blocks: Block[] = [
+    ...heads.map(({ day, ...spot }): Block => {
+      const [item] = days[day];
+      const album = options.showAlbum ? item.event : undefined;
+      return {
+        type: "header",
+        ...spot,
+        h: HEADER_HEIGHT,
+        key: clusterKey(item, options),
+        label: dayLabel(mediaDate(item, options.dateSource)),
+        album: album ? { name: album.name, slug: album.slug } : undefined,
+      };
+    }),
+    ...rows.map(
+      ({ y, h, from, spots }): Block => ({
         type: "row",
-        y: y + row.y,
-        h: row.h,
-        tiles: row.spots.map((spot, i) => ({
-          ...spot,
-          y: y + spot.y,
-          item: group[row.from + i],
-        })),
-      });
-    }
-    y += height;
-    group = [];
+        y,
+        h,
+        tiles: spots.map((spot, i) => ({ ...spot, item: items[from + i] })),
+      }),
+    ),
+  ];
+  return {
+    blocks: blocks.sort((a, b) => a.y - b.y),
+    height: Math.max(0, height - gap),
   };
-
-  let current = "";
-  for (const item of items) {
-    if (grouped) {
-      const key = clusterKey(item, options);
-      if (key !== current) {
-        flush();
-        current = key;
-        const album = options.showAlbum ? item.event : undefined;
-        blocks.push({
-          type: "header",
-          y,
-          h: HEADER_HEIGHT,
-          key,
-          label: dayLabel(mediaDate(item, options.dateSource)),
-          album: album ? { name: album.name, slug: album.slug } : undefined,
-        });
-        y += HEADER_HEIGHT;
-      }
-    }
-    group.push(item);
-  }
-  flush();
-  return { blocks, height: Math.max(0, y - gap) };
 }
 
 export function firstVisibleBlock(blocks: Block[], top: number) {

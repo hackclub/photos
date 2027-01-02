@@ -1,6 +1,6 @@
 "use client";
 
-import { IconCheck, IconPlus } from "@tabler/icons-react";
+import { IconCheck, IconFilter2, IconPlus } from "@tabler/icons-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { scrolling } from "@/components/motion/flights";
@@ -16,6 +16,9 @@ import {
   PocketGrid,
   placeAndMonth,
 } from "./album-pocket";
+
+/** Fewer than this, and you see them all anyway. */
+const ENOUGH = 12;
 
 const hasPhotos = (album: AlbumCard) => album.photoCount > 0;
 
@@ -161,15 +164,18 @@ export function AlbumsView({
             { value: "folders", label: "Folders" },
           ]}
         />
-        <SearchInput
-          label={isFolders ? "Filter folders" : "Filter by name, place, year"}
-          value={text}
-          onChange={(event) => {
-            willMove();
-            setText(event.target.value);
-          }}
-          className="max-sm:order-last max-sm:basis-full sm:max-w-xs"
-        />
+        {(isFolders ? folders : albums).length > ENOUGH ? (
+          <SearchInput
+            icon={IconFilter2}
+            label={isFolders ? "Filter folders" : "Filter by name, place, year"}
+            value={text}
+            onChange={(event) => {
+              willMove();
+              setText(event.target.value);
+            }}
+            className="max-sm:order-last max-sm:basis-full sm:max-w-xs"
+          />
+        ) : null}
         {!isFolders && jumps.length > 1 ? (
           <nav
             aria-label="Jump to year"

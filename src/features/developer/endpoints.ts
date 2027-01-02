@@ -21,7 +21,7 @@ export const endpointsFor = (
         example: "media?type=photo&limit=6",
       },
       { method: "GET", path: "/media/:id" },
-      { method: "POST", path: "/media", takes: "file, eventId, tags" },
+      { method: "POST", path: "/media", takes: "file, eventId" },
       {
         method: "GET",
         path: "/events",

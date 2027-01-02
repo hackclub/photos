@@ -526,14 +526,19 @@ export function JustifiedGrid({
             <h2
               key={`h-${block.key}`}
               data-body
-              className="absolute left-0 flex max-w-full items-end gap-3 whitespace-nowrap px-1.5 pb-2 text-sm font-semibold leading-tight text-ink"
-              style={{ top: block.y, height: block.h }}
+              className="absolute flex items-end gap-3 whitespace-nowrap px-1.5 pb-2 text-sm font-semibold leading-tight text-ink"
+              style={{
+                left: block.x,
+                top: block.y,
+                maxWidth: block.w,
+                height: block.h,
+              }}
             >
               {block.label}
               {block.album ? (
                 <Link
                   href={`/events/${block.album.slug}`}
-                  className="min-w-0 truncate font-medium text-ink-2 hover:text-ink hover:underline hover:underline-offset-4"
+                  className="-my-3 min-w-0 truncate py-3 font-medium text-ink-2 hover:text-ink hover:underline hover:underline-offset-4"
                 >
                   {block.album.name}
                 </Link>

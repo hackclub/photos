@@ -1,8 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { EmptyState } from "@/components/ui/page";
-import { Spinner } from "@/components/ui/spinner";
+import { Problem } from "@/components/ui/field";
 import { useQuery } from "@/hooks/use-query";
 
 const shortDate = new Intl.DateTimeFormat("en-US", {
@@ -51,79 +50,45 @@ function Request({
   );
 }
 
-function Requests({
-  rows,
-  error,
-  empty,
-}: {
-  rows?: ReactNode[];
-  error: string | null;
-  empty: { title: string; description: string };
-}) {
-  if (error) return <EmptyState title="That didn't load" />;
-  if (!rows) {
-    return (
-      <div className="flex justify-center py-12">
-        <Spinner size="lg" />
-      </div>
-    );
-  }
-  return rows.length > 0 ? (
-    <ul className="grid gap-x-8 gap-y-4 sm:grid-cols-2">{rows}</ul>
-  ) : (
-    <EmptyState {...empty} />
-  );
-}
-
-export function MyReports() {
-  const { data, error } = useQuery("myReports", undefined);
+/** Photos you reported or wanted blurred, and what came of it. */
+export function MyRequests() {
+  const reports = useQuery("myReports", undefined);
+  const blurs = useQuery("myBlurRequests", undefined);
+  const rows = [
+    ...(blurs.data ?? []).map(({ id, media, status, source, createdAt }) => (
+      <Request
+        key={id}
+        photoId={media?.id}
+        title={media ? BLURS[status] : "That photo is gone"}
+      >
+        <p>
+          You wanted to be blurred, {on(createdAt)}
+          {source === "automatic_face" ? ". We found you by ourselves." : null}
+        </p>
+      </Request>
+    )),
+    ...(reports.data ?? []).map((report) => (
+      <Request
+        key={report.id}
+        photoId={report.media?.id}
+        title={REPORTS[report.status]}
+      >
+        <p>
+          You said "{report.reason}", {on(report.createdAt)}
+        </p>
+        {report.resolutionNotes ? (
+          <p className="text-ink">Admin: {report.resolutionNotes}</p>
+        ) : null}
+      </Request>
+    )),
+  ];
+  const error = reports.error ?? blurs.error;
+  if (rows.length === 0 && !error) return null;
   return (
-    <Requests
-      error={error}
-      empty={{
-        title: "Nothing reported",
-        description: "If a photo shouldn't be here, open it and press Report.",
-      }}
-      rows={data?.map((report) => (
-        <Request
-          key={report.id}
-          photoId={report.media?.id}
-          title={REPORTS[report.status]}
-        >
-          <p>
-            You said "{report.reason}" on {on(report.createdAt)}
-          </p>
-          {report.resolutionNotes ? (
-            <p className="text-ink">Admin: {report.resolutionNotes}</p>
-          ) : null}
-        </Request>
-      ))}
-    />
-  );
-}
-
-export function MyBlurs() {
-  const { data, error } = useQuery("myBlurRequests", undefined);
-  return (
-    <Requests
-      error={error}
-      empty={{
-        title: "Nothing blurred",
-        description:
-          "Don't want to be in a photo? Open its album and press Blur me.",
-      }}
-      rows={data?.map(({ id, media, status, source, createdAt }) => (
-        <Request
-          key={id}
-          photoId={media?.id}
-          title={media ? BLURS[status] : "That photo is gone"}
-        >
-          <p>
-            {on(createdAt)}
-            {source === "automatic_face" ? ", found by itself" : null}
-          </p>
-        </Request>
-      ))}
-    />
+    <section className="mt-10">
+      <h2 className="lettering mb-3 text-2xl text-ink">What you asked for</h2>
+      <Problem>{error}</Problem>
+      <ul className="grid gap-4">{rows}</ul>
+    </section>
   );
 }

@@ -40,23 +40,23 @@ export type OperatorInfo = {
 export const OPERATORS: OperatorInfo[] = [
   {
     key: "from",
-    description: "Photos uploaded by someone",
+    description: "Uploaded by someone",
     example: "from:@Tom",
   },
   {
     key: "with",
-    description: "Photos with a person in them",
+    description: "Someone is in it",
     example: "with:@Tom",
   },
-  { key: "in", description: "Photos in an album", example: "in:Outernet" },
+  { key: "in", description: "In an album", example: "in:Outernet" },
   {
     key: "folder",
-    description: "Photos in a folder",
+    description: "In a folder",
     example: "folder:Haven",
   },
   {
     key: "after",
-    description: "Taken after a date",
+    description: "Taken after",
     example: "after:2025-06-01",
     values: [
       { value: "today", label: "Today" },
@@ -68,7 +68,7 @@ export const OPERATORS: OperatorInfo[] = [
   },
   {
     key: "before",
-    description: "Taken before a date",
+    description: "Taken before",
     example: "before:2025-10-01",
     values: [
       { value: "today", label: "Today" },
@@ -90,7 +90,7 @@ export const OPERATORS: OperatorInfo[] = [
   },
   {
     key: "has",
-    description: "Has a location, comments, caption or likes",
+    description: "Has a place, comments, a caption or likes",
     example: "has:location",
     values: [
       { value: "location", label: "A location" },
@@ -101,7 +101,7 @@ export const OPERATORS: OperatorInfo[] = [
   },
   {
     key: "is",
-    description: "Liked by you, your uploads, photos or videos",
+    description: "Liked by you, yours, only videos",
     example: "is:liked",
     values: [
       { value: "liked", label: "Liked by you" },
@@ -121,12 +121,12 @@ export const OPERATORS: OperatorInfo[] = [
   },
   {
     key: "camera",
-    description: "Camera make or model",
+    description: "Taken with a camera",
     example: "camera:canon",
   },
   {
     key: "orientation",
-    description: "Portrait, landscape or square",
+    description: "Upright, sideways or square",
     example: "orientation:portrait",
     values: [
       { value: "portrait", label: "Portrait" },
@@ -382,7 +382,14 @@ export function queryToFilters(
 }
 
 export function describeTerm(term: Term): string {
+  const known = OPERATORS.find(({ key }) => key === term.key)?.values?.find(
+    (one) => one.value === term.value.toLowerCase(),
+  );
   const value = term.value.replace(/^@/, "");
+  // "Liked by you" says more than "Is liked".
+  if (known && ["is", "type", "orientation"].includes(term.key)) {
+    return known.label;
+  }
   switch (term.key) {
     case "from":
       return `From ${value}`;

@@ -5,12 +5,15 @@ import type { MediaItem } from "@/lib/media-types";
 import { earlyItems, earlyScript, placeEarly } from "./early-wall";
 import {
   arrange,
+  arrangeDays,
   HEADER_HEIGHT,
   layoutBlocks,
   targetRowHeight,
 } from "./layout";
 import { PHOTO_SIZES } from "./photo-size";
 
+/** Where each day ends. Short ones and long ones. */
+const DAYS = [2, 3, 12, 13, 15, 24, 25, 40, 41, 60];
 const items = Array.from({ length: 60 }, (_, i) => ({
   id: `photo-${i}`,
   width: [1200, 800, 3000, 1000][i % 4],
@@ -19,8 +22,12 @@ const items = Array.from({ length: 60 }, (_, i) => ({
   thumbnailUrl: `/s/${i}`,
   thumbnailLargeUrl: `/t/${i}`,
   uploadedAt: new Date("2026-01-03"),
-  takenAt: new Date(Date.UTC(2025, 0, 30 - Math.floor(i / 9))),
-  event: { id: `a${Math.floor(i / 6)}`, name: "</script>", slug: "a" },
+  takenAt: new Date(Date.UTC(2025, 0, 30 - DAYS.findIndex((end) => i < end))),
+  event: {
+    id: `a${DAYS.findIndex((end) => i < end)}`,
+    name: "</script>",
+    slug: "a",
+  },
 })) as unknown as MediaItem[];
 
 type Fake = {
@@ -64,7 +71,7 @@ function place(width: number, tall: number, list: MediaItem[], setup = {}) {
       sizes: PHOTO_SIZES,
       ...setup,
     },
-    { arrange, target: targetRowHeight, spring, quirk },
+    { arrange, arrangeDays, target: targetRowHeight, spring, quirk },
   );
   return box.children.filter((child) => child.dataset.early);
 }

@@ -120,3 +120,50 @@ test("upright photos stand two rows tall, whole, and nothing overlaps", () => {
     }
   }
 });
+
+test("short days share a line, and long ones get their own", () => {
+  const list = [
+    ...["a", "b"].map((id) => photo(id, "2025-01-09")),
+    photo("c", "2025-01-08"),
+    ...Array.from({ length: 9 }, (_, i) => photo(`long${i}`, "2025-01-07")),
+    photo("d", "2025-01-06"),
+  ];
+  const { blocks } = layoutBlocks(list, 1400, { gap: 4, grouped: true });
+  const [first, second, long, last] = headers(blocks);
+  assert.equal(first.y, second.y);
+  assert.ok(second.x >= first.x + first.w);
+  assert.ok(second.x + second.w <= 1400.01);
+  assert.ok(long.y > second.y && last.y > long.y);
+  assert.deepEqual([long.x, last.x], [0, 0]);
+  assert.equal(rowsOf(blocks)[0].tiles.length, 3);
+  const shown = rowsOf(blocks).flatMap((row) => row.tiles);
+  assert.deepEqual(
+    shown.map((tile) => tile.item.id),
+    list.map((item) => item.id),
+  );
+});
+
+test("days next to each other never overlap, at any width", () => {
+  const sizes = [1, 2, 1, 1, 3, 1, 6, 1, 1, 2, 1];
+  const list = sizes.flatMap((count, day) =>
+    Array.from({ length: count }, (_, i) =>
+      photo(`${day}-${i}`, `2025-01-${30 - day}`, "a", {
+        width: [1200, 800, 3000][(day + i) % 3],
+        height: [800, 1200, 1000][(day + i) % 3],
+      }),
+    ),
+  );
+  for (let width = 300; width < 2600; width += 37) {
+    const { blocks } = layoutBlocks(list, width, { gap: 4, grouped: true });
+    const tiles = rowsOf(blocks).flatMap((row) => row.tiles);
+    assert.equal(tiles.length, list.length);
+    for (const row of rowsOf(blocks)) {
+      for (const tile of row.tiles) assert.ok(tile.x + tile.w <= width + 0.01);
+    }
+    const names = headers(blocks);
+    for (const [i, name] of names.entries()) {
+      const next = names[i + 1];
+      if (next?.y === name.y) assert.ok(next.x >= name.x + name.w);
+    }
+  }
+});
