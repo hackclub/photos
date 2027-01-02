@@ -1,6 +1,6 @@
-import { getVersion, setWorkerUrl } from "maplibre-gl";
+import { setWorkerUrl } from "maplibre-gl";
 
-// public/maplibre/maplibre-gl-worker.mjs is the worker from this exact
-// maplibre-gl build. The version query stops a cached worker from talking
-// to a newer library.
-setWorkerUrl(`/maplibre/maplibre-gl-worker.mjs?v=${getVersion()}`);
+// The build copies it next to our own files, so it always fits the library.
+setWorkerUrl(
+  new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href,
+);

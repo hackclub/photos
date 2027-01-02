@@ -1,7 +1,8 @@
 import { createLimiter } from "@/lib/concurrency";
 import { detectImageFormat, IMAGE_HEADER_BYTES } from "@/lib/image-format";
 import { isHeic } from "@/lib/media-files";
-import { BrokenImageError, decodeHeic } from "./heic";
+import { BrokenImageError } from "./broken-image";
+import { decodeHeic } from "./heic";
 import { videoStill } from "./video";
 
 const TYPES: Record<string, string> = {

@@ -1,12 +1,5 @@
-# Local media / archives (never upload to Vercel)
-Photos-1-001.zip
-IMG_0983.jpg
-*.zip
-
-# Non-Next.js directories
-recap/
-services/
 docs/
-.openchamber/
-.freebuff/
-.commandcode/
+mobile/
+recap/
+roc-*/
+services/

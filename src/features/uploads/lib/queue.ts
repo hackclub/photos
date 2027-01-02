@@ -6,7 +6,7 @@ import { findDuplicates } from "@/features/uploads/actions";
 import { isHeic, mediaFileProblem } from "@/lib/media-files";
 import type { MediaItem } from "@/lib/media-types";
 import { plainError } from "@/lib/plain-error";
-import { BrokenImageError } from "./heic";
+import { BrokenImageError } from "./broken-image";
 import { createPace } from "./pace";
 import { type Prepared, prepare, typed } from "./prepare";
 import { isSmallDevice, retry, sendFile, UploadError } from "./transfer";

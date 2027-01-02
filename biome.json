@@ -9,13 +9,9 @@
     "ignoreUnknown": false,
     "includes": [
       "**",
-      "!**/.VSCodeCounter",
-      "!**/node_modules",
-      "!**/.next",
       "!roc-*",
       "!mobile",
       "!drizzle/meta",
-      "!public/maplibre",
       "!public/mediapipe"
     ]
   },

@@ -1,45 +1,22 @@
 # syntax=docker/dockerfile:1.7
-
 FROM oven/bun:1.4.5 AS base
 WORKDIR /app
-
-FROM base AS deps
-COPY package.json bun.lock ./
-RUN --mount=type=cache,target=/root/.bun/install/cache \
-    bun install --frozen-lockfile
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 
 FROM base AS builder
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
-
-ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
-
-RUN bun run build
-
-FROM oven/bun:1.4.5 AS runner
-WORKDIR /app
-
-ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
-ENV PORT=3000
-ENV HOSTNAME=0.0.0.0
-
-RUN groupadd --system --gid 1001 nodejs \
-  && useradd --system --uid 1001 --gid 1001 --create-home nextjs
-
-COPY --from=builder /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=builder --chown=nextjs:nodejs /app/drizzle ./drizzle
-COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
-COPY --chown=nextjs:nodejs package.json bun.lock ./
+COPY package.json bun.lock ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
-    bun install --production --frozen-lockfile
-COPY --chown=nextjs:nodejs docker-entrypoint.sh ./docker-entrypoint.sh
+    bun install --frozen-lockfile --production=false
+COPY . .
+RUN bun run build \
+  && bun build scripts/migrate.ts --target=bun --outfile=.next/standalone/migrate.js
 
-RUN chmod +x ./docker-entrypoint.sh
-
-USER nextjs
+FROM base
+ENV PORT=3000 HOSTNAME=0.0.0.0
+COPY --from=builder --chown=bun:bun /app/.next/standalone ./
+COPY --from=builder --chown=bun:bun /app/.next/static ./.next/static
+COPY --from=builder --chown=bun:bun /app/public ./public
+COPY --from=builder --chown=bun:bun /app/drizzle ./drizzle
+USER bun
 EXPOSE 3000
-ENTRYPOINT ["./docker-entrypoint.sh"]
+CMD ["sh", "-c", "bun migrate.js && exec bun server.js"]

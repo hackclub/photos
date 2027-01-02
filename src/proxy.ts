@@ -1,108 +1,56 @@
 import { jwtVerify } from "jose";
 import { type NextRequest, NextResponse } from "next/server";
+import { authSecret } from "@/server/auth/secret";
 
-const nextAuthSecret = process.env.NEXTAUTH_SECRET;
-const JWT_SECRET = new TextEncoder().encode(nextAuthSecret || "dev-insecure");
+const secret = new TextEncoder().encode(authSecret);
 
-const AUTH_REQUIRED_PATHS = [
-  "/admin",
-  "/api/data-export",
-  "/developer",
-  "/settings",
-  "/users",
-];
+const SIGNED_IN_ONLY = /^\/(admin|developer|settings|users)(\/|$)/;
+const READS = ["GET", "HEAD", "OPTIONS"];
 
-// Chat apps and search engines that build link previews. They never sign in,
-// so they would only ever see the sign-in page's preview.
-const LINK_PREVIEW_BOT =
-  /bot|crawler|spider|slackbot|slack-imgproxy|twitterbot|facebookexternalhit|facebot|discordbot|linkedinbot|whatsapp|telegram|skypeuripreview|embedly|pinterest|redditbot|mastodon|iframely|vkshare|quora link preview|applebot|google-inspectiontool/i;
-
-const MEDIA_BYPASS_PATHS = ["/assets", "/media"];
-
-function matchesPath(pathname: string, prefixes: string[]) {
-  return prefixes.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
-}
-
-function isApiPath(pathname: string) {
-  return pathname.startsWith("/api/");
-}
-
-function redirectToSignin(request: NextRequest) {
-  if (isApiPath(request.nextUrl.pathname)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const url = request.nextUrl.clone();
-  const callbackUrl = `${request.nextUrl.pathname}${request.nextUrl.search}`;
-  url.pathname = "/auth/signin";
-  url.search = "";
-  url.searchParams.set("callbackUrl", callbackUrl);
-  return NextResponse.redirect(url);
-}
+/** Chat apps and search engines that make link previews. They never sign in. */
+const PREVIEW_BOT =
+  /bot|crawler|spider|slack-imgproxy|facebookexternalhit|whatsapp|telegram|skypeuripreview|embedly|pinterest|mastodon|iframely|vkshare|quora link preview|google-inspectiontool/i;
 
 /**
  * SameSite=Lax lets other *.hackclub.com pages send your cookie, so ask the
  * browser where a request comes from. Scripts and Slack send neither header.
  */
-function fromElsewhere(request: NextRequest) {
+function isFromElsewhere({ headers }: NextRequest) {
   // Pages with no-referrer send "Origin: null", so this one goes first.
-  const site = request.headers.get("sec-fetch-site");
+  const site = headers.get("sec-fetch-site");
   if (site) return site !== "same-origin" && site !== "none";
-  const origin = request.headers.get("origin");
-  return Boolean(
-    origin && URL.parse(origin)?.host !== request.headers.get("host"),
-  );
+  const origin = headers.get("origin");
+  return Boolean(origin && URL.parse(origin)?.host !== headers.get("host"));
+}
+
+/** A quick look at the cookie. Pages check the account itself. */
+async function hasSession(request: NextRequest) {
+  const token = request.cookies.get("session")?.value;
+  if (!token) return false;
+  const verified = await jwtVerify(token, secret).catch(() => null);
+  return Boolean(verified?.payload.user);
 }
 
 export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-  if (matchesPath(pathname, MEDIA_BYPASS_PATHS)) {
-    return NextResponse.next();
-  }
-
-  // Profiles need a login, but their link preview must not: hand preview bots a
-  // page that only carries the preview tags.
+  const { pathname, search } = request.nextUrl;
   if (
-    matchesPath(pathname, ["/users"]) &&
-    LINK_PREVIEW_BOT.test(request.headers.get("user-agent") ?? "")
-  ) {
-    const url = request.nextUrl.clone();
-    url.pathname = `/preview${pathname}`;
-    return NextResponse.rewrite(url);
-  }
-
-  if (
-    !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
+    !READS.includes(request.method) &&
     request.cookies.has("session") &&
-    fromElsewhere(request)
+    isFromElsewhere(request)
   ) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    return Response.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const needsAuth = matchesPath(pathname, AUTH_REQUIRED_PATHS);
-
-  if (!needsAuth) {
-    return NextResponse.next();
+  // Profiles need a login, but their link preview must not.
+  const agent = request.headers.get("user-agent") ?? "";
+  if (pathname.startsWith("/users/") && PREVIEW_BOT.test(agent)) {
+    return NextResponse.rewrite(new URL(`/preview${pathname}`, request.url));
   }
 
-  const token = request.cookies.get("session")?.value;
-  if (!token) {
-    return redirectToSignin(request);
-  }
-
-  try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    const session = payload.user as { id?: string } | undefined;
-
-    if (!session) {
-      return redirectToSignin(request);
-    }
-
-    return NextResponse.next();
-  } catch (_error) {
-    return redirectToSignin(request);
+  if (SIGNED_IN_ONLY.test(pathname) && !(await hasSession(request))) {
+    const signIn = new URL("/auth/signin", request.url);
+    signIn.searchParams.set("callbackUrl", pathname + search);
+    return NextResponse.redirect(signIn);
   }
 }
 

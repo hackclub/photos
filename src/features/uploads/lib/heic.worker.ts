@@ -1,6 +1,8 @@
 import createLibheif from "libheif-js/libheif-wasm/libheif-bundle.mjs";
 import { MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS } from "@/lib/media-files";
-import { BrokenImageError, type Decoded, type HeicResponse } from "./heic";
+import { BrokenImageError } from "./broken-image";
+// Only the types: a worker that loads what starts it never finishes building.
+import type { Decoded, HeicResponse } from "./heic";
 
 async function decode(file: File): Promise<Decoded> {
   const { HeifDecoder } = await createLibheif();

@@ -1,11 +1,10 @@
+import { BrokenImageError } from "./broken-image";
+
 const TIMEOUT_MS = 90_000;
 
 export type Decoded = { blob: Blob; width: number; height: number };
 export type HeicResponse =
   { image: Decoded } | { error: string; broken: boolean };
-
-/** The photo itself is the problem, so trying again won't help. */
-export class BrokenImageError extends Error {}
 
 /** Most browsers can't show HEIC. A worker turns it into a JPEG, then goes. */
 export async function decodeHeic(file: File, signal: AbortSignal) {

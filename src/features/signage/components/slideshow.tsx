@@ -91,7 +91,12 @@ export function Slideshow({
         >
           {paused ? <IconPlayerPlayFilled /> : <IconPlayerPauseFilled />}
         </button>
-        <button type="button" onClick={next} title="Skip" className={CONTROL}>
+        <button
+          type="button"
+          onClick={() => setPhotos(next)}
+          title="Skip"
+          className={CONTROL}
+        >
           <IconPlayerSkipForwardFilled />
         </button>
         <Link href="/sign/random" title="Stop" className={CONTROL}>

@@ -1,50 +1,35 @@
+# What the app needs on your machine: `docker compose up -d`.
+# With `--profile app` it runs the app itself too.
 services:
-  web:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: hack-club-photos-web
-    restart: unless-stopped
-    mem_limit: ${WEB_MEMORY_LIMIT:-4g}
-    ports:
-      - "3000:3000"
-    env_file:
-      - .env
+  db:
+    image: postgres:17-alpine
     environment:
-      NODE_ENV: production
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      VISION_WORKER_URL: http://vision-worker:3100
-    depends_on:
-      - vision-worker
+      POSTGRES_USER: photos
+      POSTGRES_PASSWORD: photos
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "photos"]
+      interval: 5s
 
-  vision-worker:
-    platform: linux/amd64
-    build:
-      context: ./services/vision-worker
-      dockerfile: Dockerfile
-    container_name: hack-club-photos-vision
-    restart: unless-stopped
-    mem_limit: ${VISION_MEMORY_LIMIT:-8g}
-    env_file:
-      - .env
+  storage:
+    image: adobe/s3mock:latest
     environment:
-      NODE_ENV: production
-      PORT: 3100
-      REDIS_URL: ${VISION_REDIS_URL:-redis://vision-redis:6379}
-      VISION_WORKER_TOKEN: ${VISION_WORKER_TOKEN:?VISION_WORKER_TOKEN is required}
-      VISION_DATA_ENCRYPTION_KEY: ${VISION_DATA_ENCRYPTION_KEY:?VISION_DATA_ENCRYPTION_KEY is required}
-    volumes:
-      - vision-data:/app/data
-    depends_on:
-      - vision-redis
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: photos
+      COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: "true"
+      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /data
+    ports: ["127.0.0.1:9090:9090"]
+    volumes: [storage:/data]
 
-  vision-redis:
-    image: valkey/valkey:8-alpine
+  app:
+    profiles: [app]
+    build: .
     restart: unless-stopped
-    command: ["valkey-server", "--save", "60", "1", "--appendonly", "yes"]
-    volumes:
-      - vision-redis-data:/data
+    env_file: .env
+    ports: ["3000:3000"]
+    depends_on:
+      db: { condition: service_healthy }
 
 volumes:
-  vision-data:
-  vision-redis-data:
+  db:
+  storage:
