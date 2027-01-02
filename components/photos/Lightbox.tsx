@@ -13,6 +13,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -35,6 +36,7 @@ import {
   visibleLightboxIndices,
 } from "./lightbox-navigation";
 import { createLightboxTransition } from "./lightbox-transition";
+import { createLightboxZoom } from "./lightbox-zoom";
 import { PhotoInfoPanel } from "./PhotoInfoPanel";
 import { loadPhotoInfo } from "./photo-info";
 import { useLightboxRail } from "./useLightboxRail";
@@ -46,6 +48,8 @@ const PANEL_W = 380;
 const SHEET = 0.64;
 const SLIDE_MS = 340;
 const CLOSE_MS = 300;
+/** A flick has to go somewhere, or any quick touch would be one. */
+const FLICK = 24;
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 /** The further you carry a photo, the more it shrinks into your hand. */
 const inHand = (x: number, y: number) =>
@@ -157,34 +161,31 @@ export function Lightbox({
   /** A photo you've picked up also follows sideways, and swings a little. */
   const [held, setHeld] = useState({ x: 0, turn: 0 });
   const [animating, setAnimating] = useState(false);
-  const [zoom, setZoom] = useState({ s: 1, x: 0, y: 0 });
+  const [zoomed, setZoomed] = useState(false);
   const [likes, setLikes] = useState<
     Record<string, { liked: boolean; count: number }>
   >({});
   const [toast, setToast] = useState<string | null>(null);
   /** Nothing but the photo once the mouse has been still for a moment. */
   const [idle, setIdle] = useState(false);
+  const root = useRef<HTMLDivElement | null>(null);
   const stage = useRef<HTMLDivElement | null>(null);
   const entered = useRef(false);
 
   const [transition] = useState(createLightboxTransition);
   const [navigation] = useState(() => createLightboxNavigation(currentId));
+  const [zoom] = useState(createLightboxZoom);
   const ghostCallback = useRef(onGhost);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef({
-    mode: "none" as "none" | "swipe" | "close" | "pan" | "pinch",
+    /** "spent": what's left of a pinch. It does nothing until you let go. */
+    mode: "none" as "none" | "swipe" | "close" | "zoom" | "spent",
     startX: 0,
     startY: 0,
     startT: 0,
-    lastX: 0,
-    lastT: 0,
-    vx: 0,
-    startDist: 0,
-    startScale: 1,
-    startZoom: { s: 1, x: 0, y: 0 },
-    startMid: { x: 0, y: 0 },
     moved: false,
+    mouse: false,
   });
   const lastTap = useRef({ t: 0, x: 0, y: 0 });
 
@@ -282,6 +283,22 @@ export function Lightbox({
   const fitted = item
     ? fitRect(trueAspect(item), { x: 0, y: TOP, w: stageW, h: boxH })
     : null;
+  const fitW = fitted?.w ?? 1;
+  const fitH = fitted?.h ?? 1;
+  useLayoutEffect(() => {
+    zoom.listen(setZoomed);
+    zoom.fit(
+      {
+        w: fitW,
+        h: fitH,
+        boxW: stageW,
+        boxH,
+        cx: stageW / 2,
+        cy: TOP + boxH / 2,
+      },
+      reducedMotion,
+    );
+  }, [zoom, fitW, fitH, stageW, boxH, reducedMotion]);
   const lastFit = useRef({ open: panelOpen, fit: fitted });
   useLayoutEffect(() => {
     const before = lastFit.current;
@@ -296,10 +313,13 @@ export function Lightbox({
       { duration: SLIDE_MS, easing: EASE },
     );
   });
-  const togglePanel = useCallback((open?: boolean) => {
-    setZoom({ s: 1, x: 0, y: 0 });
-    setPanelOpen((now) => open ?? !now);
-  }, []);
+  const togglePanel = useCallback(
+    (open?: boolean) => {
+      zoom.reset();
+      setPanelOpen((now) => open ?? !now);
+    },
+    [zoom],
+  );
 
   // A phone keyboard covers the bottom of the page; sit on top of it.
   const [keyboard, setKeyboard] = useState(0);
@@ -370,15 +390,13 @@ export function Lightbox({
   }, []);
 
   // ---- helpers -----------------------------------------------------------
-  const resetZoom = useCallback(() => setZoom({ s: 1, x: 0, y: 0 }), []);
-
   useLayoutEffect(() => {
-    resetZoom();
+    zoom.reset();
     resetGestures();
     setAnimating(false);
     navigation.sync(currentId);
     transition.reset();
-  }, [currentId, resetZoom, resetGestures, transition, navigation]);
+  }, [currentId, zoom, resetGestures, transition, navigation]);
 
   const flashToast = useCallback(
     (message: string) => {
@@ -395,12 +413,17 @@ export function Lightbox({
     const token = transition.begin("closing");
     if (token === null) return;
     // Let go, and it carries on from your hand to its place on the wall.
+    const { s, x, y } = zoom.now;
+    // The stage scales around its own middle, the photo around a lower one.
+    const low = TOP + boxH / 2 - viewport.h / 2;
     const hand =
       dragY || held.x
         ? `translate(${held.x}px, ${dragY}px) rotate(${held.turn}deg) scale(${inHand(held.x, dragY)})`
-        : "none";
+        : s !== 1
+          ? `translate(${x}px, ${y + low * (1 - s)}px) scale(${s})`
+          : "none";
     resetGestures();
-    resetZoom();
+    zoom.reset();
     setAnimating(false);
     setPhase("closing");
     setBackdrop(0);
@@ -446,7 +469,9 @@ export function Lightbox({
   }, [
     transition,
     resetGestures,
-    resetZoom,
+    zoom,
+    boxH,
+    viewport.h,
     onClose,
     onGhost,
     reducedMotion,
@@ -482,7 +507,7 @@ export function Lightbox({
       // newer input cancels settling, not navigation.
       transition.reset();
       resetGestures();
-      resetZoom();
+      zoom.reset();
       setBackdrop(1);
       setAnimating(false);
       onChange(target);
@@ -495,7 +520,7 @@ export function Lightbox({
       onChange,
       transition,
       resetGestures,
-      resetZoom,
+      zoom,
       settle,
     ],
   );
@@ -661,46 +686,11 @@ export function Lightbox({
   };
 
   // ---- gestures ------------------------------------------------------------
-  const clampPan = useCallback(
-    (s: number, x: number, y: number) => {
-      if (!item) return { s, x, y };
-      const fitted = fitRect(trueAspect(item), {
-        x: 0,
-        y: 0,
-        w: stageW,
-        h: boxH,
-      });
-      const maxX = Math.max(0, (fitted.w * s - stageW) / 2);
-      const maxY = Math.max(0, (fitted.h * s - boxH) / 2);
-      return {
-        s,
-        x: Math.min(maxX, Math.max(-maxX, x)),
-        y: Math.min(maxY, Math.max(-maxY, y)),
-      };
-    },
-    [item, stageW, boxH],
-  );
-
-  const zoomAt = useCallback(
-    (nextScale: number, clientX: number, clientY: number, base = zoom) => {
-      const s = Math.min(6, Math.max(1, nextScale));
-      if (s === 1) {
-        setZoom({ s: 1, x: 0, y: 0 });
-        return;
-      }
-      // point relative to the stage centre
-      const px = clientX - stageW / 2;
-      const py = clientY - (TOP + boxH / 2);
-      const ratio = s / base.s;
-      setZoom(
-        clampPan(s, px - (px - base.x) * ratio, py - (py - base.y) * ratio),
-      );
-    },
-    [zoom, stageW, boxH, clampPan],
-  );
+  const isVideo = item?.mimeType.startsWith("video/") ?? false;
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("[data-no-gesture]")) return;
+    if (event.button !== 0) return;
     if (transition.phase === "closing" || transition.phase === "disposed")
       return;
     transition.reset();
@@ -711,25 +701,29 @@ export function Lightbox({
       y: event.clientY,
     });
     const g = gesture.current;
-    const now = performance.now();
-    if (pointers.current.size === 1) {
+    const fingers = [...pointers.current.values()];
+    if (fingers.length === 1) {
       g.mode = "none";
-      g.startX = g.lastX = event.clientX;
+      g.startX = event.clientX;
       g.startY = event.clientY;
-      g.startT = g.lastT = now;
-      g.vx = 0;
+      g.startT = performance.now();
       g.moved = false;
-      g.startZoom = zoom;
-    } else if (pointers.current.size === 2) {
-      const [a, b] = [...pointers.current.values()];
-      g.mode = "pinch";
-      g.startDist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-      g.startScale = zoom.s;
-      g.startZoom = zoom;
-      g.startMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      g.mouse = event.pointerType === "mouse";
+      // Catches it if it was still going.
+      if (zoom.zoomed) zoom.grab(fingers);
+      return;
+    }
+    // A second finger makes it a pinch, whatever the first one was up to.
+    if (g.mode === "swipe" || g.mode === "close") {
+      setAnimating(true);
       setOffset(0);
       setDragY(0);
+      setHeld({ x: 0, turn: 0 });
+      setBackdrop(1);
     }
+    g.moved = true;
+    g.mode = isVideo ? "spent" : "zoom";
+    if (!isVideo) zoom.grab(fingers);
   };
 
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -739,39 +733,18 @@ export function Lightbox({
     tracked.x = event.clientX;
     tracked.y = event.clientY;
     const g = gesture.current;
-    const now = performance.now();
-
-    if (g.mode === "pinch" && pointers.current.size >= 2) {
-      const [a, b] = [...pointers.current.values()];
-      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      const s = Math.min(6, Math.max(1, g.startScale * (dist / g.startDist)));
-      const ratio = s / g.startZoom.s;
-      const px = g.startMid.x - stageW / 2;
-      const py = g.startMid.y - (TOP + boxH / 2);
-      setZoom(
-        clampPan(
-          s,
-          px - (px - g.startZoom.x) * ratio + (mid.x - g.startMid.x),
-          py - (py - g.startZoom.y) * ratio + (mid.y - g.startMid.y),
-        ),
-      );
-      return;
-    }
-
+    const fingers = [...pointers.current.values()];
     const dx = event.clientX - g.startX;
     const dy = event.clientY - g.startY;
-    const dt = Math.max(1, now - g.lastT);
-    g.vx = (event.clientX - g.lastX) / dt;
-    g.lastX = event.clientX;
-    g.lastT = now;
     if (Math.abs(dx) > 6 || Math.abs(dy) > 6) g.moved = true;
 
-    if (zoom.s > 1) {
-      if (g.mode === "none" && g.moved) g.mode = "pan";
-      if (g.mode === "pan") {
-        setZoom(clampPan(zoom.s, g.startZoom.x + dx, g.startZoom.y + dy));
-      }
+    if (g.mode === "none" && g.moved && zoom.zoomed) {
+      g.mode = "zoom";
+      // From here, so it doesn't skip the bit that told us.
+      zoom.grab(fingers);
+    }
+    if (g.mode === "zoom") {
+      zoom.drag(fingers, performance.now());
       return;
     }
     if (g.mode === "none" && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
@@ -795,36 +768,52 @@ export function Lightbox({
     const g = gesture.current;
     const wasTracked = pointers.current.delete(event.pointerId);
     if (!wasTracked) return;
-    if (pointers.current.size > 0) return;
+    const left = [...pointers.current.values()];
+    if (left.length > 0) {
+      if (g.mode !== "zoom") return;
+      // The finger that stays keeps hold of a zoomed photo. If it isn't zoomed
+      // any more, that finger must not turn into a swipe.
+      if (zoom.zoomed) {
+        zoom.grab(left);
+      } else {
+        g.mode = "spent";
+        zoom.settle();
+      }
+      return;
+    }
     const dx = event.clientX - g.startX;
     const dy = event.clientY - g.startY;
     const dt = Math.max(1, performance.now() - g.startT);
 
     if (g.mode === "swipe") {
-      const fast = Math.abs(dx) / dt > 0.45;
-      if ((Math.abs(dx) > stageW * 0.22 || fast) && dx !== 0) {
+      const fast = Math.abs(dx) > FLICK && Math.abs(dx) / dt > 0.45;
+      if (Math.abs(dx) > stageW * 0.22 || fast) {
         commit(dx < 0 ? 1 : -1);
       } else {
         settle();
       }
     } else if (g.mode === "close") {
-      if (Math.abs(dy) > 110 || Math.abs(dy) / dt > 0.6) {
+      const fast = Math.abs(dy) > FLICK && Math.abs(dy) / dt > 0.6;
+      if (Math.abs(dy) > 110 || fast) {
         requestClose();
       } else {
         settle();
       }
-    } else if (g.mode === "pinch") {
-      if (zoom.s < 1.05) resetZoom();
-    } else if (!g.moved && event.pointerType !== "mouse") {
+    } else if (g.mode === "zoom") {
+      zoom.drop(performance.now());
+    } else if (g.mode === "none" && !g.moved) {
       const now = performance.now();
       const tap = lastTap.current;
       if (
+        !g.mouse &&
+        !isVideo &&
         now - tap.t < 300 &&
         Math.hypot(event.clientX - tap.x, event.clientY - tap.y) < 30
       ) {
-        zoomAt(zoom.s > 1 ? 1 : 2.5, event.clientX, event.clientY);
+        zoom.toggle(event.clientX, event.clientY);
         lastTap.current = { t: 0, x: 0, y: 0 };
       } else {
+        if (zoom.zoomed) zoom.settle();
         lastTap.current = { t: now, x: event.clientX, y: event.clientY };
       }
     }
@@ -835,32 +824,72 @@ export function Lightbox({
   const onPointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!pointers.current.has(event.pointerId)) return;
     resetGestures();
+    zoom.settle();
     if (transition.phase === "open") settle();
   };
 
-  const onWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    if ((event.target as HTMLElement).closest("[data-no-gesture]")) return;
-    if (
-      !item ||
-      item.mimeType.startsWith("video/") ||
-      transition.phase !== "open"
-    )
+  // The browser answers a trackpad pinch by zooming the whole page, and a
+  // sideways scroll by leaving it. Only a listener that isn't passive can say
+  // no, and React's are.
+  const mayZoom = (target: EventTarget | null) =>
+    !isVideo &&
+    pointers.current.size === 0 &&
+    transition.phase !== "closing" &&
+    transition.phase !== "disposed" &&
+    !sheet.current?.contains(target as Node);
+  const onWheel = useEffectEvent((event: WheelEvent) => {
+    const onStage = stage.current?.contains(event.target as Node);
+    // Menus and details still scroll.
+    if (!event.ctrlKey && !onStage) return;
+    event.preventDefault();
+    if (mayZoom(event.target)) zoom.wheel(event);
+  });
+  // Safari has its own events for it. On an iPhone they come on top of the
+  // touches, which are dealt with already.
+  const safariScale = useRef(1);
+  const onSafariPinch = useEffectEvent((event: Event) => {
+    event.preventDefault();
+    const { scale, clientX, clientY } = event as Event & {
+      scale: number;
+      clientX: number;
+      clientY: number;
+    };
+    if (event.type === "gesturestart") {
+      safariScale.current = 1;
       return;
-    const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0025));
-    zoomAt(zoom.s * factor, event.clientX, event.clientY);
-  };
+    }
+    if (!mayZoom(event.target) || !(scale > 0)) return;
+    zoom.squeeze(scale / safariScale.current, clientX, clientY);
+    safariScale.current = scale;
+  });
+  const here = Boolean(item);
+  useEffect(() => {
+    const node = root.current;
+    if (!here || !node) return;
+    const wheel = (event: WheelEvent) => onWheel(event);
+    const pinch = (event: Event) => onSafariPinch(event);
+    node.addEventListener("wheel", wheel, { passive: false });
+    node.addEventListener("gesturestart", pinch, { passive: false });
+    node.addEventListener("gesturechange", pinch, { passive: false });
+    return () => {
+      node.removeEventListener("wheel", wheel);
+      node.removeEventListener("gesturestart", pinch);
+      node.removeEventListener("gesturechange", pinch);
+    };
+  }, [here]);
 
   if (!item || typeof document === "undefined") return null;
 
   const like = currentLike ?? { liked: false, count: item.likeCount ?? 0 };
   const chromeVisible =
-    phase === "open" && zoom.s === 1 && dragY === 0 && (!idle || panelOpen);
+    phase === "open" && !zoomed && dragY === 0 && (!idle || panelOpen);
   const date = mediaDate(item);
   const day = dayFormat.format(date);
   const subtitle = [item.event?.name, day].filter(Boolean).join(" · ");
 
   return createPortal(
     <div
+      ref={root}
       className="fixed inset-0 z-[100] select-none calm:[&_*]:!transition-none"
       role="dialog"
       aria-modal="true"
@@ -883,20 +912,20 @@ export function Lightbox({
           width: stageW,
           // Its place on the wall can be where the details were: fly over them.
           ...(phase === "closing" ? { overflow: "visible", zIndex: 50 } : null),
-          cursor: zoom.s > 1 ? "grab" : idle && !panelOpen ? "none" : "default",
+          cursor: zoomed ? "grab" : idle && !panelOpen ? "none" : "default",
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
         onLostPointerCapture={onPointerCancel}
-        onWheel={onWheel}
         onDoubleClick={(event) => {
           if ((event.target as HTMLElement).closest("[data-no-gesture]"))
             return;
-          if (item.mimeType.startsWith("video/")) return;
+          // Phones send this for a double tap too, which is done by now.
+          if (isVideo || !gesture.current.mouse) return;
           if (transition.phase !== "open") return;
-          zoomAt(zoom.s > 1 ? 1 : 2.5, event.clientX, event.clientY);
+          zoom.toggle(event.clientX, event.clientY);
         }}
       >
         <Slides
@@ -909,7 +938,7 @@ export function Lightbox({
           offset={offset}
           held={held}
           dragY={dragY}
-          zoom={zoom}
+          zoomRef={zoom.attach}
           width={stageW}
           height={boxH}
           animating={animating}
@@ -920,7 +949,7 @@ export function Lightbox({
       {/* top bar */}
       <div
         data-no-gesture
-        className="viewer-bar absolute left-0 top-0 z-30 flex h-14 items-center gap-1 px-2 text-white transition-opacity duration-200 sm:px-3"
+        className="viewer-bar absolute left-0 top-0 z-30 flex h-14 touch-none items-center gap-1 px-2 text-white transition-opacity duration-200 sm:px-3"
         style={{
           width: stageW,
           opacity: chromeVisible ? 1 : 0,
@@ -1016,7 +1045,7 @@ export function Lightbox({
         aria-label="About this photo"
         aria-hidden={!panelShown}
         className={cn(
-          "absolute z-40 select-text bg-surface text-ink",
+          "absolute z-40 touch-pan-x touch-pan-y select-text bg-surface text-ink",
           isMobile
             ? "inset-x-0 rounded-t-[28px]"
             : "inset-y-0 right-0 will-change-transform",
@@ -1069,7 +1098,7 @@ function Slides({
   offset,
   held,
   dragY,
-  zoom,
+  zoomRef,
   width,
   height,
   animating,
@@ -1085,7 +1114,8 @@ function Slides({
   offset: number;
   held: { x: number; turn: number };
   dragY: number;
-  zoom: { s: number; x: number; y: number };
+  /** Zooming happens on the element itself, without drawing any of this. */
+  zoomRef: (node: HTMLDivElement | null) => void;
   width: number;
   height: number;
   animating: boolean;
@@ -1124,7 +1154,7 @@ function Slides({
         animating={animating}
         duration={duration}
         loadDisplay={constrained ? active : Math.abs(at - index) <= 1}
-        zoom={active ? zoom : undefined}
+        zoomRef={active ? zoomRef : undefined}
       />
     );
   });
@@ -1211,7 +1241,7 @@ function Slide({
   animating,
   duration,
   loadDisplay,
-  zoom,
+  zoomRef,
 }: {
   item: MediaItem;
   active: boolean;
@@ -1227,7 +1257,7 @@ function Slide({
   animating: boolean;
   duration: number;
   loadDisplay: boolean;
-  zoom?: { s: number; x: number; y: number };
+  zoomRef?: (node: HTMLDivElement | null) => void;
 }) {
   const constrained = useConstrainedImages();
   const isVideo = item.mimeType.startsWith("video/");
@@ -1271,10 +1301,6 @@ function Slide({
     };
   }, [display, failed, loadDisplay]);
 
-  const transform = zoom
-    ? `translate3d(${zoom.x}px, ${zoom.y}px, 0) scale(${zoom.s})`
-    : undefined;
-
   return (
     <div
       className="absolute left-0 flex items-center justify-center"
@@ -1309,14 +1335,7 @@ function Slide({
           />
         )
       ) : (
-        <div
-          className="relative size-full"
-          style={{
-            transform,
-            transformOrigin: "center",
-            transition: "none",
-          }}
-        >
+        <div ref={zoomRef} className="relative size-full">
           {!displayReady && item.blurDataURL ? (
             <img
               src={item.blurDataURL}
