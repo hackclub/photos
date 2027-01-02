@@ -3,7 +3,7 @@
 import type { Jiggle } from "@/components/motion/jiggle";
 import { setJiggle } from "@/components/motion/jiggle";
 import { useDeviceCalm, usePickedJiggle } from "@/components/motion/use-jiggle";
-import { Segmented } from "./kit";
+import { Segmented } from "./segmented";
 
 const OPTIONS: { value: Jiggle; label: string; hint: string }[] = [
   { value: "none", label: "None", hint: "Nothing moves." },

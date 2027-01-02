@@ -57,7 +57,7 @@ let parted: Point | null = null;
 let pulled = 0;
 
 const clamp = (value: number, low: number, high: number) =>
-  value < low ? low : value > high ? high : value;
+  value < low ? low : Math.min(value, high);
 
 function wake() {
   if (frame || typeof window === "undefined") return;

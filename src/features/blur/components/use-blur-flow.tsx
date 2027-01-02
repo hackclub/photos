@@ -2,62 +2,57 @@
 
 import { IconX } from "@tabler/icons-react";
 import dynamic from "next/dynamic";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
-import { Button, IconButton } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/loading-spinner";
+import { useState } from "react";
+import { Button, IconButton } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Problem } from "@/components/ui/field";
 import { notify } from "@/components/ui/notify";
-import { submitFaceBlurRequests } from "@/features/blur/actions";
+import { EmptyState } from "@/components/ui/page";
+import { requestFaceBlur } from "@/features/blur/actions";
 import {
   type BlurDrafts,
-  type BlurRect,
   canBlur,
+  SENT,
   sendBlurs,
 } from "@/features/blur/drafts";
-import IncludesMeDrawer from "@/features/faces/components/includes-me-drawer";
-import { cn } from "@/lib/cn";
+import type { FoundMe } from "@/features/faces/components/includes-me-drawer";
+import type { PickMode } from "@/features/gallery/components/photo-library";
+import { useAction } from "@/hooks/use-action";
 import type { MediaItem } from "@/lib/media-types";
-import { plainError } from "@/lib/plain-error";
 
 const loadEditor = () => import("./blur-editor");
-const BlurEditor = dynamic(loadEditor, { ssr: false });
+const BlurEditor = dynamic(
+  () => loadEditor().then((module) => module.BlurEditor),
+  { ssr: false },
+);
+const IncludesMeDrawer = dynamic(
+  () =>
+    import("@/features/faces/components/includes-me-drawer").then(
+      (module) => module.IncludesMeDrawer,
+    ),
+  { ssr: false },
+);
 
-type FaceMatch = {
-  detectionId: string;
-  mediaId: string;
-  similarity: number;
-  region: BlurRect;
-};
-
-type Step = "idle" | "scan" | "faces" | "manual";
+type Step = "idle" | "scan" | "manual";
 
 /**
  * "Blur me": find yourself with your face, or tap the photos you're in and
  * blur them by hand. Either way an admin looks at it before it goes live.
  */
-export function useBlurFlow({
-  eventId,
-  signedIn,
-}: {
-  eventId: string;
-  signedIn: boolean;
-}) {
+export function useBlurFlow(eventId: string) {
   const [step, setStep] = useState<Step>("idle");
   const [drafts, setDrafts] = useState<BlurDrafts>({});
+  const [found, setFound] = useState<FoundMe | null>(null);
   const [editing, setEditing] = useState<{
     items: MediaItem[];
     id: string;
   } | null>(null);
-  const [matches, setMatches] = useState<FaceMatch[]>([]);
-  const [scanId, setScanId] = useState<string | null>(null);
+  const marked = new Set(Object.keys(drafts));
 
-  const start = useCallback(() => {
-    if (!signedIn) return;
+  const start = () => {
     void loadEditor();
-    setStep(Object.keys(drafts).length > 0 ? "manual" : "scan");
-  }, [signedIn, drafts]);
-
-  const marked = useMemo(() => new Set(Object.keys(drafts)), [drafts]);
-
+    setStep(marked.size > 0 ? "manual" : "scan");
+  };
   const send = async (all: BlurDrafts) => {
     setEditing(null);
     setDrafts({});
@@ -67,50 +62,38 @@ export function useBlurFlow({
     setDrafts(all);
     setStep("manual");
   };
-
-  const pickMode =
+  const pickMode: PickMode | undefined =
     step === "manual"
       ? {
           marked,
-          onPick: (item: MediaItem, all: MediaItem[]) => {
-            if (canBlur(item)) {
-              setEditing({ items: all.filter(canBlur), id: item.id });
-            } else notify("We can only blur photos, not videos.");
-          },
+          onPick: (item, all) =>
+            canBlur(item)
+              ? setEditing({ items: all.filter(canBlur), id: item.id })
+              : notify("We can only blur photos, not videos."),
         }
       : undefined;
 
-  const overlays: ReactNode = (
+  const overlays = (
     <>
-      {signedIn ? (
+      {step === "scan" ? (
         <IncludesMeDrawer
           eventId={eventId}
-          open={step === "scan"}
           mode="blur"
           onClose={() => setStep("idle")}
           onManual={() => setStep("manual")}
-          onApply={(found, id) => {
-            setMatches(found);
-            setScanId(id);
-            setStep("faces");
+          onApply={(result) => {
+            setStep("idle");
+            setFound(result);
           }}
         />
       ) : null}
-
-      {step === "faces" && scanId ? (
+      {found ? (
         <FaceReview
           eventId={eventId}
-          scanId={scanId}
-          matches={matches}
-          onClose={() => setStep("idle")}
-          onSent={() => {
-            setStep("idle");
-            setMatches([]);
-            notify("Sent! An admin will look at it.");
-          }}
+          found={found}
+          onClose={() => setFound(null)}
         />
       ) : null}
-
       {step === "manual" && !editing ? (
         <div
           data-selection-dock
@@ -135,7 +118,6 @@ export function useBlurFlow({
           </div>
         </div>
       ) : null}
-
       {editing ? (
         <BlurEditor
           items={editing.items}
@@ -150,181 +132,96 @@ export function useBlurFlow({
       ) : null}
     </>
   );
-
   return { start, pickMode, overlays };
 }
 
-function Sheet({
-  title,
-  subtitle,
-  onClose,
-  children,
-  footer,
-}: {
-  title: string;
-  subtitle?: string;
-  onClose: () => void;
-  children: ReactNode;
-  footer: ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center sm:p-6">
-      <button
-        type="button"
-        aria-label="Close"
-        className="scrim absolute inset-0 bg-black/75"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="relative flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-[28px] bg-surface sheet sm:rounded-[28px]"
-      >
-        <div className="flex shrink-0 items-start justify-between gap-4 px-5 pb-2 pt-4">
-          <div>
-            <h2 className="lettering text-2xl leading-tight text-ink">
-              {title}
-            </h2>
-            {subtitle ? (
-              <p className="mt-0.5 text-sm text-ink-2">{subtitle}</p>
-            ) : null}
-          </div>
-          <IconButton label="Close" onClick={onClose} className="-mr-2">
-            <IconX size={18} stroke={1.5} />
-          </IconButton>
-        </div>
-        <div className="overflow-y-auto p-5">{children}</div>
-        <div className="shrink-0 px-5 py-4">{footer}</div>
-      </div>
-    </div>
-  );
-}
-
+/** The photos we think you're in. You say which ones are right. */
 function FaceReview({
   eventId,
-  scanId,
-  matches,
+  found,
   onClose,
-  onSent,
 }: {
   eventId: string;
-  scanId: string;
-  matches: FaceMatch[];
+  found: FoundMe;
   onClose: () => void;
-  onSent: () => void;
 }) {
-  const { rows, faceCount } = useMemo(() => {
-    const best = new Map<string, FaceMatch>();
-    const counts = new Map<string, number>();
-    for (const match of matches) {
-      counts.set(match.mediaId, (counts.get(match.mediaId) ?? 0) + 1);
-      const current = best.get(match.mediaId);
-      if (!current || match.similarity > current.similarity) {
-        best.set(match.mediaId, match);
-      }
-    }
-    return { rows: [...best.values()], faceCount: counts };
-  }, [matches]);
-  const [selected, setSelected] = useState(
-    () => new Set(rows.map((row) => row.detectionId)),
+  const photos = [
+    ...Map.groupBy(found.faces, (face) => face.mediaId).values(),
+  ].map((faces) => ({
+    face: faces.reduce((best, one) =>
+      one.similarity > best.similarity ? one : best,
+    ),
+    isCrowded: faces.length > 1,
+  }));
+  const [picked, setPicked] = useState(
+    () => new Set(photos.map(({ face }) => face.detectionId)),
   );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await submitFaceBlurRequests({
-        eventId,
-        scanId,
-        detectionIds: [...selected],
-      });
-      if (result.success) onSent();
-      else setError(plainError(result.error));
-    } catch {
-      setError("That didn't send. Try again?");
-    } finally {
-      setBusy(false);
-    }
+  const [send, { pending, error }] = useAction(requestFaceBlur, {
+    onSuccess: () => {
+      notify(SENT);
+      onClose();
+    },
+  });
+  const toggle = (id: string) => {
+    const next = new Set(picked);
+    if (!next.delete(id)) next.add(id);
+    setPicked(next);
   };
-
   return (
-    <Sheet
+    <Dialog
       title="Is this you?"
-      subtitle="We get it wrong sometimes. Tap the ones that aren't you."
+      size="lg"
       onClose={onClose}
+      locked={pending}
       footer={
-        <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 text-[13px] text-ink-2">
-            {error ? (
-              <span className="text-danger">{error}</span>
-            ) : (
-              "We'll ask about new photos of you in here too."
-            )}
+        <>
+          <p className="min-w-0 flex-1 text-[13px] text-ink-2">
+            We'll ask about new photos of you in here too.
           </p>
           <Button
             variant="primary"
-            disabled={busy || selected.size === 0}
-            onClick={submit}
+            disabled={picked.size === 0}
+            pending={pending && "Sending"}
+            onClick={() => send(eventId, found.scanId, [...picked])}
           >
-            {busy ? (
-              <LoadingSpinner size="sm" label="Sending" />
-            ) : (
-              `Blur me in ${selected.size}`
-            )}
+            Blur me in {picked.size}
           </Button>
-        </div>
+        </>
       }
     >
-      {rows.length === 0 ? (
-        <div className="py-16 text-center">
-          <p className="text-sm font-medium text-ink">Didn't find you</p>
-          <p className="mt-1 text-sm text-ink-3">
-            We might still be looking. Try again in a bit.
-          </p>
-        </div>
+      <p className="mb-4 text-sm">
+        We get it wrong sometimes. Tap the ones that aren't you.
+      </p>
+      <Problem className="mb-4">{error}</Problem>
+      {photos.length === 0 ? (
+        <EmptyState
+          title="Didn't find you"
+          description="We might still be looking. Try again in a bit."
+        />
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-          {rows.map((match, at) => {
-            const checked = selected.has(match.detectionId);
-            const multiple = (faceCount.get(match.mediaId) ?? 0) > 1;
-            const cx = (match.region.x + match.region.width / 2) * 100;
-            const cy = (match.region.y + match.region.height / 2) * 100;
+          {photos.map(({ face, isCrowded }, index) => {
+            const { x, y, width, height } = face.region;
+            const middle = `${(x + width / 2) * 100}% ${(y + height / 2) * 100}%`;
             return (
-              <li key={match.detectionId}>
+              <li key={face.detectionId}>
                 <button
                   type="button"
-                  aria-label={`Photo ${at + 1}, blur me in it`}
-                  aria-pressed={checked}
-                  onClick={() =>
-                    setSelected((current) => {
-                      const next = new Set(current);
-                      if (checked) next.delete(match.detectionId);
-                      else next.add(match.detectionId);
-                      return next;
-                    })
-                  }
-                  className={cn(
-                    "relative block aspect-square w-full overflow-hidden rounded-lg transition-[transform,opacity] duration-300 ease-spring jiggly:active:scale-95",
-                    checked ? "" : "rotate-3 scale-90 opacity-35",
-                  )}
-                >
-                  <span
-                    className="absolute inset-0 bg-raised bg-no-repeat"
-                    style={{
-                      backgroundImage: `url(/media/${match.mediaId}/thumbnail?size=sm)`,
-                      backgroundPosition: multiple ? "center" : `${cx}% ${cy}%`,
-                      backgroundSize: multiple ? "cover" : "240%",
-                    }}
-                  />
-                </button>
+                  aria-label={`Photo ${index + 1}, blur me in it`}
+                  aria-pressed={picked.has(face.detectionId)}
+                  onClick={() => toggle(face.detectionId)}
+                  className="block aspect-square w-full rotate-3 scale-90 rounded-lg bg-raised bg-no-repeat opacity-35 transition-[transform,opacity] duration-300 ease-spring aria-pressed:rotate-0 aria-pressed:scale-100 aria-pressed:opacity-100 jiggly:active:scale-95"
+                  style={{
+                    backgroundImage: `url(/media/${face.mediaId}/thumbnail?size=sm)`,
+                    backgroundPosition: isCrowded ? "center" : middle,
+                    backgroundSize: isCrowded ? "cover" : "240%",
+                  }}
+                />
               </li>
             );
           })}
         </ul>
       )}
-    </Sheet>
+    </Dialog>
   );
 }

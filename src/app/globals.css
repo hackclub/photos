@@ -108,6 +108,8 @@
 
 html {
   background: var(--background);
+  /* So that nothing moves over when a dialog stops the page from scrolling. */
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -323,6 +325,56 @@ textarea {
   from {
     opacity: 0;
     transform: translateY(-14px) rotate(-2deg);
+  }
+}
+
+/* Native dialogs fill the screen, so that pressing next to the panel counts as
+   pressing the dialog itself. */
+.modal {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  justify-content: center;
+  overflow: hidden;
+  background: none;
+  color: inherit;
+}
+.modal:focus {
+  outline: none;
+}
+.modal[open] {
+  display: flex;
+}
+.modal::backdrop {
+  background: rgb(0 0 0 / 0.75);
+  animation: scrim-in 160ms ease-out backwards;
+}
+html:has(dialog:modal) {
+  overflow: hidden;
+}
+
+/* Menus and suggestions hang from whatever opened them, and go above it when
+   there's no room below. */
+.popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow-y: auto;
+  max-height: calc(100dvh - 6rem);
+  color: inherit;
+  transform-origin: top;
+}
+@supports (position-area: bottom) {
+  .popover {
+    position-area: bottom span-right;
+    position-try-fallbacks:
+      bottom span-left,
+      top span-right,
+      top span-left;
+    margin: 0.5rem 0;
   }
 }
 
@@ -1305,7 +1357,9 @@ body:has([data-selection-dock]) .tab-bar {
 }
 .notice {
   position: fixed;
+  inset: auto;
   left: 50%;
+  margin: 0;
   bottom: calc(5.5rem + var(--safe-bottom));
   z-index: 100;
   width: max-content;

@@ -1,10 +1,16 @@
 "use client";
 
 import { IconMapPinFilled } from "@tabler/icons-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { still } from "@/components/motion/flights";
 import type { TinyMapRequest } from "@/features/map/lib/tiny-map";
 import { cn } from "@/lib/cn";
+
+const CREDITS = [
+  ["OpenStreetMap", "https://www.openstreetmap.org/copyright"],
+  ["OpenMapTiles", "https://www.openmaptiles.org/"],
+  ["OpenFreeMap", "https://openfreemap.org"],
+];
 
 let worker: Worker | null = null;
 let broken = false;
@@ -53,15 +59,18 @@ let count = 0;
  * A small map with a pin in the middle. Give it another place and the map
  * slides over from that direction. Fills its (positioned) parent.
  */
-export default function TinyMap({
+export function TinyMap({
   lat,
   lng,
   zoom = 11.5,
+  delay = 0,
   className,
 }: {
   lat: number;
   lng: number;
   zoom?: number;
+  /** Wait this long with the first one, for something else to finish moving. */
+  delay?: number;
   className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -137,13 +146,13 @@ export default function TinyMap({
           )
           .finished.then(clear, clear);
       },
-      last.current ? 120 : 0,
+      last.current ? 120 : delay,
     );
     return () => {
       stale = true;
       clearTimeout(timer);
     };
-  }, [lat, lng, zoom, size]);
+  }, [lat, lng, zoom, size, delay]);
 
   return (
     <div
@@ -163,32 +172,19 @@ export default function TinyMap({
       ) : null}
       <p className="absolute bottom-0 right-0 z-[2] px-2 py-1 text-[10px] leading-none text-ink-3">
         ©{" "}
-        <a
-          href="https://www.openstreetmap.org/copyright"
-          target="_blank"
-          rel="noreferrer"
-          className="hover:text-ink"
-        >
-          OpenStreetMap
-        </a>
-        ,{" "}
-        <a
-          href="https://www.openmaptiles.org/"
-          target="_blank"
-          rel="noreferrer"
-          className="hover:text-ink"
-        >
-          OpenMapTiles
-        </a>
-        ,{" "}
-        <a
-          href="https://openfreemap.org"
-          target="_blank"
-          rel="noreferrer"
-          className="hover:text-ink"
-        >
-          OpenFreeMap
-        </a>
+        {CREDITS.map(([name, href], index) => (
+          <Fragment key={name}>
+            {index > 0 ? ", " : null}
+            <a
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-ink"
+            >
+              {name}
+            </a>
+          </Fragment>
+        ))}
       </p>
     </div>
   );

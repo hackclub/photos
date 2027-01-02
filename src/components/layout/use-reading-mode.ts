@@ -27,8 +27,8 @@ export function useReadingMode() {
       root.toggleAttribute("data-reading", next);
     };
     const onScroll = () => {
-      // The viewer locks the page; whatever scrolls then isn't the reader.
-      if (document.body.style.overflow === "hidden") return;
+      // With a dialog open, whatever scrolls isn't the reader.
+      if (document.querySelector("dialog:modal")) return;
       const now = Math.max(0, window.scrollY);
       // Resizing photos scrolls to keep your place; that isn't reading either.
       if (root.dataset.resizing !== undefined) {

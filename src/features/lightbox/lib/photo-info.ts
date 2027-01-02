@@ -1,94 +1,65 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import type { PublicUser } from "@/lib/user-display";
+import type { PhotoComment, PhotoInfo } from "@/features/lightbox/queries";
+import { query } from "@/lib/query";
 
-export type PhotoComment = {
-  id: string;
-  content: string;
-  createdAt: string;
-  user: PublicUser;
-  likeCount: number;
-  hasLiked: boolean;
-  replies: PhotoComment[];
+export type { PhotoInfo };
+export type Comment = Omit<PhotoComment, "replies"> & {
+  replies: Comment[];
   /** Stays the same when the server gives it its real id. */
   key?: string;
   /** On its way to the server. */
   sending?: boolean;
 };
+export type Info = Omit<PhotoInfo, "comments"> & { comments: Comment[] };
 
-export type PhotoInfo = {
-  liked: boolean;
-  likeCount: number;
-  camera: string | null;
-  lens: string | null;
-  /** Aperture and friends, when the camera wrote them down. */
-  settings: { label: string; value: string }[];
-  lat: number | null;
-  lng: number | null;
-  people: PublicUser[];
-  /** Faces we think we know. */
-  suggestions: { id: string; user: PublicUser; canConfirm: boolean }[];
-  /** People in the same album. */
-  around: PublicUser[];
-  comments: PhotoComment[];
-};
-
-const FRESH = 30_000;
+const FRESH_MS = 30_000;
 const KEEP = 80;
-const known = new Map<string, { info: PhotoInfo; at: number }>();
+const known = new Map<string, { info: Info; at: number }>();
 const asking = new Map<string, Promise<void>>();
 const listeners = new Set<() => void>();
-const tell = () => {
-  for (const listener of listeners) listener();
-};
+
+function remember(id: string, info: Info, at = Date.now()) {
+  known.delete(id);
+  known.set(id, { info, at });
+  const [oldest] = known.keys();
+  if (known.size > KEEP) known.delete(oldest);
+  for (const tell of listeners) tell();
+}
 
 /** Gets it ready, unless we just had it. */
 export function loadPhotoInfo(id: string, again = false) {
   const have = known.get(id);
-  if (!again && have && Date.now() - have.at < FRESH) return Promise.resolve();
-  const running = asking.get(id);
-  if (running) return running;
-  const work = fetch(`/api/photo/${id}`)
-    .then(async (response) => {
-      if (!response.ok) return;
-      known.delete(id);
-      known.set(id, { info: await response.json(), at: Date.now() });
-      if (known.size > KEEP) known.delete(known.keys().next().value as string);
-      tell();
-    })
+  if (!again && have && Date.now() - have.at < FRESH_MS) return;
+  if (asking.has(id)) return;
+  const work = query("photoInfo", id)
+    .then((info) => remember(id, info))
     .catch(() => {})
     .finally(() => asking.delete(id));
   asking.set(id, work);
-  return work;
 }
 
 /** Show a change right away. */
-export function changePhotoInfo(
-  id: string,
-  change: (info: PhotoInfo) => PhotoInfo,
-) {
+export function changePhotoInfo(id: string, change: (info: Info) => Info) {
   const have = known.get(id);
-  if (!have) return;
-  known.set(id, { ...have, info: change(have.info) });
-  tell();
+  if (have) remember(id, change(have.info), have.at);
 }
+
+const subscribe = (tell: () => void) => {
+  listeners.add(tell);
+  return () => void listeners.delete(tell);
+};
 
 export function usePhotoInfo(id: string) {
   const info = useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+    subscribe,
     () => known.get(id)?.info ?? null,
     () => null,
   );
   useEffect(() => {
     // Racing past photos shouldn't ask about every one of them.
-    const timer = setTimeout(
-      () => void loadPhotoInfo(id),
-      known.has(id) ? 0 : 90,
-    );
+    const timer = setTimeout(() => loadPhotoInfo(id), known.has(id) ? 0 : 90);
     return () => clearTimeout(timer);
   }, [id]);
   return info;

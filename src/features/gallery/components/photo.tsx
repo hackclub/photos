@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useConstrainedImages } from "@/components/layout/image-budget-provider";
+import { useConstrainedImages } from "@/components/layout/image-budget";
 import { cn } from "@/lib/cn";
 
 /**

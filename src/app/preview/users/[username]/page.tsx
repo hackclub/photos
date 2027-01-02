@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { userOgMetadata } from "@/server/og/photo-metadata";
+import { userMetadata } from "@/features/og/metadata";
 
 // Served to link-preview crawlers instead of the signed-in-only profile page
 // (see proxy.ts). It carries the preview tags and nothing else: no profile
@@ -14,7 +14,7 @@ export async function generateMetadata({
   const { username } = await params;
   const { photo } = await searchParams;
   return {
-    ...(await userOgMetadata(username, photo)),
+    ...(await userMetadata(username, photo)),
     robots: { index: false },
   };
 }

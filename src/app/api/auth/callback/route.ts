@@ -48,7 +48,7 @@ async function finishSignIn(code: string, callbackUrl: string) {
     if (account.deletedAt) return failed("account_deleted");
     user = await updateAccount(account, identity);
   }
-  if (user.isBanned) return "/banned";
+  if (user.isBanned) return "/";
   await createSession(user.id);
   return user.handle ? callbackUrl : "/onboarding";
 }

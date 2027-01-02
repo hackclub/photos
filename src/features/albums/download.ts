@@ -3,16 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { notify } from "@/components/ui/notify";
 import { plainError } from "@/lib/plain-error";
-
-/** The browser takes it from here, so you can go on. */
-export function saveFile(url: string) {
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "";
-  document.body.append(link);
-  link.click();
-  link.remove();
-}
+import { saveFile } from "@/lib/save-file";
 
 /** Albums that are being packed, and how far. They go on when you leave a page. */
 const packing = new Map<string, number>();

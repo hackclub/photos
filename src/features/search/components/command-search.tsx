@@ -1,268 +1,403 @@
 "use client";
 
 import {
+  IconAlbum,
+  IconClock,
+  IconFolder,
   IconFolderFilled,
   IconLibraryFilled,
   IconSearch,
+  IconX,
 } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import LoadingSpinner from "@/components/ui/loading-spinner";
-import UserAvatar from "@/components/ui/user-avatar";
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { profileOf } from "@/components/layout/nav";
+import { Avatar } from "@/components/ui/avatar";
+import { Modal } from "@/components/ui/dialog";
+import { Spinner } from "@/components/ui/spinner";
 import { Photo } from "@/features/gallery/components/photo";
-import { globalSearch, type SearchResults } from "@/features/search/actions";
-import { parseQuery } from "@/features/search/query";
-import { SearchBox } from "./search-box";
+import {
+  complete,
+  type Option,
+  optionsFor,
+  remoteKind,
+  spotAt,
+} from "@/features/search/lib/complete";
+import { parseQuery } from "@/features/search/lib/query-language";
+import { useRecentSearches } from "@/features/search/lib/use-recent-searches";
+import { useDebounced } from "@/hooks/use-debounced";
+import { useQuery } from "@/hooks/use-query";
+import { cn } from "@/lib/cn";
+import type { QueryOutput } from "@/lib/query";
 
-type Entry =
-  | {
-      kind: "album" | "folder";
-      id: string;
-      label: string;
-      hint?: string;
-      href: string;
-    }
-  | {
-      kind: "person";
-      id: string;
-      label: string;
-      hint?: string;
-      href: string;
-      user: SearchResults["users"][number];
-    }
-  | {
-      kind: "photo";
-      id: string;
-      label: string;
-      hint?: string;
-      href: string;
-      thumb: string | null | undefined;
-    };
-
-type Props = {
-  /** Start from the search that's on screen, ready to be changed. */
+/**
+ * Search, hanging from the top bar. Words find things right away, and operators
+ * like `from:` complete as you type them.
+ */
+export function CommandSearch({
+  initial = "",
+  onClose,
+}: {
+  /** The search that's on screen, ready to be changed. */
   initial?: string;
   onClose: () => void;
-};
-
-/** Mounted fresh each time, so the first frame is already the finished one. */
-export function CommandSearch({ open, ...props }: Props & { open: boolean }) {
-  return open ? createPortal(<SearchDialog {...props} />, document.body) : null;
-}
-
-function SearchDialog({ initial = "", onClose }: Props) {
+}) {
   const router = useRouter();
-  const [query, setQuery] = useState(initial);
-  const [results, setResults] = useState<SearchResults | null>(null);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const token = useRef(0);
+  const input = useRef<HTMLInputElement>(null);
+  const [value, setValue] = useState(initial);
+  const [caret, setCaret] = useState(initial.length);
+  const [active, setActive] = useState(-1);
+  const { recent, remember, forget } = useRecentSearches();
 
-  // Instant results for the free-text part of the query.
-  const text = parseQuery(query).text;
-  useEffect(() => {
-    const mine = ++token.current;
-    if (text.length < 2) {
-      setResults(null);
-      setSearching(false);
-      setSearchError(null);
-      return;
+  const spot = spotAt(value, caret);
+  const kind = remoteKind(spot);
+  const partial = useDebounced(spot.partial, 120);
+  const { data: remote } = useQuery("suggest", kind && { kind, text: partial });
+  const options = optionsFor(value, spot, (kind && remote) || [], recent);
+
+  const go = (href: string) => {
+    onClose();
+    router.push(href);
+  };
+  const search = (query: string) => {
+    if (!query.trim()) return;
+    remember(query.trim());
+    go(`/search?${new URLSearchParams({ q: query.trim() })}`);
+  };
+  const write = (text: string, at: number) => {
+    setValue(text);
+    setCaret(at);
+    setActive(-1);
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.setSelectionRange(at, at);
+    });
+  };
+  const choose = (option: Option) => {
+    if (option.kind === "recent") return search(option.query);
+    const next = complete(value, spot, option);
+    write(next.text, next.caret);
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (options[active]) choose(options[active]);
+      else search(value);
+    } else if (options.length === 0) return;
+    else if (event.key === "Tab") {
+      event.preventDefault();
+      choose(options[Math.max(0, active)]);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActive(Math.min(options.length - 1, Math.max(-1, active + step)));
     }
-    setSearching(true);
-    setSearchError(null);
-    const timer = setTimeout(async () => {
-      try {
-        const response = await globalSearch(text);
-        if (mine !== token.current) return;
-        if (response.success && response.results) setResults(response.results);
-        else setSearchError("Search isn't working right now. Try again?");
-      } catch {
-        if (mine === token.current)
-          setSearchError("Search isn't working right now. Try again?");
-      } finally {
-        if (mine === token.current) setSearching(false);
-      }
-    }, 160);
-    return () => {
-      clearTimeout(timer);
-      token.current++;
-    };
-  }, [text]);
-
-  const go = useCallback(
-    (href: string) => {
-      onClose();
-      router.push(href);
-    },
-    [onClose, router],
-  );
-
-  const entries: Entry[] = results
-    ? [
-        ...results.events.slice(0, 4).map((event) => ({
-          kind: "album" as const,
-          id: event.id,
-          label: event.name,
-          hint: event.locationCity ?? undefined,
-          href: `/events/${event.slug}`,
-        })),
-        ...results.series.slice(0, 3).map((folder) => ({
-          kind: "folder" as const,
-          id: folder.id,
-          label: folder.name,
-          href: `/series/${folder.slug}`,
-        })),
-        ...results.users.slice(0, 4).map((user) => ({
-          kind: "person" as const,
-          id: user.id,
-          label: user.name,
-          hint: user.handle ? `@${user.handle}` : undefined,
-          href: `/users/${user.handle || user.id}`,
-          user,
-        })),
-        ...results.media.slice(0, 6).map((item) => ({
-          kind: "photo" as const,
-          id: item.id,
-          label: item.caption || item.filename,
-          hint: item.event?.name,
-          href: item.event
-            ? `/events/${item.event.slug}?photo=${item.id}`
-            : `/?photo=${item.id}`,
-          thumb: item.thumbnailUrl,
-        })),
-      ]
-    : [];
-
-  useEffect(() => {
-    const page = document.documentElement;
-    const previousOverflow = document.body.style.overflow;
-    // Keeps the scrollbar's room, or the whole page would shift sideways.
-    if (window.innerWidth > page.clientWidth)
-      page.style.scrollbarGutter = "stable";
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      page.style.scrollbarGutter = "";
-    };
-  }, []);
-
-  const searchAll = (value: string) =>
-    go(`/search?q=${encodeURIComponent(value)}`);
+  };
 
   return (
-    <div className="fixed inset-0 z-[95] flex items-start justify-center overflow-y-auto p-2 text-ink sm:p-3">
-      <button
-        type="button"
-        aria-label="Close search"
-        className="scrim absolute inset-0 bg-black/75"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Search photos, albums, and people"
-        className="search-sheet relative max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto rounded-[28px] bg-raised shadow-2xl"
-      >
-        <SearchBox
-          autoFocus
-          size="lg"
-          surface="dialog"
-          trailing={
+    <Modal
+      onClose={onClose}
+      aria-label="Search photos, albums, and people"
+      className="items-start p-2 sm:p-3"
+    >
+      <div className="search-sheet max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto rounded-[28px] bg-raised shadow-2xl">
+        <div className="flex h-16 items-center gap-3 px-5">
+          <IconSearch size={23} stroke={2.25} className="shrink-0" />
+          <input
+            ref={input}
+            data-autofocus
+            value={value}
+            spellCheck={false}
+            autoComplete="off"
+            enterKeyHint="search"
+            aria-label="Search"
+            placeholder="Search photos, albums, people"
+            onChange={({ target }) => {
+              setValue(target.value);
+              setCaret(target.selectionStart ?? target.value.length);
+              setActive(-1);
+            }}
+            onSelect={({ currentTarget }) =>
+              setCaret(currentTarget.selectionStart ?? value.length)
+            }
+            onKeyDown={onKeyDown}
+            className="h-full min-w-0 flex-1 bg-transparent text-lg font-medium text-ink placeholder:text-ink-3"
+          />
+          {value ? (
             <button
               type="button"
-              onClick={onClose}
-              aria-label="Close search"
-              className="shrink-0 text-[13px] font-bold text-ink-3 hover:text-ink"
+              aria-label="Clear search"
+              onClick={() => write("", 0)}
+              className="text-ink-3 hover:text-ink"
             >
-              esc
+              <IconX size={19} stroke={2.5} />
             </button>
-          }
-          value={query}
-          onChange={setQuery}
-          onSubmit={searchAll}
-          onEscape={onClose}
-          idle={() =>
-            query.trim() ? (
-              <div className="overflow-hidden border-t border-line">
-                <div className="max-h-[56vh] overflow-y-auto p-1.5">
-                  {query.trim() ? (
-                    <button
-                      type="button"
-                      onClick={() => searchAll(query.trim())}
-                      className="flex w-full items-center gap-3 rounded-ctl px-3 py-3 text-left text-[15px] text-ink hover:bg-hover"
-                    >
-                      <IconSearch
-                        size={19}
-                        stroke={2.75}
-                        className="mx-2.5 text-ink"
-                      />
-                      <span className="min-w-0 flex-1 truncate">
-                        Search photos for{" "}
-                        <span className="font-medium">“{query.trim()}”</span>
-                      </span>
-                      <kbd className="font-sans text-[15px] font-bold text-ink-3">
-                        ↵
-                      </kbd>
-                    </button>
-                  ) : null}
-                  {entries.map((entry, index) => (
-                    <button
-                      key={`${entry.kind}-${entry.id}`}
-                      type="button"
-                      onClick={() => go(entry.href)}
-                      className="animate-roll flex w-full items-center gap-3 rounded-ctl px-3 py-2 text-left hover:bg-hover"
-                      style={{ animationDelay: `${index * 28}ms` }}
-                    >
-                      <EntryIcon entry={entry} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-semibold text-ink">
-                          {entry.label}
-                        </span>
-                        {entry.hint ? (
-                          <span className="block truncate text-[13px] text-ink-2">
-                            {entry.hint}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="text-[13px] capitalize text-ink-3">
-                        {entry.kind}
-                      </span>
-                    </button>
-                  ))}
-                  {searching && entries.length === 0 ? (
-                    <div className="flex justify-center px-3 py-4">
-                      <LoadingSpinner label="Searching…" />
-                    </div>
-                  ) : null}
-                  {searchError ? (
-                    <output className="block px-3 py-4 text-sm text-ink-3">
-                      {searchError}
-                    </output>
-                  ) : null}
-                </div>
-              </div>
-            ) : null
-          }
-        />
+          ) : null}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close search"
+            className="shrink-0 text-[13px] font-bold text-ink-3 hover:text-ink"
+          >
+            esc
+          </button>
+        </div>
+        {options.length > 0 ? (
+          <Options
+            options={options}
+            active={active}
+            onActive={setActive}
+            onChoose={choose}
+            onForget={forget}
+          />
+        ) : value.trim() ? (
+          <Results query={value.trim()} onSearch={search} onGo={go} />
+        ) : null}
       </div>
+    </Modal>
+  );
+}
+
+const ROW = "flex w-full items-center gap-3 px-4 py-2 text-left";
+
+function Options({
+  options,
+  active,
+  onActive,
+  onChoose,
+  onForget,
+}: {
+  options: Option[];
+  active: number;
+  onActive: (index: number) => void;
+  onChoose: (option: Option) => void;
+  onForget: () => void;
+}) {
+  const filtersFrom = options.findIndex((one) => one.kind === "operator");
+  const isIdle = filtersFrom > 0 || options.length > 12;
+  return (
+    <div className="border-t border-line">
+      <ul className="max-h-[22rem] overflow-y-auto py-1">
+        {options.map((option, index) => (
+          <li key={keyOf(option)}>
+            {index === 0 && option.kind === "recent" ? (
+              <div className="lettering flex items-center justify-between px-4 pb-1 pt-2 text-base">
+                Recent
+                <button
+                  type="button"
+                  onClick={onForget}
+                  className="font-sans text-[13px] font-bold text-ink-3 hover:text-ink"
+                >
+                  Clear
+                </button>
+              </div>
+            ) : null}
+            {isIdle && index === filtersFrom ? (
+              <p className="lettering px-4 pb-1 pt-3 text-base">Filters</p>
+            ) : null}
+            <button
+              type="button"
+              // The caret stays where it is.
+              onMouseDown={(event) => event.preventDefault()}
+              onMouseMove={() => onActive(index)}
+              onClick={() => onChoose(option)}
+              className={cn(ROW, index === active && "bg-hover")}
+            >
+              <OptionRow option={option} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="border-t border-line px-4 py-2 text-[13px] text-ink-2 [&_kbd]:font-mono">
+        <kbd>Tab</kbd> to complete · <kbd>↑↓</kbd> to move · <kbd>Enter</kbd> to
+        search
+      </p>
     </div>
   );
 }
 
-function EntryIcon({ entry }: { entry: Entry }) {
-  if (entry.kind === "photo") {
+const keyOf = (option: Option) =>
+  option.kind === "recent"
+    ? `recent-${option.query}`
+    : option.kind === "operator"
+      ? option.operator.key
+      : `${option.key}-${option.suggestion.value}`;
+
+function OptionRow({ option }: { option: Option }) {
+  if (option.kind === "recent") {
     return (
-      <Photo src={entry.thumb} alt="" className="size-10 shrink-0 rounded-md" />
+      <>
+        <IconClock size={17} stroke={1.75} className="shrink-0 text-ink-3" />
+        <span className="truncate text-sm">{option.query}</span>
+      </>
     );
   }
-  if (entry.kind === "person") {
-    return <UserAvatar user={entry.user} size="sm" className="!size-10" />;
+  if (option.kind === "operator") {
+    const { key, description, example } = option.operator;
+    return (
+      <>
+        <code className="w-24 shrink-0 font-mono text-[13px]">{key}:</code>
+        <span className="min-w-0 flex-1 truncate text-sm text-ink-2">
+          {description}
+        </span>
+        <span className="hidden shrink-0 font-mono text-[13px] text-ink-2 sm:block">
+          {example}
+        </span>
+      </>
+    );
   }
-  const Icon = entry.kind === "album" ? IconLibraryFilled : IconFolderFilled;
+  const { key, suggestion } = option;
+  const Icon = { in: IconAlbum, folder: IconFolder }[key as string];
   return (
-    <span className="flex size-10 shrink-0 items-center justify-center text-ink-2">
-      <Icon size={22} />
-    </span>
+    <>
+      {suggestion.user ? (
+        <Avatar user={suggestion.user} size="xs" className="size-6" />
+      ) : Icon ? (
+        <Icon size={17} stroke={1.75} className="shrink-0 text-ink-3" />
+      ) : (
+        <code className="shrink-0 font-mono text-[13px] text-ink-3">
+          {key}:
+        </code>
+      )}
+      <span className="min-w-0 flex-1 truncate text-sm">
+        {suggestion.label}
+      </span>
+      <span className="shrink-0 text-[13px] text-ink-2">{suggestion.hint}</span>
+    </>
+  );
+}
+
+type Entry = {
+  kind: "Album" | "Folder" | "Person" | "Photo";
+  id: string;
+  label: string;
+  hint?: string;
+  href: string;
+  picture: ReactNode;
+};
+const PICTURE = "flex size-10 shrink-0 items-center justify-center text-ink-2";
+
+function toEntries(found: QueryOutput<"search">): Entry[] {
+  return [
+    ...found.albums.slice(0, 4).map(
+      (album): Entry => ({
+        kind: "Album",
+        id: album.id,
+        label: album.name,
+        href: `/events/${album.slug}`,
+        picture: (
+          <span className={PICTURE}>
+            <IconLibraryFilled size={22} />
+          </span>
+        ),
+      }),
+    ),
+    ...found.folders.slice(0, 3).map(
+      (folder): Entry => ({
+        kind: "Folder",
+        id: folder.id,
+        label: folder.name,
+        href: `/series/${folder.slug}`,
+        picture: (
+          <span className={PICTURE}>
+            <IconFolderFilled size={22} />
+          </span>
+        ),
+      }),
+    ),
+    ...found.people.slice(0, 4).map(
+      (person): Entry => ({
+        kind: "Person",
+        id: person.id,
+        label: person.name,
+        hint: person.handle ? `@${person.handle}` : undefined,
+        href: profileOf(person),
+        picture: <Avatar user={person} />,
+      }),
+    ),
+    ...found.photos.slice(0, 6).map(
+      (photo): Entry => ({
+        kind: "Photo",
+        id: photo.id,
+        label: photo.caption || photo.filename,
+        hint: photo.event.name,
+        href: `/events/${photo.event.slug}?photo=${photo.id}`,
+        picture: (
+          <Photo
+            src={photo.thumbnailUrl}
+            alt=""
+            className="size-10 shrink-0 rounded-md"
+          />
+        ),
+      }),
+    ),
+  ];
+}
+
+/** Found by the words alone. Operators only count on the results page. */
+function Results({
+  query,
+  onSearch,
+  onGo,
+}: {
+  query: string;
+  onSearch: (query: string) => void;
+  onGo: (href: string) => void;
+}) {
+  const { text } = parseQuery(query);
+  const wanted = useDebounced(text, 160);
+  const isLongEnough = text.length > 1 && wanted.length > 1;
+  const { data, loading, error } = useQuery(
+    "search",
+    isLongEnough ? wanted : null,
+  );
+  const entries = isLongEnough && data ? toEntries(data) : [];
+  return (
+    <div className="max-h-[56vh] overflow-y-auto border-t border-line p-1.5">
+      <button
+        type="button"
+        onClick={() => onSearch(query)}
+        className="flex w-full items-center gap-3 rounded-ctl px-3 py-3 text-left text-[15px] hover:bg-hover"
+      >
+        <IconSearch size={19} stroke={2.75} className="mx-2.5" />
+        <span className="min-w-0 flex-1 truncate">
+          Search photos for <span className="font-medium">“{query}”</span>
+        </span>
+        <kbd className="font-sans text-[15px] font-bold text-ink-3">↵</kbd>
+      </button>
+      {entries.map((entry, index) => (
+        <button
+          key={`${entry.kind}-${entry.id}`}
+          type="button"
+          onClick={() => onGo(entry.href)}
+          className="animate-roll flex w-full items-center gap-3 rounded-ctl px-3 py-2 text-left hover:bg-hover"
+          style={{ animationDelay: `${index * 28}ms` }}
+        >
+          {entry.picture}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15px] font-semibold">
+              {entry.label}
+            </span>
+            {entry.hint ? (
+              <span className="block truncate text-[13px] text-ink-2">
+                {entry.hint}
+              </span>
+            ) : null}
+          </span>
+          <span className="text-[13px] text-ink-3">{entry.kind}</span>
+        </button>
+      ))}
+      {loading && entries.length === 0 ? (
+        <div className="flex justify-center px-3 py-4">
+          <Spinner label="Searching…" />
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="px-3 py-4 text-sm text-ink-3">
+          Search isn't working right now. Try again?
+        </p>
+      ) : null}
+    </div>
   );
 }

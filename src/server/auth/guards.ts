@@ -1,6 +1,7 @@
 import "server-only";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getViewer, hasAdminAccess, type Viewer } from "@/server/auth/viewer";
+import { AppError } from "@/server/errors";
 
 /** For pages: whoever is signed in, or the sign-in page. */
 export async function requireViewer(from?: string): Promise<Viewer> {
@@ -9,7 +10,7 @@ export async function requireViewer(from?: string): Promise<Viewer> {
     const query = from ? `?callbackUrl=${encodeURIComponent(from)}` : "";
     redirect(`/auth/signin${query}`);
   }
-  if (viewer.isBanned) redirect("/banned");
+  if (viewer.isBanned) redirect("/");
   return viewer;
 }
 
@@ -26,3 +27,10 @@ export async function requireOrganizer(from?: string) {
   if (!hasAdminAccess(viewer)) redirect("/unauthorized");
   return viewer;
 }
+
+/** For pages about one thing: no id like that, or not theirs, is "not found". */
+export const orNotFound = <T>(found: Promise<T>) =>
+  found.catch((error) => {
+    if (error instanceof AppError) notFound();
+    throw error;
+  });

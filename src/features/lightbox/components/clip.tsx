@@ -13,6 +13,5 @@ export function Clip(props: ComponentProps<"video">) {
     // The browser may say no; the play button is right there.
     void node.play().catch(() => {});
   }, []);
-  // biome-ignore lint/a11y/useMediaCaption: user uploads have no captions
   return <video ref={video} controls playsInline {...props} />;
 }

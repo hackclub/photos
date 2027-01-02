@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import LoadingSpinner from "@/components/ui/loading-spinner";
+import { Spinner } from "@/components/ui/spinner";
 import { Doodle } from "./doodle";
 
 const CARDS = 6;
@@ -44,7 +44,7 @@ export function Riffle({ title, note }: { title: string; note?: string }) {
         {title}
       </h3>
       <p className="mt-1 min-h-5 text-sm tabular-nums text-ink-2">{note}</p>
-      <LoadingSpinner size="md" className="mt-3" />
+      <Spinner className="mt-3" />
     </div>
   );
 }

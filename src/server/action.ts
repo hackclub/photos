@@ -78,5 +78,5 @@ export const adminAction = makeAction((viewer) => {
   return viewer;
 });
 
-export const id = z.uuid({ error: "Invalid ID" });
+export const id = z.guid({ error: "Invalid ID" });
 export const ids = (max: number) => z.array(id).max(max);

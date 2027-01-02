@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { BrandWordmark } from "./brand-wordmark";
+import { ButtonLink } from "./button";
 import { Heidi } from "./heidi";
 
 const ART = {
@@ -71,3 +72,16 @@ export function StatusCard({
     </div>
   );
 }
+
+/** There's nothing for you here. */
+export const Lost = (props: { title: string; description: string }) => (
+  <StatusCard
+    art="lost"
+    actions={
+      <ButtonLink variant="primary" size="lg" href="/">
+        Back to photos
+      </ButtonLink>
+    }
+    {...props}
+  />
+);

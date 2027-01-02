@@ -114,3 +114,4 @@ export type MapAlbum = MapPoints["albums"][number];
 export const mapQueries = {
   map: defineQuery(nothing, getMapPoints),
 };
+export type MapPhoto = MapPoints["photos"][number];

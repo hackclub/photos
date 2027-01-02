@@ -4,8 +4,16 @@ import type { queries } from "@/server/queries";
 type Queries = typeof queries;
 export type QueryName = keyof Queries;
 export type QueryInput<N extends QueryName> = z.input<Queries[N]["schema"]>;
-export type QueryOutput<N extends QueryName> = Awaited<
-  ReturnType<Queries[N]["run"]>
+/** What's left of something after it was sent as JSON. */
+export type Json<T> = T extends Date
+  ? string
+  : T extends (infer Item)[]
+    ? Json<Item>[]
+    : T extends object
+      ? { [K in keyof T]: Json<T[K]> }
+      : T;
+export type QueryOutput<N extends QueryName> = Json<
+  Awaited<ReturnType<Queries[N]["run"]>>
 >;
 
 export class QueryError extends Error {

@@ -1,7 +1,7 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
-import { and, eq, like, or } from "drizzle-orm";
+import { and, eq, inArray, like, or } from "drizzle-orm";
 import { z } from "zod";
 import { bannerFileProblem, isHeicData } from "@/lib/media-files";
 import { parseSlackIds } from "@/lib/slack-id";
@@ -59,22 +59,18 @@ const managed = (viewer: Viewer, kind: AlbumKind, entityId: string) =>
     ? managedEvent(viewer, entityId)
     : managedSeries(viewer, entityId);
 
-export const isSlugTaken = userAction(
+/** Which of these links belong to another album or folder already. */
+export const findTakenSlugs = userAction(
   "Failed to check the link",
-  [albumKind, z.string().max(200)],
-  async (viewer, kind, slug) => {
+  [albumKind, z.array(z.string().max(200)).max(500)],
+  async (viewer, kind, slugs) => {
     ensure(canCreateEvents(viewer), "Forbidden");
-    const row =
-      kind === "event"
-        ? await db.query.events.findFirst({
-            where: eq(events.slug, slug),
-            columns: { id: true },
-          })
-        : await db.query.series.findFirst({
-            where: eq(series.slug, slug),
-            columns: { id: true },
-          });
-    return { taken: Boolean(row) };
+    const table = kind === "event" ? events : series;
+    const rows = await db
+      .select({ slug: table.slug })
+      .from(table)
+      .where(inArray(table.slug, slugs));
+    return { taken: rows.map((row) => row.slug) };
   },
 );
 

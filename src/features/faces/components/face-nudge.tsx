@@ -10,13 +10,15 @@ import {
   useRef,
   useState,
 } from "react";
-import { useAuth } from "@/components/layout/auth-provider";
+import { profileOf } from "@/components/layout/nav";
+import { useViewer } from "@/components/layout/viewer-provider";
 import { plain, still } from "@/components/motion/jiggle";
-import { Button } from "@/components/ui/kit";
-import { useUpload } from "@/features/uploads/components/upload-provider";
+import { Button } from "@/components/ui/button";
+import { mayNudge } from "@/features/faces/lib/api";
+import { useUploads } from "@/features/uploads/lib/queue";
 import { cn } from "@/lib/cn";
 import { Doodle, type Mood } from "./doodle";
-import type IncludesMeDrawer from "./includes-me-drawer";
+import type { IncludesMeDrawer } from "./includes-me-drawer";
 
 type Drawer = ComponentType<Parameters<typeof IncludesMeDrawer>[0]>;
 type Stage = "waiting" | "asking" | "yes" | "drawer" | "over";
@@ -117,9 +119,8 @@ function NoButton({
 /** Looking around, and not in the middle of something. */
 const free = () =>
   document.visibilityState === "visible" &&
-  document.body.style.overflow !== "hidden" &&
-  !document.querySelector("[role=dialog], [aria-expanded=true]") &&
-  !document.activeElement?.closest("input, textarea, [contenteditable=true]");
+  !document.querySelector("dialog[open], [aria-expanded=true]") &&
+  !document.activeElement?.closest("input, textarea, [contenteditable]");
 
 /**
  * Once ever, for people who never scanned their face: a sad little face in the
@@ -127,9 +128,9 @@ const free = () =>
  * place in the real scan dialog.
  */
 export function FaceNudge() {
-  const { user } = useAuth();
-  const { files } = useUpload();
-  const pathname = usePathname() ?? "/";
+  const viewer = useViewer();
+  const { uploads } = useUploads();
+  const pathname = usePathname();
   const router = useRouter();
   const [stage, setStage] = useState<Stage>("waiting");
   const [mood, setMood] = useState<Mood>("sad");
@@ -142,9 +143,9 @@ export function FaceNudge() {
   const looking =
     pathname === "/" || /^\/(events|series|users)(\/|$)/.test(pathname);
   const okay = useEffectEvent(
-    () => looking && files.length === 0 && Boolean(user?.handle) && free(),
+    () => looking && uploads.length === 0 && Boolean(viewer?.handle) && free(),
   );
-  const id = user?.id;
+  const id = viewer?.id;
   useEffect(() => {
     if (!id) return;
     try {
@@ -160,16 +161,14 @@ export function FaceNudge() {
       // The next step has to be there the moment they say yes.
       const drawer = await import("./includes-me-drawer").catch(() => null);
       if (!drawer || gone) return;
-      const answer = await fetch("/api/face/nudge", { method: "POST" })
-        .then((response) => (response.ok ? response.json() : null))
-        .catch(() => null);
+      const answer = await mayNudge();
       if (answer?.done) {
         try {
           localStorage.setItem(KEY, id);
         } catch {}
       }
       if (!answer?.show || gone) return;
-      setDrawer(() => drawer.default);
+      setDrawer(() => drawer.IncludesMeDrawer);
       setStage("asking");
       track("face_nudge_shown");
     };
@@ -230,7 +229,9 @@ export function FaceNudge() {
     const spot = document.querySelector<HTMLElement>("[data-face-spot]");
     if (!spot) return;
     const end = spot.getBoundingClientRect();
-    node.style.cssText = `display:block;left:${end.x}px;top:${end.y}px;width:${end.width}px;height:${end.height}px`;
+    // Over the dialog, which is over everything else.
+    node.showPopover();
+    node.style.cssText = `left:${end.x}px;top:${end.y}px;width:${end.width}px;height:${end.height}px`;
     spot.style.visibility = "hidden";
     const dx = start.x + start.width / 2 - end.x - end.width / 2;
     const dy = start.y + start.height / 2 - end.y - end.height / 2;
@@ -257,14 +258,14 @@ export function FaceNudge() {
     );
     const land = () => {
       spot.style.visibility = "";
-      node.style.display = "none";
+      node.hidePopover();
     };
     flight.onfinish = land;
     flight.oncancel = land;
     return () => flight.cancel();
   }, [stage]);
 
-  if (stage === "waiting" || stage === "over" || !user) return null;
+  if (stage === "waiting" || stage === "over" || !viewer) return null;
   return (
     <>
       <aside
@@ -317,19 +318,22 @@ export function FaceNudge() {
           </div>
         </div>
       </aside>
-      {Drawer ? (
+      {Drawer && stage === "drawer" ? (
         <Drawer
-          open={stage === "drawer"}
           fresh
           onClose={() => setStage("over")}
           // "Is this you?" is waiting there.
-          onApply={() => router.push(`/users/${user.handle || user.id}`)}
+          onApply={() => {
+            setStage("over");
+            router.push(profileOf(viewer));
+          }}
         />
       ) : null}
       <div
         ref={flyer}
+        popover="manual"
         aria-hidden="true"
-        className="pointer-events-none fixed z-[90] hidden"
+        className="pointer-events-none fixed inset-auto m-0 overflow-visible bg-transparent"
       >
         <Doodle mood="happy" className="size-full" />
       </div>

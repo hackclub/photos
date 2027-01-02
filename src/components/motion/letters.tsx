@@ -7,11 +7,9 @@ export function Letters({ children: text }: { children: string }) {
       <span aria-hidden="true">
         {words.map((word, i) =>
           word.trim() ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: letters never reorder
             <span key={i} className="inline-block">
               {[...word].map((letter, j) => (
                 <span
-                  // biome-ignore lint/suspicious/noArrayIndexKey: letters never reorder
                   key={j}
                   data-letter
                   className="inline-block origin-bottom"

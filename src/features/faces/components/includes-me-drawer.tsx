@@ -1,587 +1,361 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import ConfirmModal from "@/components/ui/confirm-modal";
+import { IconArrowLeft, IconX } from "@tabler/icons-react";
 import {
-  captureError,
-  captureGuided,
-  type FaceTracking,
-  type GuideState,
-  loadFaceTracker,
-  startFaceTracking,
-} from "@/features/faces/lib/capture";
-import { FaceSetupView } from "./face-setup-view";
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
+import { Button, IconButton } from "@/components/ui/button";
+import { ConfirmDialog, Modal } from "@/components/ui/dialog";
+import { Problem } from "@/components/ui/field";
+import { Spinner } from "@/components/ui/spinner";
+import {
+  deleteScan,
+  discover,
+  type FaceMatch,
+  listScans,
+  type Mode,
+  messageOf,
+  type Scan,
+  saveScan,
+  searchAlbum,
+} from "@/features/faces/lib/api";
+import { useFaceScan } from "@/features/faces/lib/use-face-scan";
+import { usePhoneLink } from "@/features/faces/lib/use-phone-link";
+import { cn } from "@/lib/cn";
+import { Doodle } from "./doodle";
+import { FaceCamera } from "./face-camera";
+import { FACE_PRIVACY, QrPrint } from "./qr-print";
+import { Riffle } from "./riffle";
 
-export type Scan = {
-  id: string;
-  isActive: boolean;
-  highQuality: boolean;
-  createdAt: string;
-};
-export type FaceMatch = {
-  detectionId: string;
-  mediaId: string;
-  similarity: number;
-  region: { x: number; y: number; width: number; height: number };
-};
-export type PhoneCapture = {
-  token: string;
-  url: string;
-  status: "created" | "opened" | "processing" | "completed" | "failed";
-  scanId?: string;
-  error?: string;
-};
-export type Step =
-  "loading" | "intro" | "method" | "phone" | "camera" | "processing" | "scans";
-const MAX_BLUR_SCAN_AGE = 30 * 24 * 60 * 60 * 1000;
-function canUseScan(scan: Scan, mode: "filter" | "blur") {
-  return (
-    mode === "filter" ||
-    (scan.highQuality &&
-      Number.isFinite(new Date(scan.createdAt).getTime()) &&
-      Date.now() - new Date(scan.createdAt).getTime() <= MAX_BLUR_SCAN_AGE)
-  );
-}
+type Step = "loading" | "intro" | "phone" | "camera" | "looking" | "known";
 
-type ApiBody = {
-  error?: string;
-  reason?: string;
-  scan?: Scan;
-  scans?: Scan[];
-  autoSuggestionsEnabled?: boolean;
-  scanId: string;
-  ids?: string[];
-  matches: FaceMatch[];
-  progress: { indexed: number; total: number; status: string };
-  token: string;
-  url: string;
-  status: PhoneCapture["status"];
-};
+const ASK_AGAIN_MS = 2500;
+/** Blurring somebody in all their photos needs a good, recent scan. */
+const BLUR_SCAN_MS = 30 * 24 * 60 * 60 * 1000;
+const isUsable = (scan: Scan, mode: Mode) =>
+  mode === "filter" ||
+  (scan.highQuality && Date.now() - Date.parse(scan.createdAt) < BLUR_SCAN_MS);
 
-/** Reads a JSON body without throwing when the server sent something else. */
-async function readJson(response: Response) {
-  return (await response.json().catch(() => ({}))) as ApiBody;
-}
+const scanDate = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  day: "numeric",
+});
 
-export default function IncludesMeDrawer({
+export type FoundMe = { scanId: string; ids: string[]; faces: FaceMatch[] };
+
+/**
+ * Finds you: shows a code for your phone or uses this camera, scans your face,
+ * and looks through the photos.
+ */
+export function IncludesMeDrawer({
   eventId,
-  open,
   mode = "filter",
   fresh = false,
   onClose,
   onApply,
   onManual,
 }: {
-  /** Omit to search every album the person can see. */
+  /** Leave it out to look in every album you can see. */
   eventId?: string;
-  open: boolean;
-  mode?: "filter" | "blur";
-  /** We know they never scanned, so there is nothing to look up first. */
+  mode?: Mode;
+  /** They never scanned, so there's nothing to look up first. */
   fresh?: boolean;
   onClose: () => void;
-  onApply: (matches: FaceMatch[], scanId: string) => void;
+  onApply: (found: FoundMe) => void;
   onManual?: () => void;
 }) {
-  const [scans, setScans] = useState<Scan[]>([]);
   const [step, setStep] = useState<Step>(fresh ? "intro" : "loading");
-  const [capturing, setCapturing] = useState(false);
-  const [cameraReady, setCameraReady] = useState(false);
-  const [cameraStarting, setCameraStarting] = useState(false);
+  const [scan, setScan] = useState<Scan | null>(null);
+  const [autoSuggestions, setAutoSuggestions] = useState(true);
+  const [progress, setProgress] = useState<string>();
   const [error, setError] = useState<string | null>(null);
-  const [progress, setProgress] = useState<{
-    indexed: number;
-    total: number;
-    status: string;
-  } | null>(null);
-  const [autoSuggestions, setAutoSuggestions] = useState(false);
-  const [deleteScanId, setDeleteScanId] = useState<string | null>(null);
-  const [phoneCapture, setPhoneCapture] = useState<PhoneCapture | null>(null);
-  const [creatingPhoneCapture, setCreatingPhoneCapture] = useState(false);
-  const [processingText, setProcessingText] = useState("Got it, one sec");
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const trackingRef = useRef<FaceTracking | null>(null);
-  const [guide, setGuide] = useState<GuideState | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const pollRef = useRef<number | null>(null);
-  const phonePollRef = useRef<number | null>(null);
-  const generationRef = useRef(0);
-  const cameraGenerationRef = useRef(0);
-  const phoneGenerationRef = useRef(0);
-  const phoneRef = useRef<PhoneCapture | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const socketRef = useRef<WebSocket | null>(null);
-  const usableScans = scans.filter((scan) => canUseScan(scan, mode));
+  const [deleting, setDeleting] = useState(false);
+  const searching = useRef<AbortController | null>(null);
 
-  function stopCamera() {
-    cameraGenerationRef.current++;
-    streamRef.current?.getTracks().forEach((track) => {
-      track.stop();
-    });
-    streamRef.current = null;
-    setCameraReady(false);
-    setCameraStarting(false);
-  }
-  function stopPhone() {
-    phoneGenerationRef.current++;
-    if (phonePollRef.current) window.clearTimeout(phonePollRef.current);
-    const capture = phoneRef.current;
-    phoneRef.current = null;
-    setPhoneCapture(null);
-    if (capture && capture.status !== "completed") {
-      void fetch(`/api/face/capture-sessions/${capture.token}`, {
-        method: "DELETE",
-        keepalive: true,
-      }).catch(() => {});
+  const findScan = async () => {
+    const { scans, autoSuggestionsEnabled } = await listScans();
+    setAutoSuggestions(autoSuggestionsEnabled);
+    const usable = scans.find((one) => isUsable(one, mode)) ?? null;
+    setScan(usable);
+    return usable;
+  };
+
+  const lookIn = async (album: string, scanId: string, signal: AbortSignal) => {
+    for (let poll = false; ; poll = true) {
+      const found = await searchAlbum(
+        { eventId: album, scanId, mode, poll },
+        signal,
+      );
+      const { indexed, total } = found.progress;
+      if (indexed >= total) {
+        const ids = found.matches.map((match) => match.mediaId);
+        return { scanId: found.scanId, ids, faces: found.matches };
+      }
+      setProgress(`${indexed} of ${total}`);
+      await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
+      signal.throwIfAborted();
     }
-  }
-  function stopSearch() {
-    abortRef.current?.abort();
-    socketRef.current?.close();
-    if (pollRef.current) window.clearTimeout(pollRef.current);
-  }
-  function cleanup() {
-    generationRef.current++;
-    stopCamera();
-    stopPhone();
-    stopSearch();
-  }
-  async function loadScans() {
-    const response = await fetch("/api/face/scans", { cache: "no-store" });
-    const body = await readJson(response);
-    if (!response.ok) throw new Error(body.error || "Couldn't load your scan");
-    return {
-      scans: body.scans as Scan[],
-      autoSuggestions: Boolean(body.autoSuggestionsEnabled),
-    };
-  }
-  const initialize = useEffectEvent(async () => {
-    const generation = generationRef.current;
+  };
+  const lookEverywhere = async (scanId: string, signal: AbortSignal) => {
+    const { ids = [] } = await discover(scanId, true, signal);
+    if (ids.length > 0) return { scanId, ids, faces: [] };
+    throw new Error(
+      "Couldn't find you in any photos yet. More get added all the time, so try again later.",
+    );
+  };
+  const search = async (scanId: string) => {
+    searching.current?.abort();
+    const mine = new AbortController();
+    searching.current = mine;
+    setStep("looking");
     setError(null);
-    setProgress(null);
-    if (fresh) {
-      setAutoSuggestions(true);
-      setStep("intro");
-      return;
-    }
-    setStep("loading");
+    setProgress(undefined);
     try {
-      const loaded = await loadScans();
-      if (generation !== generationRef.current) return;
-      setScans(loaded.scans);
-      setAutoSuggestions(loaded.autoSuggestions);
-      const usable = loaded.scans.find((scan) => canUseScan(scan, mode));
+      const found = eventId
+        ? await lookIn(eventId, scanId, mine.signal)
+        : await lookEverywhere(scanId, mine.signal);
+      if (!mine.signal.aborted) onApply(found);
+    } catch (failure) {
+      if (mine.signal.aborted) return;
+      setError(messageOf(failure));
+      await findScan().catch(() => {});
+      setStep("known");
+    }
+  };
+
+  const camera = useFaceScan({
+    send: (frames, signal) =>
+      saveScan(
+        frames,
+        { eventId, highQuality: mode === "blur", autoSuggestions },
+        signal,
+      ),
+    onSent: ({ scan: saved }) => saved && void search(saved.id),
+  });
+  const phone = usePhoneLink({
+    wanted: step === "phone",
+    eventId,
+    mode,
+    autoSuggestions,
+    onScanned: search,
+  });
+
+  const begin = useEffectEvent(async () => {
+    if (fresh) return;
+    try {
+      const usable = await findScan();
       // You've done this before: straight to your photos.
       if (usable && mode === "filter") await search(usable.id);
-      else setStep(usable ? "scans" : "intro");
+      else setStep(usable ? "known" : "intro");
     } catch (failure) {
-      if (generation !== generationRef.current) return;
-      setError(
-        failure instanceof Error ? failure.message : "Couldn't load your scan",
-      );
+      setError(messageOf(failure));
       setStep("intro");
     }
   });
-  const cleanupEvent = useEffectEvent(cleanup);
   useEffect(() => {
-    if (!open) return;
-    void initialize();
-    return cleanupEvent;
-  }, [open]);
-  const handlePlayError = useEffectEvent(() => {
-    stopCamera();
-    setError("The camera won't start.");
-  });
-  // The dialog stays mounted, so attach a late camera stream after the preview mounts.
-  useEffect(() => {
-    if (!cameraReady || !videoRef.current || !streamRef.current) return;
-    videoRef.current.srcObject = streamRef.current;
-    void videoRef.current.play().catch(() => {
-      handlePlayError();
-    });
-  }, [cameraReady]);
+    void begin();
+    return () => searching.current?.abort();
+  }, []);
 
-  // The drawing on the preview; the scan reads the same tracking. It starts by
-  // itself: you've already said yes twice, to us and to the browser.
-  const begin = useEffectEvent(() => void createScan());
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!cameraReady || !video) return;
-    let stopped = false;
-    let start: ReturnType<typeof setTimeout> | undefined;
-    void startFaceTracking(video, canvasRef.current).then((tracking) => {
-      if (stopped) return tracking.stop();
-      trackingRef.current = tracking;
-      start = setTimeout(begin, 500);
-    });
-    return () => {
-      stopped = true;
-      clearTimeout(start);
-      trackingRef.current?.stop();
-      trackingRef.current = null;
-    };
-  }, [cameraReady]);
-
-  async function startCamera() {
-    void loadFaceTracker();
+  const openCamera = () => {
+    setStep("camera");
     setError(null);
-    setCameraStarting(true);
-    const generation = ++cameraGenerationRef.current;
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraStarting(false);
-      setError("This browser can't use the camera. Try your phone.");
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: "user",
-          width: { ideal: 1280 },
-          height: { ideal: 960 },
-        },
-      });
-      if (generation !== cameraGenerationRef.current) {
-        stream.getTracks().forEach((track) => {
-          track.stop();
-        });
-        return;
-      }
-      streamRef.current = stream;
-      setCameraReady(true);
-    } catch (failure) {
-      if (generation !== cameraGenerationRef.current) return;
-      setError(
-        failure instanceof DOMException && failure.name === "NotAllowedError"
-          ? "Your browser is blocking the camera. Allow it in the settings, then try again."
-          : "The camera won't start.",
-      );
-    } finally {
-      if (generation === cameraGenerationRef.current) setCameraStarting(false);
-    }
-  }
-  function beginSetup() {
+    void camera.start();
+  };
+  const back = () => {
+    camera.stop();
     setError(null);
     setStep("intro");
-  }
-  /** Phones go straight to their own camera; computers show a QR code first. */
-  function chooseMethod() {
-    setError(null);
-    if (window.matchMedia("(min-width: 768px)").matches)
-      void createPhoneCapture();
-    else {
-      setStep("camera");
-      void startCamera();
-    }
-  }
-  async function createScan() {
-    if (!streamRef.current || capturing) return;
-    const generation = generationRef.current;
-    const cameraGeneration = cameraGenerationRef.current;
-    setCapturing(true);
-    setError(null);
-    try {
-      const frames = await captureGuided(
-        videoRef.current,
-        setGuide,
-        () =>
-          generation !== generationRef.current ||
-          cameraGeneration !== cameraGenerationRef.current,
-        trackingRef.current,
-      );
-      if (frames.length === 0) return;
-      if (
-        generation !== generationRef.current ||
-        cameraGeneration !== cameraGenerationRef.current
-      )
-        return;
-      setStep("processing");
-      setProcessingText("Got it, one sec");
-      stopCamera();
-      const form = new FormData();
-      if (eventId) form.set("eventId", eventId);
-      form.set("highQuality", String(mode === "blur"));
-      form.set("autoSuggestions", String(autoSuggestions));
-      frames.forEach((frame, index) => {
-        form.append("frames", frame, `capture-${index}.jpg`);
-      });
-      const response = await fetch("/api/face/scans", {
-        method: "POST",
-        body: form,
-      });
-      const body = await readJson(response);
-      if (generation !== generationRef.current) return;
-      if (!response.ok || !body.scan)
-        throw new Error(captureError(body.reason, body.error));
-      const loaded = await loadScans();
-      if (generation !== generationRef.current) return;
-      setScans(loaded.scans);
-      await search(body.scan.id);
-    } catch (failure) {
-      if (generation !== generationRef.current) return;
-      setError(
-        failure instanceof Error ? failure.message : "That scan didn't work.",
-      );
-      setStep("camera");
-    } finally {
-      setCapturing(false);
-      setGuide(null);
-    }
-  }
-  async function search(scanId: string) {
-    stopSearch();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setStep("processing");
-    setProcessingText("Looking for you");
-    setError(null);
-    setProgress(null);
-    if (!eventId) {
-      // Global search: one request across every album, no progress to poll.
-      try {
-        const response = await fetch("/api/face/discover", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ scanId, full: true }),
-          signal: controller.signal,
-        });
-        const body = await readJson(response);
-        if (controller.signal.aborted) return;
-        if (!response.ok)
-          throw new Error(body.error || "Couldn't look through the photos");
-        const ids: string[] = body.ids ?? [];
-        if (ids.length === 0)
-          throw new Error(
-            "Couldn't find you in any photos yet. More get added all the time, so try again later.",
-          );
-        onClose();
-        onApply(
-          ids.map((mediaId) => ({
-            detectionId: mediaId,
-            mediaId,
-            similarity: 1,
-            region: { x: 0, y: 0, width: 0, height: 0 },
-          })),
-          scanId,
-        );
-      } catch (failure) {
-        if (controller.signal.aborted) return;
-        setError(
-          failure instanceof Error
-            ? failure.message
-            : "Couldn't look through the photos",
-        );
-        setStep("scans");
-      }
-      return;
-    }
-    let finished = false;
-    let running = false;
-    let hasStarted = false;
-    const check = async () => {
-      if (controller.signal.aborted || finished || running) return;
-      running = true;
-      try {
-        const response = await fetch("/api/face/search", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ eventId, scanId, mode, poll: hasStarted }),
-          signal: controller.signal,
-        });
-        const body = await readJson(response);
-        if (controller.signal.aborted) return;
-        if (!response.ok || !body.progress)
-          throw new Error(body.error || "Couldn't look through the photos");
-        hasStarted = true;
-        setProgress(body.progress);
-        if (body.progress.indexed >= body.progress.total) {
-          finished = true;
-          stopSearch();
-          // Close first: the Blur me caller advances to review in onApply.
-          onClose();
-          onApply(body.matches, body.scanId);
-          return;
-        }
-        pollRef.current = window.setTimeout(() => void check(), 2500);
-      } catch (failure) {
-        if (controller.signal.aborted) return;
-        finished = true;
-        stopSearch();
-        setError(
-          failure instanceof Error
-            ? failure.message
-            : "Couldn't look through the photos",
-        );
-        setStep("scans");
-      } finally {
-        running = false;
-      }
-    };
-    // Websocket messages accelerate updates; HTTP polling remains the source of truth.
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    try {
-      const socket = new WebSocket(
-        `${protocol}//${window.location.host}/api/face/search/${scanId}/ws?eventId=${encodeURIComponent(eventId)}`,
-      );
-      socketRef.current = socket;
-      socket.onmessage = () => {
-        if (pollRef.current) window.clearTimeout(pollRef.current);
-        void check();
-      };
-      socket.onerror = () => {}; // Polling continues when websocket transport is unavailable.
-    } catch {
-      /* HTTP fallback below */
-    }
-    await check();
-  }
-  async function createPhoneCapture() {
-    if (creatingPhoneCapture) return;
-    stopPhone();
-    const generation = phoneGenerationRef.current;
-    setStep("phone");
-    setCreatingPhoneCapture(true);
-    setError(null);
-    try {
-      const response = await fetch("/api/face/capture-sessions", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ eventId, mode, autoSuggestions }),
-      });
-      const body = await readJson(response);
-      if (!response.ok) throw new Error(body.error || "Couldn't make a code");
-      if (generation !== phoneGenerationRef.current) {
-        void fetch(`/api/face/capture-sessions/${body.token}`, {
-          method: "DELETE",
-          keepalive: true,
-        }).catch(() => {});
-        return;
-      }
-      phoneRef.current = { ...body, status: "created" };
-      setPhoneCapture(phoneRef.current);
-      const poll = async () => {
-        try {
-          const result = await fetch(
-            `/api/face/capture-sessions/${body.token}`,
-            { cache: "no-store" },
-          );
-          const status = await readJson(result);
-          if (generation !== phoneGenerationRef.current) return;
-          if (!result.ok)
-            throw new Error(
-              status.error || "That code ran out. Make a new one.",
-            );
-          phoneRef.current = { ...phoneRef.current, ...status };
-          setPhoneCapture(phoneRef.current);
-          if (status.status === "completed" && status.scanId) {
-            const loaded = await loadScans();
-            if (generation !== phoneGenerationRef.current) return;
-            setScans(loaded.scans);
-            await search(status.scanId);
-            return;
-          }
-          if (status.status === "failed") {
-            setError(status.error || "That didn't work. Try a new code.");
-            return;
-          }
-        } catch (failure) {
-          if (generation !== phoneGenerationRef.current) return;
-          setError(
-            failure instanceof Error
-              ? failure.message
-              : "Lost your phone. Try again.",
-          );
-          return;
-        }
-        phonePollRef.current = window.setTimeout(() => void poll(), 1000);
-      };
-      phonePollRef.current = window.setTimeout(() => void poll(), 900);
-    } catch (failure) {
-      if (generation === phoneGenerationRef.current)
-        setError(
-          failure instanceof Error ? failure.message : "Couldn't make a code",
-        );
-    } finally {
-      setCreatingPhoneCapture(false);
-    }
-  }
-  async function deleteScan() {
-    if (!deleteScanId) return;
-    try {
-      const response = await fetch(`/api/face/scans/${deleteScanId}`, {
-        method: "DELETE",
-      });
-      const body = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(body?.error || "Couldn't delete it");
-      const loaded = await loadScans();
-      setScans(loaded.scans);
-      if (!loaded.scans.some((scan) => canUseScan(scan, mode)))
-        setStep("intro");
-    } catch (failure) {
-      setError(
-        failure instanceof Error ? failure.message : "Couldn't delete it",
-      );
-    } finally {
-      setDeleteScanId(null);
-    }
-  }
-  function back() {
-    stopCamera();
-    stopPhone();
-    stopSearch();
-    setError(null);
-    setStep(
-      step === "camera" && phoneCapture
-        ? "phone"
-        : step === "phone" || step === "camera"
-          ? "intro"
-          : usableScans.length
-            ? "scans"
-            : "intro",
-    );
-  }
+  };
+
+  const isBlur = mode === "blur";
+  const problem = { phone: phone.error, camera: camera.error }[step as string];
+  const shownError = problem ?? error;
+  const manual =
+    isBlur && onManual ? (
+      <Button variant="ghost" onClick={onManual}>
+        Pick them myself
+      </Button>
+    ) : null;
+
+  const steps: Record<Step, () => ReactNode> = {
+    loading: () => (
+      <div className="flex min-h-64 items-center justify-center">
+        <Spinner size="lg" />
+      </div>
+    ),
+    intro: () => (
+      <>
+        <div data-face-spot>
+          <Doodle
+            className="size-36"
+            mood={error ? "oops" : fresh ? "happy" : "hi"}
+          />
+        </div>
+        <h2 className="lettering mt-5 text-3xl leading-tight">
+          {isBlur ? "Which ones are you in?" : "Find photos of you"}
+        </h2>
+        <p className="mt-2 max-w-72 text-[15px] text-ink-2">
+          {isBlur
+            ? "Show us your face and we'll look. You check them all before anything gets sent."
+            : "Show us your face and we'll find the photos you're in, and new ones as they come."}
+        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+          <Button
+            variant="primary"
+            size="lg"
+            // Phones have the better camera, so computers show a code first.
+            onClick={() =>
+              window.matchMedia("(min-width: 768px)").matches
+                ? setStep("phone")
+                : openCamera()
+            }
+          >
+            Scan my face
+          </Button>
+          {manual}
+        </div>
+        <p className="mt-6 text-pretty text-[13px] text-ink-3">
+          {FACE_PRIVACY}
+        </p>
+      </>
+    ),
+    phone: () => (
+      <>
+        <h2 className="lettering text-3xl leading-tight">Grab your phone</h2>
+        <p className="mt-1 text-[15px] text-ink-2" aria-live="polite">
+          {phone.status === "opened"
+            ? "Got it. Carry on over there."
+            : phone.status === "processing"
+              ? "Nearly done"
+              : "Point its camera at this"}
+        </p>
+        {phone.error && !phone.url ? (
+          <Doodle className="my-7 size-36" mood="oops" />
+        ) : (
+          <QrPrint url={phone.url} connected={phone.connected} />
+        )}
+        {phone.error ? (
+          <Button className="mb-2" onClick={phone.renew}>
+            New code
+          </Button>
+        ) : null}
+        <Button variant="ghost" onClick={openCamera}>
+          Use this computer's camera
+        </Button>
+      </>
+    ),
+    camera: () =>
+      camera.sending ? (
+        <Riffle title="Got it, one sec" />
+      ) : (
+        <div className="-mt-2 flex w-full flex-col items-center">
+          <FaceCamera {...camera.preview} className="w-[min(17rem,46dvh)]" />
+          {camera.camera === "off" ? (
+            <Button variant="primary" className="mt-6" onClick={openCamera}>
+              Try again
+            </Button>
+          ) : null}
+        </div>
+      ),
+    looking: () => <Riffle title="Looking for you" note={progress} />,
+    known: () => (
+      <>
+        <Doodle className="size-36" mood={error ? "oops" : "hi"} />
+        <h2 className="lettering mt-5 text-3xl leading-tight">
+          {error ? "Hmm" : "Hey, it's you"}
+        </h2>
+        {scan ? (
+          <p className="mt-2 text-[15px] text-ink-2">
+            You scanned your face on {scanDate.format(new Date(scan.createdAt))}
+            .
+          </p>
+        ) : null}
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+          {scan ? (
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => void search(scan.id)}
+            >
+              {error ? "Look again" : "Find me"}
+            </Button>
+          ) : null}
+          {manual}
+        </div>
+        <div className="mt-4 flex gap-1">
+          <Button variant="ghost" size="sm" onClick={back}>
+            Scan again
+          </Button>
+          {scan ? (
+            <Button variant="ghost" size="sm" onClick={() => setDeleting(true)}>
+              Delete my scan
+            </Button>
+          ) : null}
+        </div>
+      </>
+    ),
+  };
+
   return (
-    <>
-      <FaceSetupView
-        open={open}
-        step={step}
-        mode={mode}
-        fresh={fresh}
-        error={error}
-        scans={usableScans}
-        videoRef={videoRef}
-        canvasRef={canvasRef}
-        guide={guide}
-        cameraReady={cameraReady}
-        cameraStarting={cameraStarting}
-        capturing={capturing}
-        phoneCapture={phoneCapture}
-        creatingPhoneCapture={creatingPhoneCapture}
-        processingText={processingText}
-        progress={progress}
-        onClose={onClose}
-        onContinue={chooseMethod}
-        onAdd={beginSetup}
-        onBack={back}
-        onCamera={() => {
-          setStep("camera");
-          void startCamera();
-        }}
-        onPhone={() => void createPhoneCapture()}
-        onSearch={(id) => void search(id)}
-        onDelete={setDeleteScanId}
-        onManual={onManual}
-      />
-      <ConfirmModal
-        isOpen={Boolean(deleteScanId)}
-        onClose={() => setDeleteScanId(null)}
-        onConfirm={deleteScan}
-        title="Delete your scan?"
-        message="We won't be able to find you in photos until you scan again."
-        confirmText="Delete it"
-        cancelText="Keep it"
-        danger
-        timerSeconds={0}
-      />
-    </>
+    <Modal
+      onClose={onClose}
+      aria-label={isBlur ? "Blur me" : "Photos of you"}
+      className="items-end sm:items-center sm:p-6"
+    >
+      <div
+        className={cn(
+          // A face is flying in by itself, so the dialog stays where it is.
+          fresh ? "scrim" : "sheet",
+          "relative flex max-h-[94dvh] w-full max-w-[26rem] flex-col overflow-hidden rounded-t-[28px] bg-surface pb-(--safe-bottom) text-ink shadow-2xl sm:rounded-[28px]",
+        )}
+      >
+        <div className="absolute inset-x-3 top-3 z-10 flex justify-between">
+          {step === "phone" || step === "camera" ? (
+            <IconButton label="Back" onClick={back}>
+              <IconArrowLeft size={20} stroke={2.5} />
+            </IconButton>
+          ) : (
+            <span />
+          )}
+          <IconButton label="Close" onClick={onClose}>
+            <IconX size={20} stroke={2.5} />
+          </IconButton>
+        </div>
+        <div className="overflow-y-auto overscroll-contain px-6 pb-6 pt-14">
+          <Problem className="mb-4 mt-0 text-center">{shownError}</Problem>
+          <section
+            key={step}
+            className={cn(
+              "flex flex-col items-center text-center",
+              !(fresh && step === "intro") && "face-step",
+            )}
+          >
+            {steps[step]()}
+          </section>
+        </div>
+      </div>
+      {deleting && scan ? (
+        <ConfirmDialog
+          title="Delete your scan?"
+          confirm="Delete it"
+          cancel="Keep it"
+          pending="Deleting"
+          wait={0}
+          onClose={() => setDeleting(false)}
+          onConfirm={async () => {
+            await deleteScan(scan.id);
+            setError(null);
+            if (!(await findScan())) setStep("intro");
+          }}
+        >
+          We won't be able to find you in photos until you scan again.
+        </ConfirmDialog>
+      ) : null}
+    </Modal>
   );
 }

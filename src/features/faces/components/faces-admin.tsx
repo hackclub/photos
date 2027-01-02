@@ -1,419 +1,344 @@
 "use client";
 
 import { IconX } from "@tabler/icons-react";
-import { useEffect, useEffectEvent, useState, useTransition } from "react";
-import { Button } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/loading-spinner";
-import {
-  inputClass,
-  SelectField,
-  Switch,
-} from "@/features/admin/components/form";
+import { useEffect, useEffectEvent, useState } from "react";
+import { Button, IconButton } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog";
+import { Field, Input, Problem, Select, Switch } from "@/components/ui/field";
+import { EmptyState, Section } from "@/components/ui/page";
+import { Spinner } from "@/components/ui/spinner";
+import { Meter, Table } from "@/components/ui/table";
 import {
   cancelFaceJob,
   controlFaceQueue,
   deleteAllFaceIndexing,
-  getFaceAdminState,
-  processPendingFaceIndexing,
+  scanMissingFaces,
   setEventFaceIndexing,
-  synchronizeFaceJobs,
-  updateFaceSystemSettings,
-} from "@/features/faces/admin-actions";
+  syncFaces,
+  updateFaceSettings,
+} from "@/features/faces/actions";
+import { type Result, useAction } from "@/hooks/use-action";
+import { useQuery } from "@/hooks/use-query";
+import type { QueryOutput } from "@/lib/query";
 
-type State = Awaited<ReturnType<typeof getFaceAdminState>>;
+type State = QueryOutput<"faceAdmin">;
+type Run = (work: () => Promise<Result>) => Promise<boolean>;
 
-export default function FaceAdminClient() {
-  const [state, setState] = useState<State | null>(null);
-  const [settings, setSettings] = useState<State["settings"] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+const REFRESH_MS = 20_000;
+const CANCELLABLE = ["active", "waiting", "delayed", "paused"];
 
-  async function refresh(sync = false) {
-    try {
-      if (sync) await synchronizeFaceJobs();
-      const next = await getFaceAdminState();
-      setState(next);
-      setSettings((current) => current ?? next.settings);
-      setError(null);
-    } catch (refreshError) {
-      setError(
-        refreshError instanceof Error
-          ? refreshError.message
-          : "Failed to load queue",
-      );
-    }
-  }
-  const refreshOnInterval = useEffectEvent(refresh);
+const indexedIn = ({ scans }: State["events"][number]) =>
+  (scans.ready ?? 0) + (scans.skipped ?? 0);
 
+/** Fetches what the worker has done, then shows it. Now and then by itself. */
+export function FacesAdmin() {
+  const { data, error, refresh } = useQuery("faceAdmin", undefined);
+  const sync = useEffectEvent(async () => {
+    if (document.visibilityState !== "visible") return;
+    await syncFaces().catch(() => null);
+    refresh();
+  });
   useEffect(() => {
-    void refreshOnInterval(true);
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refreshOnInterval(true);
-    }, 20000);
-    return () => window.clearInterval(interval);
+    void sync();
+    const timer = setInterval(() => void sync(), REFRESH_MS);
+    return () => clearInterval(timer);
   }, []);
+  const [run, { pending, error: problem }] = useAction(
+    (work: () => Promise<Result>) => work(),
+    { onSuccess: () => void sync() },
+  );
 
-  function run(action: () => Promise<unknown>) {
-    startTransition(async () => {
-      try {
-        await action();
-        await refresh(true);
-      } catch (actionError) {
-        setError(
-          actionError instanceof Error ? actionError.message : "Action failed",
-        );
-      }
-    });
-  }
-
-  if (!state || !settings) {
-    return (
-      <div className="flex min-h-64 flex-col items-center justify-center gap-3 text-ink-2">
-        {error ? (
-          <>
-            <p className="text-sm text-danger">{error}</p>
-            <Button onClick={() => void refresh(true)}>Try again</Button>
-          </>
-        ) : (
-          <LoadingSpinner label="Loading face queue" />
-        )}
+  if (!data) {
+    return error ? (
+      <EmptyState
+        title="Couldn't load this"
+        description={error}
+        action={<Button onClick={refresh}>Try again</Button>}
+      />
+    ) : (
+      <div className="flex h-64 items-center justify-center">
+        <Spinner size="lg" />
       </div>
     );
   }
-
-  const ready = state.events.reduce(
-    (sum, event) => sum + (event.scans.ready ?? 0) + (event.scans.skipped ?? 0),
-    0,
-  );
-  const skipped = state.events.reduce(
-    (sum, event) => sum + (event.scans.skipped ?? 0),
-    0,
-  );
-  const total = state.events.reduce((sum, event) => sum + event.imageCount, 0);
-  const queued =
-    (state.queue.counts.waiting ?? 0) +
-    (state.queue.counts.delayed ?? 0) +
-    (state.queue.counts.paused ?? 0);
-
   return (
-    <div className="space-y-6">
-      {isPending ? (
-        <LoadingSpinner size="sm" label="Updating face queue…" />
-      ) : null}
-      {error ? (
-        <p className="rounded-ctl border border-accent px-3 py-2.5 text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
+    <div className="space-y-8">
+      <Problem>{problem ?? error}</Problem>
+      <Queue state={data} run={run} pending={pending} />
+      <Albums state={data} run={run} pending={pending} />
+      <Defaults settings={data.settings} run={run} pending={pending} />
+      <DeleteAll run={run} />
+    </div>
+  );
+}
 
-      <dl className="flex flex-wrap gap-x-10 gap-y-4 rounded-panel bg-surface px-5 py-4">
-        <Stat label="Indexed photos" value={`${ready}/${total}`} />
-        {skipped > 0 ? (
-          <Stat label="Skipped" value={skipped.toLocaleString()} />
-        ) : null}
-        <Stat label="Queued" value={queued.toLocaleString()} />
-        <Stat
-          label="Active"
-          value={(state.queue.counts.active ?? 0).toString()}
-        />
-        <Stat label="Queue" value={state.queue.paused ? "Paused" : "Running"} />
-      </dl>
+type Props = { state: State; run: Run; pending: boolean };
 
-      <section>
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="lettering text-xl leading-tight text-ink">Queue</h2>
-            <p className="mt-0.5 text-[13px] text-ink-2">
-              Pause stops the next job. Stop cancels queued work and discards
-              active results.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="primary"
-              disabled={isPending}
-              onClick={() => run(() => processPendingFaceIndexing())}
-            >
-              Process pending
-            </Button>
-            <Button
-              disabled={isPending || state.queue.paused}
-              onClick={() => run(() => controlFaceQueue("pause"))}
-            >
-              Pause
-            </Button>
-            <Button
-              disabled={isPending || !state.queue.paused}
-              onClick={() => run(() => controlFaceQueue("resume"))}
-            >
-              Resume
-            </Button>
-            <Button
-              variant="danger"
-              disabled={isPending}
-              onClick={() => run(() => controlFaceQueue("stop"))}
-            >
-              Stop all
-            </Button>
-          </div>
-        </div>
-        <div className="divide-y divide-line rounded-panel bg-surface">
-          {state.queue.jobs.length === 0 ? (
-            <p className="px-4 py-6 text-center text-sm text-ink-3">
-              No recent jobs.
-            </p>
-          ) : (
-            state.queue.jobs.map((job) => (
-              <div
-                key={job.id}
-                className="flex items-center justify-between gap-4 px-4 py-2.5"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm text-ink">
-                    {job.type} <span className="text-ink-3">#{job.id}</span>
-                  </p>
-                  <p className="truncate text-[13px] text-ink-2">
-                    {job.state} · {new Date(job.createdAt).toLocaleString()}
-                    {job.failedReason ? ` · ${job.failedReason}` : ""}
-                  </p>
-                </div>
-                {["active", "waiting", "delayed", "paused"].includes(
-                  job.state,
-                ) && job.id ? (
-                  <button
-                    type="button"
-                    disabled={isPending}
-                    onClick={() => run(() => cancelFaceJob(job.id!))}
-                    className="inline-flex size-8 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-raised hover:text-danger"
-                    aria-label="Cancel job"
-                  >
-                    <IconX size={16} stroke={1.75} />
-                  </button>
-                ) : null}
-              </div>
-            ))
-          )}
-        </div>
-      </section>
-
-      <section>
-        <div className="mb-3">
-          <h2 className="lettering text-xl leading-tight text-ink">Albums</h2>
-          <p className="mt-0.5 text-[13px] text-ink-2">
-            Enable an album or process only its missing photos.
-          </p>
-        </div>
-        <div className="rounded-panel bg-surface text-sm">
-          <div className="sticky top-11 z-10 flex items-center gap-3 rounded-t-panel border-b border-line bg-canvas px-4 py-2 text-[13px] text-ink-2">
-            <span className="flex-1">Album</span>
-            <span className="hidden w-40 sm:block">Progress</span>
-            <span className="w-36" />
-          </div>
-          <div className="max-h-[520px] divide-y divide-line overflow-y-auto">
-            {state.events.map((event) => {
-              const indexed =
-                (event.scans.ready ?? 0) + (event.scans.skipped ?? 0);
-              const skippedCount = event.scans.skipped ?? 0;
-              return (
-                <div
-                  key={event.id}
-                  className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-ink">{event.name}</p>
-                    <p className="truncate text-[13px] text-ink-2">
-                      {indexed}/{event.imageCount} indexed · {event.status}
-                      {skippedCount > 0 ? ` · ${skippedCount} skipped` : ""}
-                    </p>
-                  </div>
-                  <div className="hidden h-1 w-40 overflow-hidden rounded-full bg-raised sm:block">
-                    <div
-                      className="h-full bg-ink-2 transition-all"
-                      style={{
-                        width: `${event.imageCount ? (indexed / event.imageCount) * 100 : 0}%`,
-                      }}
-                    />
-                  </div>
-                  <div className="flex w-36 justify-end gap-2">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={isPending}
-                      onClick={() =>
-                        run(() =>
-                          setEventFaceIndexing(event.id, !event.enabled),
-                        )
-                      }
-                    >
-                      {event.enabled ? "Disable" : "Enable"}
-                    </Button>
-                    <Button
-                      size="sm"
-                      disabled={isPending}
-                      onClick={() =>
-                        run(() => processPendingFaceIndexing(event.id))
-                      }
-                    >
-                      Process
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <div className="mb-3">
-          <h2 className="lettering text-xl leading-tight text-ink">Defaults</h2>
-          <p className="mt-0.5 text-[13px] text-ink-2">
-            Applied when a new album index is created.
-          </p>
-        </div>
-        <div className="space-y-4 rounded-panel bg-surface p-4">
-          <Switch
-            label="Scan new uploads"
-            description="Queue image uploads when face indexing is enabled."
-            checked={settings.scanNewUploads}
-            onChange={(scanNewUploads) =>
-              setSettings({ ...settings, scanNewUploads })
+function Queue({ state: { queue, events }, run, pending }: Props) {
+  const sum = (of: (event: State["events"][number]) => number) =>
+    events.reduce((total, event) => total + of(event), 0);
+  const counts = queue?.counts ?? {};
+  const waiting =
+    (counts.waiting ?? 0) + (counts.delayed ?? 0) + (counts.paused ?? 0);
+  const facts = {
+    "Indexed photos": `${sum(indexedIn)} / ${sum((event) => event.imageCount)}`,
+    Skipped: sum((event) => event.scans.skipped ?? 0),
+    Queued: waiting,
+    Active: counts.active ?? 0,
+    Queue: queue ? (queue.paused ? "Paused" : "Running") : "Can't be reached",
+  };
+  return (
+    <Section
+      title="Queue"
+      description="Pause stops the next job. Stop cancels everything that's queued, and throws away what's running."
+      actions={
+        <>
+          <Button
+            variant="primary"
+            disabled={pending}
+            onClick={() => run(() => scanMissingFaces())}
+          >
+            Scan what's missing
+          </Button>
+          <Button
+            disabled={pending || !queue}
+            onClick={() =>
+              run(() => controlFaceQueue(queue?.paused ? "resume" : "pause"))
             }
-          />
-          <Switch
-            label="Automatic suggestions"
-            description="Suggest matches for opted-in album participants."
-            checked={settings.autoSuggestions}
-            onChange={(autoSuggestions) =>
-              setSettings({ ...settings, autoSuggestions })
-            }
-          />
-          <div className="grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
-            <label className="block text-[13px] font-medium text-ink-2">
-              <span className="mb-1.5 block">Algorithm</span>
-              <SelectField
-                value={settings.algorithm}
-                onChange={(event) =>
-                  setSettings({
-                    ...settings,
-                    algorithm: event.target.value as typeof settings.algorithm,
-                  })
-                }
-              >
-                <option value="fast">Fast</option>
-                <option value="accurate">Accurate</option>
-                <option value="very-accurate">Very accurate</option>
-              </SelectField>
-            </label>
-            <NumberField
-              label="Maximum faces per photo"
-              value={settings.maxFaces}
-              min={1}
-              max={500}
-              step={1}
-              onChange={(maxFaces) => setSettings({ ...settings, maxFaces })}
-            />
-            <NumberField
-              label="Suggestion confidence"
-              value={settings.suggestionThreshold}
-              min={0}
-              max={1}
-              step={0.01}
-              onChange={(suggestionThreshold) =>
-                setSettings({ ...settings, suggestionThreshold })
-              }
-            />
-            <NumberField
-              label="Blur confidence"
-              value={settings.blurThreshold}
-              min={0}
-              max={1}
-              step={0.01}
-              onChange={(blurThreshold) =>
-                setSettings({ ...settings, blurThreshold })
-              }
-            />
-          </div>
-          <div>
-            <Button
-              disabled={isPending}
-              onClick={() => run(() => updateFaceSystemSettings(settings))}
-            >
-              Save settings
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-panel border border-accent p-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-sm font-medium text-danger">
-              Delete all face data
-            </h2>
-            <p className="mt-0.5 text-[13px] text-ink-2">
-              Removes every album index, detection, suggestion and gallery.
-            </p>
-          </div>
+          >
+            {queue?.paused ? "Resume" : "Pause"}
+          </Button>
           <Button
             variant="danger"
-            disabled={isPending}
-            onClick={() => {
-              if (
-                window.confirm(
-                  "Delete ALL processed face data (album indexes, detections, suggestions, and galleries)? This cannot be undone.",
-                )
-              ) {
-                run(() => deleteAllFaceIndexing());
-              }
-            }}
+            disabled={pending || !queue}
+            onClick={() => run(() => controlFaceQueue("stop"))}
           >
-            Delete all
+            Stop all
           </Button>
-        </div>
-      </section>
-    </div>
+        </>
+      }
+    >
+      <dl className="mb-3 flex flex-wrap gap-x-10 gap-y-4 rounded-panel bg-surface px-5 py-4">
+        {Object.entries(facts).map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-[13px] text-ink-2">{label}</dt>
+            <dd className="text-sm font-medium tabular-nums text-ink">
+              {value.toLocaleString("en-US")}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <ul className="divide-y divide-line rounded-panel bg-surface text-sm">
+        {queue?.jobs.map((job) => (
+          <li
+            key={job.id}
+            className="flex min-h-13 items-center justify-between gap-4 px-4 py-2"
+          >
+            <div className="min-w-0">
+              <p className="truncate text-ink">
+                {job.type} <span className="text-ink-3">#{job.id}</span>
+              </p>
+              <p className="truncate text-[13px] text-ink-2">
+                {[
+                  job.state,
+                  new Date(job.createdAt).toLocaleString("en-US"),
+                  job.failedReason,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </div>
+            {job.id && CANCELLABLE.includes(job.state) ? (
+              <IconButton
+                label="Cancel job"
+                disabled={pending}
+                onClick={() => run(() => cancelFaceJob(String(job.id)))}
+                className="size-8"
+              >
+                <IconX size={16} stroke={2} />
+              </IconButton>
+            ) : null}
+          </li>
+        ))}
+        {queue?.jobs.length ? null : (
+          <li className="px-4 py-6 text-center text-ink-3">No recent jobs.</li>
+        )}
+      </ul>
+    </Section>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Albums({ state, run, pending }: Props) {
   return (
-    <div>
-      <dt className="text-[13px] text-ink-2">{label}</dt>
-      <dd className="mt-0.5 text-sm font-medium tabular-nums text-ink">
-        {value}
-      </dd>
-    </div>
+    <Section
+      title="Albums"
+      description="Turn one on, or scan only the photos it's missing."
+    >
+      <div className="max-h-[32rem] overflow-y-auto rounded-panel">
+        <Table
+          rows={state.events}
+          sticky={false}
+          empty={{ title: "No albums yet" }}
+          columns={[
+            {
+              label: "Album",
+              cell: (event) => (
+                <>
+                  <p className="truncate">{event.name}</p>
+                  <p className="truncate text-[13px] text-ink-2">
+                    {indexedIn(event)} of {event.imageCount} · {event.status}
+                    {event.scans.skipped
+                      ? ` · ${event.scans.skipped} skipped`
+                      : null}
+                  </p>
+                </>
+              ),
+            },
+            {
+              label: "Progress",
+              className: "hidden sm:table-cell",
+              cell: (event) => (
+                <Meter
+                  value={indexedIn(event) / (event.imageCount || 1)}
+                  className="w-40"
+                />
+              ),
+            },
+            {
+              label: "",
+              cell: (event) => (
+                <span className="flex justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={pending}
+                    onClick={() =>
+                      run(() => setEventFaceIndexing(event.id, !event.enabled))
+                    }
+                  >
+                    {event.enabled ? "Turn off" : "Turn on"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => run(() => scanMissingFaces(event.id))}
+                  >
+                    Scan
+                  </Button>
+                </span>
+              ),
+            },
+          ]}
+        />
+      </div>
+    </Section>
   );
 }
 
-function NumberField({
-  label,
-  value,
-  min,
-  max,
-  step,
-  onChange,
+const FRACTION = { min: 0, max: 1, step: 0.01 };
+
+function Defaults({
+  settings,
+  run,
+  pending,
 }: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  onChange: (value: number) => void;
+  settings: State["settings"];
+  run: Run;
+  pending: boolean;
 }) {
-  return (
-    <label className="block text-[13px] font-medium text-ink-2">
-      <span className="mb-1.5 block">{label}</span>
-      <input
+  const [values, setValues] = useState(settings);
+  const set = (changes: Partial<typeof values>) =>
+    setValues({ ...values, ...changes });
+  const number = (
+    key: "maxFaces" | "suggestionThreshold" | "blurThreshold",
+    label: string,
+    limits: { min: number; max: number; step: number },
+  ) => (
+    <Field label={label}>
+      <Input
         type="number"
-        value={value}
-        min={min}
-        max={max}
-        step={step}
-        onChange={(event) => onChange(Number(event.target.value))}
-        className={inputClass}
+        required
+        {...limits}
+        value={values[key]}
+        onChange={(event) => set({ [key]: event.target.valueAsNumber })}
       />
-    </label>
+    </Field>
+  );
+  return (
+    <Section title="Defaults" description="For albums that get turned on.">
+      <form
+        action={() => void run(() => updateFaceSettings(values))}
+        className="space-y-4 rounded-panel bg-surface p-4"
+      >
+        <Switch
+          label="Scan new uploads"
+          hint="In albums that are turned on."
+          checked={values.scanNewUploads}
+          onChange={(scanNewUploads) => set({ scanNewUploads })}
+        />
+        <Switch
+          label="Automatic suggestions"
+          hint="Asks people who turned it on whether a photo is of them."
+          checked={values.autoSuggestions}
+          onChange={(autoSuggestions) => set({ autoSuggestions })}
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Algorithm">
+            <Select
+              value={values.algorithm}
+              onChange={(event) =>
+                set({
+                  algorithm: event.target.value as typeof values.algorithm,
+                })
+              }
+            >
+              <option value="fast">Fast</option>
+              <option value="accurate">Accurate</option>
+              <option value="very-accurate">Very accurate</option>
+            </Select>
+          </Field>
+          {number("maxFaces", "Most faces in a photo", {
+            min: 1,
+            max: 500,
+            step: 1,
+          })}
+          {number("suggestionThreshold", "How sure to suggest", FRACTION)}
+          {number("blurThreshold", "How sure to blur", FRACTION)}
+        </div>
+        <Button type="submit" disabled={pending}>
+          Save
+        </Button>
+      </form>
+    </Section>
+  );
+}
+
+function DeleteAll({ run }: { run: Run }) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <Section
+      title="Delete all face data"
+      description="Every album index, detected face, suggestion and gallery."
+      actions={
+        <Button variant="danger" onClick={() => setAsking(true)}>
+          Delete all
+        </Button>
+      }
+    >
+      {asking ? (
+        <ConfirmDialog
+          title="Delete all face data?"
+          confirm="Delete all of it"
+          pending="Deleting…"
+          onClose={() => setAsking(false)}
+          onConfirm={async () => {
+            await run(deleteAllFaceIndexing);
+          }}
+        >
+          Every album has to be scanned again after this. People keep their own
+          scans.
+        </ConfirmDialog>
+      ) : null}
+    </Section>
   );
 }

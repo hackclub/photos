@@ -2,15 +2,19 @@ import "server-only";
 import { and, count, eq, max, sql } from "drizzle-orm";
 import { bannerUrl, mediaThumbnailUrl } from "@/lib/media-urls";
 import { readBlurDataURL } from "@/lib/placeholder";
+import { publicUserColumns, toPublicUser } from "@/lib/user-display";
 import {
   canCreateEvents,
   canManageEvent,
+  canManageSeries,
+  canViewEvent,
+  canViewSeries,
   eventVisibleTo,
   seriesVisibleTo,
 } from "@/server/auth/permissions";
 import type { Viewer } from "@/server/auth/viewer";
 import { db } from "@/server/db";
-import { eventParticipants, media } from "@/server/db/schema";
+import { eventParticipants, events, media, series } from "@/server/db/schema";
 import { compareAlbums } from "./album-order";
 
 export type AlbumPreview = {
@@ -111,7 +115,7 @@ export async function getAlbumsAndFolders(
       .select({ id: eventParticipants.eventId })
       .from(eventParticipants)
       .where(eq(eventParticipants.userId, userId));
-  const events = await db.query.events.findMany({
+  const rows = await db.query.events.findMany({
     where: (event, { inArray }) =>
       and(
         eventVisibleTo(viewer),
@@ -119,7 +123,7 @@ export async function getAlbumsAndFolders(
       ),
     with: { series: { columns: { name: true, slug: true } } },
   });
-  const [stats, joined, photos, series] = await Promise.all([
+  const [stats, joined, photos, allFolders] = await Promise.all([
     db
       .select({
         eventId: media.eventId,
@@ -129,7 +133,7 @@ export async function getAlbumsAndFolders(
       .from(media)
       .groupBy(media.eventId),
     viewer ? joinedBy(viewer.id) : [],
-    latestPhotosByEvent(events.map((event) => event.id)),
+    latestPhotosByEvent(rows.map((event) => event.id)),
     memberId
       ? []
       : db.query.series.findMany({ where: () => seriesVisibleTo(viewer) }),
@@ -137,7 +141,7 @@ export async function getAlbumsAndFolders(
   const statsOf = new Map(stats.map((row) => [row.eventId, row]));
   const joinedIds = new Set(joined.map((row) => row.id));
 
-  const albums = events
+  const albums = rows
     .map((event): AlbumCard => {
       const banner = event.bannerS3Key
         ? [{ src: bannerUrl("event-banner", event.id, true) }]
@@ -163,7 +167,7 @@ export async function getAlbumsAndFolders(
     })
     .sort(compareAlbums);
 
-  const folders = series.map((folder): FolderCard => {
+  const folders = allFolders.map((folder): FolderCard => {
     const inside = albums.filter((album) => album.folder?.slug === folder.slug);
     const banner = folder.bannerS3Key
       ? [{ src: bannerUrl("series-banner", folder.id) }]
@@ -182,4 +186,76 @@ export async function getAlbumsAndFolders(
     };
   });
   return { albums, folders, canCreate: canCreateEvents(viewer) };
+}
+
+const MAX_MEMBERS = 500;
+
+/** One album's page, or null if it isn't there for this person. */
+export async function getAlbumPage(viewer: Viewer | null, slug: string) {
+  const event = await db.query.events.findFirst({
+    where: eq(events.slug, slug),
+    with: { series: { columns: { name: true, slug: true } } },
+  });
+  if (!event || !(await canViewEvent(viewer, event))) return null;
+  const inAlbum = eq(media.eventId, event.id);
+  const isIn = eq(eventParticipants.eventId, event.id);
+  const [members, memberCount, photoCount, myPhotoCount, joined] =
+    await Promise.all([
+      db.query.eventParticipants.findMany({
+        where: isIn,
+        columns: {},
+        limit: MAX_MEMBERS,
+        with: { user: { columns: publicUserColumns } },
+      }),
+      db.$count(eventParticipants, isIn),
+      db.$count(media, inAlbum),
+      viewer
+        ? db.$count(media, and(inAlbum, eq(media.uploadedById, viewer.id)))
+        : 0,
+      viewer
+        ? db.$count(
+            eventParticipants,
+            and(isIn, eq(eventParticipants.userId, viewer.id)),
+          )
+        : 0,
+    ]);
+  return {
+    id: event.id,
+    name: event.name,
+    slug: event.slug,
+    description: event.description,
+    bannerUrl: event.bannerS3Key ? bannerUrl("event-banner", event.id) : null,
+    eventDate: event.eventDate?.toISOString() ?? null,
+    location: placeOf(event),
+    visibility: event.visibility,
+    requiresInvite: event.requiresInvite,
+    folder: event.series,
+    members: members.map((member) => toPublicUser(member.user)),
+    memberCount,
+    photoCount,
+    myPhotoCount,
+    isMember: joined > 0,
+    canEdit: canManageEvent(viewer, event),
+  };
+}
+export type AlbumPage = NonNullable<Awaited<ReturnType<typeof getAlbumPage>>>;
+
+export async function getFolderPage(viewer: Viewer | null, slug: string) {
+  const folder = await db.query.series.findFirst({
+    where: eq(series.slug, slug),
+  });
+  if (!folder || !(await canViewSeries(viewer, folder))) return null;
+  const { albums } = await getAlbumsAndFolders(viewer);
+  return {
+    id: folder.id,
+    name: folder.name,
+    slug: folder.slug,
+    description: folder.description,
+    visibility: folder.visibility,
+    bannerUrl: folder.bannerS3Key
+      ? bannerUrl("series-banner", folder.id)
+      : null,
+    albums: albums.filter((album) => album.folder?.slug === folder.slug),
+    canEdit: canManageSeries(viewer, folder),
+  };
 }

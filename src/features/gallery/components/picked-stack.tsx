@@ -59,7 +59,6 @@ function Picked({
     );
   }, []);
   return (
-    // biome-ignore lint/performance/noImgElement: already loaded by the wall
     <img
       ref={ref}
       src={item.thumbnailUrl ?? undefined}

@@ -1,92 +1,19 @@
-import { IconSearch } from "@tabler/icons-react";
-import type * as React from "react";
-import { cn } from "@/lib/cn";
+import type { ReactNode } from "react";
+import { PageHeader } from "@/components/ui/page";
 
-interface AdminPageHeaderProps {
-  title: string;
-  description?: string;
-  children?: React.ReactNode;
-  className?: string;
-}
-export function AdminPageHeader({
+export const AdminPage = ({
   title,
   description,
+  actions,
   children,
-  className,
-}: AdminPageHeaderProps) {
-  return (
-    <header
-      className={cn(
-        "flex flex-wrap items-end justify-between gap-x-6 gap-y-3 px-4 pb-3 pt-3 sm:px-6",
-        className,
-      )}
-    >
-      <div className="min-w-0">
-        <h1 className="truncate lettering text-[28px] leading-tight text-ink">
-          {title}
-        </h1>
-        {description ? (
-          <p className="mt-1 max-w-2xl text-sm text-ink-2">{description}</p>
-        ) : null}
-      </div>
-      {children ? (
-        <div className="flex flex-wrap items-center gap-2">{children}</div>
-      ) : null}
-    </header>
-  );
-}
-
-export function AdminPageContent({
-  children,
-  className,
 }: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return <div className={cn("px-4 pb-8 sm:px-6", className)}>{children}</div>;
-}
-
-export function AdminToolbar({
-  children,
-  className,
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "mb-4 flex flex-col justify-between gap-3 md:flex-row md:items-center",
-        className,
-      )}
-    >
-      {children}
-    </div>
-  );
-}
-
-interface AdminSearchProps extends React.InputHTMLAttributes<HTMLInputElement> {
-  className?: string;
-  children?: React.ReactNode;
-}
-export function AdminSearch({
-  className,
-  children,
-  ...props
-}: AdminSearchProps) {
-  return (
-    <div className={cn("relative min-w-0 flex-1", className)}>
-      <IconSearch
-        size={18}
-        stroke={2.75}
-        className="absolute left-4 top-1/2 -translate-y-1/2 text-ink"
-      />
-      <input
-        type="text"
-        className="h-10 w-full rounded-full border-2 border-transparent bg-raised pl-11 pr-4 text-[15px] font-medium text-ink placeholder:text-ink-2 "
-        {...props}
-      />
-      {children}
-    </div>
-  );
-}
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}) => (
+  <>
+    <PageHeader title={title} description={description} actions={actions} />
+    <div className="px-4 pb-8 sm:px-6">{children}</div>
+  </>
+);

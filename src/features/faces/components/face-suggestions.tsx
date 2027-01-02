@@ -9,18 +9,11 @@ import {
   useState,
 } from "react";
 import { still } from "@/components/motion/flights";
-import { Button } from "@/components/ui/kit";
-import type { getMyFaceSuggestions } from "@/features/faces/suggestion-actions";
-import {
-  confirmFaceSuggestion,
-  rejectFaceSuggestion,
-} from "@/features/lightbox/mention-actions";
+import { Button } from "@/components/ui/button";
+import type { FaceSuggestion } from "@/features/faces/queries";
+import { reviewFaceSuggestion } from "@/features/lightbox/actions";
 import { plainError } from "@/lib/plain-error";
 import { Doodle } from "./doodle";
-
-export type PendingFaceSuggestion = Awaited<
-  ReturnType<typeof getMyFaceSuggestions>
->[number];
 
 /** How far you have to pull a photo before it counts. */
 const FAR = 90;
@@ -33,7 +26,7 @@ export function FaceSuggestions({
   items,
   onReviewed,
 }: {
-  items: PendingFaceSuggestion[];
+  items: FaceSuggestion[];
   onReviewed: (id: string) => void;
 }) {
   const [thrown, setThrown] = useState<ReadonlySet<string>>(new Set());
@@ -50,23 +43,10 @@ export function FaceSuggestions({
     toss(top.current, me ? 1 : -1);
     setError(null);
     setThrown((all) => new Set(all).add(id));
-    const failed = (message?: string) => {
-      setThrown((all) => {
-        const next = new Set(all);
-        next.delete(id);
-        return next;
-      });
-      setError(plainError(message));
-    };
-    try {
-      const result = me
-        ? await confirmFaceSuggestion(id)
-        : await rejectFaceSuggestion(id);
-      if (result.success) onReviewed(id);
-      else failed(result.error);
-    } catch {
-      failed();
-    }
+    const result = await reviewFaceSuggestion(id, me).catch(() => null);
+    if (result?.success) return onReviewed(id);
+    setThrown((all) => new Set([...all].filter((one) => one !== id)));
+    setError(plainError(result?.error));
   }
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;

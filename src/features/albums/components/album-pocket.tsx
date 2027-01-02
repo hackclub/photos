@@ -1,31 +1,36 @@
 "use client";
 
 import { IconCheck, IconFolder, IconLock } from "@tabler/icons-react";
-import {
-  memo,
-  type ReactNode,
-  type RefObject,
-  startTransition,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { useConstrainedImages } from "@/components/layout/image-budget-provider";
+import { memo, type ReactNode, useEffect, useRef, useState } from "react";
+import { useConstrainedImages } from "@/components/layout/image-budget";
 import { IntentLink } from "@/components/layout/intent-link";
 import { quirk } from "@/components/motion/flights";
 import { plain } from "@/components/motion/jiggle";
 import { useFlights, useTable } from "@/components/motion/use-flights";
-import type { AlbumPreview } from "@/features/albums/queries";
+import {
+  behindBanner,
+  cut,
+  fanned,
+  HAND,
+  place,
+} from "@/features/albums/lib/pile";
+import {
+  useDrawnWhenClose,
+  useNear,
+  useRested,
+} from "@/features/albums/lib/use-near";
+import type {
+  AlbumCard,
+  AlbumPreview,
+  FolderCard,
+} from "@/features/albums/queries";
 import { Photo } from "@/features/gallery/components/photo";
-
-/** Most prints a pile shows when it's fanned out. */
-const HAND = 5;
 
 /**
  * An album or folder is a pile of its photos. Point at it and the pile fans out
  * like a hand of cards; the one under the cursor comes to the front.
  */
-export const AlbumPocket = memo(function AlbumPocket({
+const AlbumPocket = memo(function AlbumPocket({
   href,
   name,
   meta,
@@ -191,157 +196,67 @@ export const AlbumPocket = memo(function AlbumPocket({
   );
 });
 
-const waiting = new WeakMap<Element, () => void>();
-let watcher: IntersectionObserver | null = null;
-let drawer: IntersectionObserver | null = null;
+/** The first screen of piles; the rest are made when you get near them. */
+const EARLY = 12;
+const FIRST = 6;
 
-/** True from when the element first comes within a screen or so of view. */
-function useNear(ref: RefObject<Element | null>, early: boolean) {
-  const [near, setNear] = useState(early);
-  useEffect(() => {
-    const node = ref.current;
-    if (near || !node) return;
-    // One observer for every pile on the page.
-    watcher ??= new IntersectionObserver(
-      (entries) => {
-        startTransition(() => {
-          for (const entry of entries) {
-            if (entry.isIntersecting) waiting.get(entry.target)?.();
-          }
-        });
-      },
-      { rootMargin: "900px 0px" },
-    );
-    waiting.set(node, () => setNear(true));
-    watcher.observe(node);
-    return () => {
-      waiting.delete(node);
-      watcher?.unobserve(node);
-    };
-  }, [near, ref]);
-  return near;
-}
+const monthYear = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
 
-/** Marks piles that are well off screen, so the browser can skip drawing them. */
-function useDrawnWhenClose(ref: RefObject<Element | null>) {
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    drawer ??= new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          entry.target
-            .closest("li")
-            ?.toggleAttribute("data-far", !entry.isIntersecting);
-        }
-      },
-      { rootMargin: "300px 0px" },
-    );
-    drawer.observe(node);
-    return () => drawer?.unobserve(node);
-  }, [ref]);
+/** Where and when it was. */
+export const placeAndMonth = ({ location, eventDate }: AlbumCard) =>
+  [location, eventDate && monthYear.format(new Date(eventDate))]
+    .filter(Boolean)
+    .join(", ") || "No date";
+
+/** For a PocketGrid. `at` is how many come before it on the page. */
+export function AlbumPile({
+  album,
+  at = EARLY,
+}: {
+  album: AlbumCard;
+  at?: number;
+}) {
+  return (
+    <li>
+      <AlbumPocket
+        href={`/events/${album.slug}`}
+        name={album.name}
+        meta={placeAndMonth(album)}
+        previews={album.previews}
+        locked={album.visibility !== "public"}
+        joined={album.isMember}
+        early={at < EARLY}
+        first={at < FIRST}
+      />
+    </li>
+  );
 }
 
-const restless = new Set<() => void>();
-let resting: ReturnType<typeof setTimeout> | undefined;
-function rested() {
-  clearTimeout(resting);
-  resting = setTimeout(() => {
-    startTransition(() => {
-      for (const tell of restless) tell();
-    });
-    restless.clear();
-  }, 220);
-}
-
-/** True once the page has stopped scrolling with this pile near. */
-function useRested(near: boolean) {
-  const [calm, setCalm] = useState(false);
-  useEffect(() => {
-    if (!near || calm) return;
-    const tell = () => setCalm(true);
-    if (restless.size === 0)
-      window.addEventListener("scroll", rested, { passive: true });
-    restless.add(tell);
-    rested();
-    return () => {
-      restless.delete(tell);
-      if (restless.size === 0) window.removeEventListener("scroll", rested);
-    };
-  }, [near, calm]);
-  return calm;
-}
-
-/** How much of the pile's 4:3 spot a print covers, uncropped. */
-function sizeOf({ ratio }: AlbumPreview) {
-  // Banners aren't photos, so they fill it.
-  const shape = Math.min(2.4, Math.max(0.42, ratio ?? 4 / 3)) / (4 / 3);
-  return { w: Math.min(1, shape), h: Math.min(1, 1 / shape) };
-}
-/** In the middle, standing on the bottom. */
-function cut(card: AlbumPreview) {
-  const { w, h } = sizeOf(card);
-  return {
-    left: `${50 - w * 50}%`,
-    top: `${100 - h * 100}%`,
-    width: `${w * 100}%`,
-    height: `${h * 100}%`,
-  };
-}
-/** Moves a print by parts of the pile, whatever shape the print is. */
-function place(
-  card: AlbumPreview,
-  x: number,
-  y: number,
-  turn: number,
-  size: number,
-) {
-  const { w, h } = sizeOf(card);
-  return `translate(${x / w}%, ${y / h}%) rotate(${turn}deg) scale(${size})`;
-}
-
-/** The banner drops to its own wide shape and photos fan up from behind it. */
-function behindBanner(
-  card: AlbumPreview,
-  index: number,
-  front: number,
-  count: number,
-) {
-  if (index === 0) return { top: "50%", height: "50%", zIndex: HAND * 3 };
-  const slot = index - 1 - (count - 2) / 2;
-  // The banner has no turn of its own: the whole width belongs to the photos.
-  const at = Math.min(count - 2, Math.floor((front / count) * (count - 1)));
-  const up = index - 1 === at;
-  return {
-    transform: place(
-      card,
-      slot * 21,
-      up ? -30 : slot * slot * 1.5 - 19,
-      slot * (up ? 2 : 7),
-      up ? 0.78 : 0.62,
-    ),
-    zIndex: HAND * 2 - Math.abs(index - 1 - at),
-  };
-}
-
-function fanned(
-  card: AlbumPreview,
-  index: number,
-  front: number,
-  count: number,
-) {
-  const slot = index - (count - 1) / 2;
-  const up = index === front;
-  return {
-    transform: place(
-      card,
-      slot * 19,
-      up ? -13 : slot * slot * 1.6 - 4,
-      slot * (up ? 2 : 6.5),
-      up ? 0.94 : 0.78,
-    ),
-    zIndex: HAND * 2 - Math.abs(index - front),
-  };
+export function FolderPile({
+  folder,
+  at = EARLY,
+}: {
+  folder: FolderCard;
+  at?: number;
+}) {
+  const { albumCount } = folder;
+  return (
+    <li>
+      <AlbumPocket
+        folder
+        href={`/series/${folder.slug}`}
+        name={folder.name}
+        meta={`${albumCount} ${albumCount === 1 ? "album" : "albums"}`}
+        previews={folder.previews}
+        early={at < EARLY}
+        first={at < FIRST}
+      />
+    </li>
+  );
 }
 
 export function PocketGrid({ children }: { children: ReactNode }) {

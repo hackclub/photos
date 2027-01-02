@@ -1,201 +1,141 @@
 "use client";
-import Image from "next/image";
-import { useCallback, useEffect, useState } from "react";
-import { useDropzone } from "react-dropzone";
-import ConfirmModal from "@/components/ui/confirm-modal";
-import { Button } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/loading-spinner";
-import {
-  deleteEventBanner,
-  deleteSeriesBanner,
-  uploadEventBanner,
-  uploadSeriesBanner,
-} from "@/features/gallery/media-actions";
-import { cn } from "@/lib/cn";
-import { plainError } from "@/lib/plain-error";
 
-interface BannerUploadProps {
-  type: "event" | "series";
-  id: string;
-  currentBannerS3Key?: string | null;
-  onUploadSuccess?: (s3Key: string) => void;
-  onDeleteSuccess?: () => void;
-}
-export default function BannerUpload({
-  type,
+import { useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog";
+import { Problem } from "@/components/ui/field";
+import { Spinner } from "@/components/ui/spinner";
+import { removeBanner, uploadBanner } from "@/features/albums/actions";
+import { useAction } from "@/hooks/use-action";
+import { cn } from "@/lib/cn";
+import { bannerFileProblem } from "@/lib/media-files";
+
+/** Press it or drop a picture on it. Saved right away. */
+export function BannerUpload({
+  kind,
   id,
-  currentBannerS3Key,
-  onUploadSuccess,
-  onDeleteSuccess,
-}: BannerUploadProps) {
-  const [uploading, setUploading] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  useEffect(() => {
-    if (!currentBannerS3Key || previewUrl) return;
-    const assetType = type === "series" ? "series-banner" : "event-banner";
-    setPreviewUrl(`/assets/${assetType}/${id}?t=${Date.now()}`);
-  }, [currentBannerS3Key, previewUrl, type, id]);
-  const onDrop = useCallback(
-    async (acceptedFiles: File[]) => {
-      if (acceptedFiles.length === 0) return;
-      const file = acceptedFiles[0];
-      setError(null);
-      setUploading(true);
-      const reader = new FileReader();
-      reader.onload = () => {
-        setPreviewUrl(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-      try {
-        const formData = new FormData();
-        formData.append("banner", file);
-        let result: {
-          success?: boolean;
-          error?: string;
-          bannerS3Key?: string;
-        };
-        if (type === "series") {
-          result = await uploadSeriesBanner(id, formData);
-        } else {
-          result = await uploadEventBanner(id, formData);
-        }
-        if (!result.success) {
-          throw new Error(result.error || "Failed to upload banner");
-        }
-        if (result.bannerS3Key) {
-          onUploadSuccess?.(result.bannerS3Key);
-        }
-      } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Failed to upload banner",
-        );
-        setPreviewUrl(null);
-      } finally {
-        setUploading(false);
-      }
-    },
-    [type, id, onUploadSuccess],
-  );
-  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
-    onDrop,
-    accept: {
-      "image/jpeg": [".jpg", ".jpeg"],
-      "image/png": [".png"],
-      "image/webp": [".webp"],
-      "image/gif": [".gif"],
-    },
-    maxSize: 10 * 1024 * 1024,
-    multiple: false,
-    noClick: true,
-    noKeyboard: true,
+  banner,
+}: {
+  kind: "event" | "series";
+  id: string;
+  /** Where it is now, if there is one. */
+  banner: string | null;
+}) {
+  const [shown, setShown] = useState(banner);
+  const [over, setOver] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const [upload, { pending, error }] = useAction(async (file: File) => {
+    const problem = bannerFileProblem(file);
+    if (problem) return { success: false as const, error: problem };
+    const form = new FormData();
+    form.set("banner", file);
+    const result = await uploadBanner(kind, id, form);
+    if (result.success) setShown(URL.createObjectURL(file));
+    return result;
   });
-  const handleDeleteConfirm = async () => {
-    setDeleting(true);
-    setError(null);
-    try {
-      let result: {
-        success?: boolean;
-        error?: string;
-      };
-      if (type === "series") {
-        result = await deleteSeriesBanner(id);
-      } else {
-        result = await deleteEventBanner(id);
-      }
-      if (!result.success) {
-        throw new Error(result.error || "Failed to delete banner");
-      }
-      setPreviewUrl(null);
-      setShowDeleteModal(false);
-      onDeleteSuccess?.();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete banner");
-    } finally {
-      setDeleting(false);
-    }
+  const pick = () => input.current?.click();
+  const take = (files: FileList | null | undefined) => {
+    if (files?.[0]) void upload(files[0]);
   };
+
   return (
     <div className="mb-5">
+      <input
+        ref={input}
+        type="file"
+        hidden
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        onChange={(event) => {
+          take(event.target.files);
+          event.target.value = "";
+        }}
+      />
       <div
-        {...getRootProps()}
+        // Native events: the page has its own drop target for photos.
+        ref={(node) => {
+          if (!node) return;
+          const stop = new AbortController();
+          const on = (name: string, react: (event: DragEvent) => void) =>
+            node.addEventListener(
+              name,
+              (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                react(event as DragEvent);
+              },
+              { signal: stop.signal },
+            );
+          on("dragenter", () => setOver(true));
+          on("dragover", () => {});
+          on("dragleave", () => setOver(false));
+          on("drop", (event) => {
+            setOver(false);
+            take(event.dataTransfer?.files);
+          });
+          return () => stop.abort();
+        }}
         className={cn(
           "relative w-full overflow-hidden rounded-panel bg-surface transition-[background-color,scale] duration-300 ease-spring",
-          previewUrl ? "aspect-[8/3]" : "h-28",
-          isDragActive && "scale-[1.02] bg-raised",
+          shown ? "aspect-[8/3]" : "h-28",
+          over && "scale-[1.02] bg-raised",
         )}
       >
-        <input {...getInputProps()} />
-        {previewUrl ? (
-          <Image
-            src={previewUrl}
+        {shown ? (
+          <img
+            src={shown}
             alt="Banner"
-            fill
-            className="object-cover"
-            sizes="(max-width: 768px) 100vw, 768px"
-            unoptimized
+            className="pointer-events-none size-full object-cover"
           />
         ) : (
           <button
             type="button"
-            onClick={open}
-            disabled={uploading}
+            onClick={pick}
+            disabled={pending}
             className="size-full text-[15px] font-semibold text-ink-2 transition-colors hover:text-ink"
           >
-            {isDragActive ? "Let go!" : "Add a banner"}
+            {over ? "Let go!" : "Add a banner"}
           </button>
         )}
-        {uploading ? (
+        {pending ? (
           <div className="absolute inset-0 flex items-center justify-center bg-black/60">
-            <LoadingSpinner />
+            <Spinner />
           </div>
         ) : null}
       </div>
-      {previewUrl ? (
+      {shown ? (
         <div className="-mx-3 mt-1 flex">
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={open}
-            disabled={uploading || deleting}
-          >
+          <Button size="sm" variant="ghost" onClick={pick} disabled={pending}>
             Change banner
           </Button>
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => setShowDeleteModal(true)}
-            disabled={uploading || deleting}
+            onClick={() => setRemoving(true)}
+            disabled={pending}
           >
-            {deleting ? (
-              <LoadingSpinner size="sm" label="Removing" />
-            ) : (
-              "Remove"
-            )}
+            Remove
           </Button>
         </div>
       ) : null}
-
-      {error ? (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          {plainError(error)}
-        </p>
+      <Problem>{error}</Problem>
+      {removing ? (
+        <ConfirmDialog
+          title="Remove the banner?"
+          confirm="Remove it"
+          cancel="Keep it"
+          pending="Removing"
+          wait={0}
+          onClose={() => setRemoving(false)}
+          onConfirm={async () => {
+            const result = await removeBanner(kind, id);
+            if (result.success) setShown(null);
+            return result;
+          }}
+        >
+          You can always add another one.
+        </ConfirmDialog>
       ) : null}
-
-      <ConfirmModal
-        isOpen={showDeleteModal}
-        onClose={() => setShowDeleteModal(false)}
-        onConfirm={handleDeleteConfirm}
-        title="Remove the banner?"
-        message="You can always add another one."
-        confirmText="Remove it"
-        cancelText="Keep it"
-        danger={true}
-        timerSeconds={0}
-        disabled={deleting}
-      />
     </div>
   );
 }

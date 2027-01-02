@@ -4,11 +4,11 @@ import { z } from "zod";
 import { getLibraryPage } from "@/features/gallery/queries";
 import { publicUserColumns, toPublicUser } from "@/lib/user-display";
 import { eventVisibleTo, seriesVisibleTo } from "@/server/auth/permissions";
-import type { Viewer } from "@/server/auth/viewer";
+import { hasAdminAccess, type Viewer } from "@/server/auth/viewer";
 import { db } from "@/server/db";
 import { events, series, users } from "@/server/db/schema";
+import { ensure } from "@/server/errors";
 import {
-  defineAdminQuery,
   defineQuery,
   defineUserQuery,
   escapeLike,
@@ -149,9 +149,10 @@ export const searchQueries = {
   ),
 
   /** Who has these Slack IDs. For importing album admins. */
-  peopleBySlackId: defineAdminQuery(
+  peopleBySlackId: defineUserQuery(
     z.array(z.string()).max(500),
-    async (_viewer, slackIds) => {
+    async (viewer, slackIds) => {
+      ensure(hasAdminAccess(viewer), "Forbidden", 403);
       if (slackIds.length === 0) return [];
       const rows = await db.query.users.findMany({
         where: (user, { inArray }) =>

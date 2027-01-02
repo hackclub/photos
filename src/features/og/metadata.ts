@@ -1,95 +1,150 @@
-import { eq } from "drizzle-orm";
+import "server-only";
+import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
-import { APP_URL } from "@/lib/constants";
 import { createOgMetadata, createPageOgMetadata } from "@/lib/page-metadata";
 import { getUserDisplayName } from "@/lib/user-display";
+import { isUuid } from "@/lib/uuid";
 import { db } from "@/server/db";
-import { facePrivacyPreferences, media, users } from "@/server/db/schema";
+import {
+  events,
+  facePrivacyPreferences,
+  media,
+  series,
+  users,
+} from "@/server/db/schema";
 
-/**
- * Link previews are for crawlers and other people's chat apps, not for the
- * signed-in viewer, so none of this depends on a session and only public albums
- * are described.
+/*
+ * Link previews are for other people's chat apps and search engines. None of
+ * this looks at who's signed in, and only public albums are described.
  */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const abs = (path: string) => new URL(path, APP_URL).toString();
+type Page = { path: string; context: string; description: string };
+type Photo = { eventId: string; uploadedById: string };
 
-/** Preview metadata for a link to one photo, or null if there is no such photo. */
-export async function photoOgMetadata(options: {
-  photoId: string | undefined;
-  path: string;
-  context: string;
-  description: string;
-  accept?: (item: { eventId: string; uploadedById: string }) => boolean;
-}): Promise<Metadata | null> {
-  const { photoId, path, context, description, accept } = options;
-  if (!photoId || !UUID.test(photoId)) return null;
+/** For a link to one photo, if that photo is there and public. */
+export async function photoMetadata(
+  photoId: unknown,
+  { path, context, description }: Page,
+  belongs: (photo: Photo) => boolean = () => true,
+): Promise<Metadata | null> {
+  if (typeof photoId !== "string" || !isUuid(photoId)) return null;
   const item = await db.query.media.findFirst({
     where: eq(media.id, photoId),
     columns: {
-      id: true,
       caption: true,
       filename: true,
       blurStatus: true,
       eventId: true,
       uploadedById: true,
     },
-    with: { event: { columns: { name: true, visibility: true } } },
+    with: { event: { columns: { visibility: true } } },
   });
-  if (!item || item.blurStatus === "pending") return null;
-  if (item.event.visibility !== "public") return null;
-  if (accept && !accept(item)) return null;
+  if (
+    !item ||
+    item.blurStatus === "pending" ||
+    item.event.visibility !== "public" ||
+    !belongs(item)
+  ) {
+    return null;
+  }
   const name = item.caption || item.filename;
   return createOgMetadata({
     title: `${name} | ${context}`,
     description,
-    path,
-    imagePath: abs(`/api/og/photo/${item.id}.png`),
+    path: `${path}?photo=${photoId}`,
+    image: `/photo/${photoId}.png`,
     imageAlt: name,
   });
 }
 
-export async function userOgMetadata(
-  username: string,
-  photo?: string,
+export async function albumMetadata(
+  slug: string,
+  photo: unknown,
 ): Promise<Metadata> {
-  const isUuid = UUID.test(username);
-  let user = await db.query.users.findFirst({
-    where: isUuid ? eq(users.id, username) : eq(users.handle, username),
+  const album = await db.query.events.findFirst({
+    where: eq(events.slug, slug),
   });
+  if (!album) return { title: "Event Not Found" };
+  if (album.visibility !== "public") return createPageOgMetadata("private");
+  const page = {
+    path: `/events/${slug}`,
+    context: album.name,
+    description: album.description || `Photos from ${album.name}`,
+  };
+  return (
+    (await photoMetadata(photo, page, (one) => one.eventId === album.id)) ??
+    createOgMetadata({
+      ...page,
+      title: `${album.name} | Hack Club Photos`,
+      image: `/event/${encodeURIComponent(slug)}.png`,
+      imageAlt: album.name,
+    })
+  );
+}
+
+export async function folderMetadata(
+  slug: string,
+  photo: unknown,
+): Promise<Metadata> {
+  const folder = await db.query.series.findFirst({
+    where: eq(series.slug, slug),
+    with: { events: { columns: { id: true } } },
+  });
+  if (!folder) return { title: "Series Not Found" };
+  if (folder.visibility !== "public") return createPageOgMetadata("private");
+  const page = {
+    path: `/series/${slug}`,
+    context: folder.name,
+    description: folder.description || `Photo series: ${folder.name}`,
+  };
+  const inside = new Set(folder.events.map((event) => event.id));
+  return (
+    (await photoMetadata(photo, page, (one) => inside.has(one.eventId))) ??
+    createOgMetadata({
+      ...page,
+      title: `${folder.name} | Hack Club Photos`,
+      image: `/series/${encodeURIComponent(slug)}.png`,
+      imageAlt: folder.name,
+    })
+  );
+}
+
+const findUser = (where: ReturnType<typeof eq>) =>
+  db.query.users.findFirst({ where: and(where) });
+
+export async function userMetadata(
+  username: string,
+  photo: unknown,
+): Promise<Metadata> {
+  let user = await findUser(
+    isUuid(username) ? eq(users.id, username) : eq(users.handle, username),
+  );
   if (user?.migrationMode && user.migratedToUserId) {
-    const target = await db.query.users.findFirst({
-      where: eq(users.id, user.migratedToUserId),
-    });
-    if (target) user = target;
+    user = (await findUser(eq(users.id, user.migratedToUserId))) ?? user;
   }
   if (!user || user.isBanned || user.deletedAt) {
     return { title: "User Not Found" };
   }
-  // A hidden profile is the person's own choice; keep it generic.
+  const { id, handle, bio } = user;
   const privacy = await db.query.facePrivacyPreferences.findFirst({
-    where: eq(facePrivacyPreferences.userId, user.id),
+    where: eq(facePrivacyPreferences.userId, id),
     columns: { hideProfile: true },
   });
   if (privacy?.hideProfile) return createPageOgMetadata("private");
-  const displayName = getUserDisplayName(user);
-  const description = user.bio || `@${user.handle} on Hack Club Photos`;
-  const owner = user;
-  const photoMetadata = await photoOgMetadata({
-    photoId: photo,
-    path: `/users/${username}?photo=${photo}`,
-    context: displayName,
-    description,
-    accept: (item) => item.uploadedById === owner.id,
-  });
-  if (photoMetadata) return photoMetadata;
-  return createOgMetadata({
-    title: `${displayName}${user.handle ? ` (@${user.handle})` : ""} | Hack Club Photos`,
-    description,
+  const name = getUserDisplayName(user);
+  const page = {
     path: `/users/${username}`,
-    imagePath: abs(`/api/og/user/${encodeURIComponent(username)}.png`),
-    imageAlt: displayName,
-    type: "profile",
-  });
+    context: name,
+    description: bio || `@${handle} on Hack Club Photos`,
+  };
+  return (
+    (await photoMetadata(photo, page, (one) => one.uploadedById === id)) ??
+    createOgMetadata({
+      ...page,
+      title: `${name}${handle ? ` (@${handle})` : ""} | Hack Club Photos`,
+      image: `/user/${encodeURIComponent(username)}.png`,
+      imageAlt: name,
+      type: "profile",
+    })
+  );
 }

@@ -1,7 +1,8 @@
-import { formatDistanceToNowStrict } from "date-fns";
 import { and, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import Link from "next/link";
-import UserAvatar from "@/components/ui/user-avatar";
+import { Avatar } from "@/components/ui/avatar";
+import { Section } from "@/components/ui/page";
+import { timeAgo } from "@/lib/time";
 import { getUserDisplayName } from "@/lib/user-display";
 import { db } from "@/server/db";
 import {
@@ -101,19 +102,20 @@ async function getPeople() {
 const many = (n: number, one: string, more: string) =>
   n ? [`${n.toLocaleString("en-US")} ${n === 1 ? one : more}`] : [];
 
-export default async function Adoption() {
+export async function Adoption() {
   const people = await getPeople();
   const recent = people.filter(
     ({ last }) => last && Date.now() - last.getTime() < MONTH,
   ).length;
   return (
-    <section className="mb-6">
-      <h2 className="lettering text-xl leading-tight text-ink">Adoption</h2>
-      <p className="mb-3 mt-0.5 text-[13px] text-ink-2">
-        {people.length === 0
+    <Section
+      title="Adoption"
+      description={
+        people.length === 0
           ? "Nobody has face search on yet."
-          : `${people.length.toLocaleString("en-US")} ${people.length === 1 ? "person has" : "people have"} face search on. ${recent.toLocaleString("en-US")} used it in the last 30 days.`}
-      </p>
+          : `${people.length.toLocaleString("en-US")} ${people.length === 1 ? "person has" : "people have"} face search on. ${recent.toLocaleString("en-US")} used it in the last 30 days.`
+      }
+    >
       {people.length > 0 ? (
         <ul className="grid max-h-72 gap-x-2 overflow-y-auto rounded-panel bg-surface p-2 sm:grid-cols-2 lg:grid-cols-3">
           {people.map((person) => {
@@ -129,7 +131,7 @@ export default async function Adoption() {
                   prefetch={false}
                   className="flex items-center gap-2.5 rounded-ctl px-2 py-1.5 transition-colors hover:bg-raised"
                 >
-                  <UserAvatar user={person} size="sm" />
+                  <Avatar user={person} size="sm" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium leading-tight text-ink">
                       {person.name}
@@ -140,9 +142,7 @@ export default async function Adoption() {
                   </span>
                   {person.last ? (
                     <span className="shrink-0 text-xs text-ink-3">
-                      {formatDistanceToNowStrict(person.last, {
-                        addSuffix: true,
-                      })}
+                      {timeAgo(person.last)}
                     </span>
                   ) : null}
                 </Link>
@@ -151,6 +151,6 @@ export default async function Adoption() {
           })}
         </ul>
       ) : null}
-    </section>
+    </Section>
   );
 }

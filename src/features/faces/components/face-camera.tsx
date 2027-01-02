@@ -2,7 +2,7 @@
 
 import { type RefObject, useEffect, useRef } from "react";
 import { still } from "@/components/motion/flights";
-import LoadingSpinner from "@/components/ui/loading-spinner";
+import { Spinner } from "@/components/ui/spinner";
 import type { GuideState } from "@/features/faces/lib/capture";
 import { cn } from "@/lib/cn";
 import { Doodle, type Mood } from "./doodle";
@@ -15,15 +15,16 @@ import { Doodle, type Mood } from "./doodle";
 export function FaceCamera({
   videoRef,
   canvasRef,
-  ready,
+  live,
   starting,
   guide,
   className,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   canvasRef: RefObject<HTMLCanvasElement | null>;
-  ready: boolean;
-  starting?: boolean;
+  /** There's a picture to see. */
+  live: boolean;
+  starting: boolean;
   /** Null when no scan is running. */
   guide: GuideState | null;
   className?: string;
@@ -52,7 +53,7 @@ export function FaceCamera({
         <Doodle mood={guide ? mood : "hi"} className="size-16 shrink-0" />
         <div className="min-w-0" aria-live="polite">
           <p className="lettering text-xl leading-tight text-ink">
-            {guide ? guide.message : ready ? "Hi!" : "One sec"}
+            {guide ? guide.message : live ? "Hi!" : "One sec"}
           </p>
           <p className="min-h-5 text-sm text-ink-2">{guide?.hint}</p>
         </div>
@@ -69,7 +70,7 @@ export function FaceCamera({
             playsInline
             className={cn(
               "absolute inset-0 size-full scale-x-[-1] object-cover transition-opacity duration-300",
-              ready ? "opacity-100" : "opacity-0",
+              live ? "opacity-100" : "opacity-0",
             )}
           />
           <canvas
@@ -84,9 +85,9 @@ export function FaceCamera({
               {guide.countdown}
             </span>
           ) : null}
-          {!ready ? (
+          {starting && !live ? (
             <span className="absolute inset-0 flex items-center justify-center">
-              {starting ? <LoadingSpinner size="lg" /> : null}
+              <Spinner size="lg" />
             </span>
           ) : null}
         </div>

@@ -12,7 +12,7 @@ type Row = typeof media.$inferSelect & {
   event: { name: string; slug: string };
 };
 
-/** Location and bookkeeping are only for admin keys. */
+/** The bookkeeping is only for admin keys. */
 export function toApiMedia(row: Row, { isAdmin }: Pick<ApiKeyAuth, "isAdmin">) {
   const hasThumbnail = row.thumbnailS3Key || row.mimeType.startsWith("image/");
   return {

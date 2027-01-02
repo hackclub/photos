@@ -1,36 +1,77 @@
 "use client";
 
-import { IconFilter2, IconX } from "@tabler/icons-react";
+import { IconX } from "@tabler/icons-react";
 import {
   type CSSProperties,
-  useCallback,
+  type RefObject,
   useEffect,
   useRef,
   useState,
 } from "react";
-import { IntentLink } from "@/components/layout/intent-link";
 import { quirk, still } from "@/components/motion/flights";
-import { buttonClass } from "@/components/ui/button-class";
-import { IconButton } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/loading-spinner";
-import {
-  getUploadTargets,
-  type UploadTarget,
-} from "@/features/gallery/actions";
+import { ButtonLink, IconButton } from "@/components/ui/button";
+import { Modal } from "@/components/ui/dialog";
+import { SearchInput } from "@/components/ui/field";
+import { Spinner } from "@/components/ui/spinner";
 import { thumbOfFile } from "@/features/gallery/lib/thumbs";
-import { useUpload } from "./upload-provider";
+import { addFiles } from "@/features/uploads/lib/queue";
+import { useQuery } from "@/hooks/use-query";
+import type { QueryOutput } from "@/lib/query";
 
+type Target = QueryOutput<"uploadTargets">[number];
+
+/** Cards you can hold at once. */
 const HAND = 6;
+const SEARCH_FROM = 8;
 const monthYear = new Intl.DateTimeFormat("en-US", {
   month: "short",
   year: "numeric",
   timeZone: "UTC",
 });
 
-/**
- * You've got photos in your hand; which album do they go in? They fly into the
- * one you press.
- */
+/** Throws the photos in your hand at an album. Returns when they're there. */
+function throwInto(cover: Element, prints: HTMLElement[]) {
+  const to = cover.getBoundingClientRect();
+  const spots = prints.map((print) => print.getBoundingClientRect());
+  prints.forEach((print, i) => {
+    const dx = to.x + to.width / 2 - spots[i].x - spots[i].width / 2;
+    const dy = to.y + to.height / 2 - spots[i].y - spots[i].height / 2;
+    print.animate(
+      [
+        { translate: "0 0", scale: 1, rotate: "0deg" },
+        {
+          translate: `${dx * 0.35 + 30}px ${dy * 0.35 - 46}px`,
+          scale: 1.06,
+          rotate: `${quirk(`${i}`) * 26}deg`,
+          offset: 0.4,
+        },
+        {
+          translate: `${dx}px ${dy}px`,
+          scale: to.width / print.offsetWidth,
+          rotate: "0deg",
+        },
+      ],
+      {
+        duration: 400,
+        delay: i * 35,
+        easing: "cubic-bezier(0.4, 0, 0.5, 1)",
+        fill: "both",
+      },
+    );
+  });
+  const lands = 380 + prints.length * 35;
+  cover.animate(
+    { scale: [1, 1.3, 0.94, 1] },
+    {
+      duration: 280,
+      delay: lands - 60,
+      easing: "ease-out",
+    },
+  );
+  return lands;
+}
+
+/** You've got photos in your hand; which album do they go in? */
 export function UploadDialog({
   files,
   onClose,
@@ -38,109 +79,33 @@ export function UploadDialog({
   files: File[];
   onClose: () => void;
 }) {
-  const { addFiles } = useUpload();
-  const [targets, setTargets] = useState<UploadTarget[] | null>(null);
+  const { data: targets, error } = useQuery("uploadTargets", undefined);
   const [text, setText] = useState("");
   const hand = useRef<HTMLDivElement>(null);
-  const sheet = useRef<HTMLDivElement>(null);
   const given = useRef(false);
 
-  useEffect(() => {
-    let gone = false;
-    void getUploadTargets().then((list) => {
-      if (!gone) setTargets(list);
-    });
-    return () => {
-      gone = true;
-    };
-  }, []);
-
-  const close = useCallback(() => {
-    const away = still()
-      ? null
-      : sheet.current?.animate(
-          [{}, { translate: "0 40px", scale: 0.94, opacity: 0 }],
-          { duration: 150, easing: "ease-in", fill: "forwards" },
-        );
-    if (away) away.onfinish = onClose;
-    else onClose();
-  }, [onClose]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && close();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [close]);
-
-  const give = (target: UploadTarget, button: HTMLElement) => {
+  const give = (target: Target, button: HTMLElement) => {
     if (given.current) return;
     given.current = true;
-    addFiles(files, target.id, { eventSlug: target.slug });
+    addFiles(files, target.id, target.slug);
     const cover = button.querySelector("[data-cover]");
     const prints = [...(hand.current?.children ?? [])] as HTMLElement[];
     if (still() || !cover || prints.length === 0) return onClose();
-    const to = cover.getBoundingClientRect();
-    const from = prints.map((print) => print.getBoundingClientRect());
-    prints.forEach((print, i) => {
-      const box = from[i];
-      const dx = to.x + to.width / 2 - box.x - box.width / 2;
-      const dy = to.y + to.height / 2 - box.y - box.height / 2;
-      print.animate(
-        [
-          { translate: "0 0", scale: 1, rotate: "0deg" },
-          {
-            translate: `${dx * 0.35 + 30}px ${dy * 0.35 - 46}px`,
-            scale: 1.06,
-            rotate: `${quirk(`${i}`) * 26}deg`,
-            offset: 0.4,
-          },
-          {
-            translate: `${dx}px ${dy}px`,
-            scale: to.width / print.offsetWidth,
-            rotate: "0deg",
-          },
-        ],
-        {
-          duration: 400,
-          delay: i * 35,
-          easing: "cubic-bezier(0.4, 0, 0.5, 1)",
-          fill: "both",
-        },
-      );
-    });
-    const lands = 380 + prints.length * 35;
-    cover.animate(
-      [
-        { scale: 1 },
-        { scale: 1.3, offset: 0.35 },
-        { scale: 0.94, offset: 0.7 },
-        { scale: 1 },
-      ],
-      { duration: 280, delay: lands - 60, easing: "ease-out" },
-    );
-    setTimeout(close, lands + 120);
+    setTimeout(onClose, throwInto(cover, prints) + 160);
   };
 
   const words = text.trim().toLowerCase();
-  const shown = (targets ?? []).filter((target) =>
+  const shown = targets?.filter((target) =>
     target.name.toLowerCase().includes(words),
   );
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center sm:p-6">
-      <button
-        type="button"
-        aria-label="Close"
-        className="scrim absolute inset-0 bg-black/75"
-        onClick={close}
-      />
-      <div
-        ref={sheet}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Which album?"
-        className="sheet relative flex max-h-[86dvh] w-full max-w-2xl flex-col rounded-t-[28px] bg-surface pb-(--safe-bottom) shadow-2xl sm:rounded-[28px]"
-      >
+    <Modal
+      onClose={onClose}
+      aria-label="Which album?"
+      className="items-end sm:items-center sm:p-6"
+    >
+      <div className="sheet relative flex max-h-[86dvh] w-full max-w-2xl flex-col rounded-t-[28px] bg-surface pb-(--safe-bottom) shadow-2xl sm:rounded-[28px]">
         <div className="flex shrink-0 items-center gap-4 px-5 pb-2 pt-4 sm:px-6">
           <Hand files={files} at={hand} />
           <div className="min-w-0 flex-1">
@@ -151,49 +116,32 @@ export function UploadDialog({
               For {files.length === 1 ? "this one" : `these ${files.length}`}
             </p>
           </div>
-          <IconButton label="Close" onClick={close} className="-mr-2">
+          <IconButton label="Close" onClick={onClose} className="-mr-2">
             <IconX size={20} stroke={2.5} />
           </IconButton>
         </div>
-
-        {targets && targets.length > 8 ? (
-          <label className="mx-5 mb-2 mt-1 flex h-11 shrink-0 items-center gap-2.5 rounded-full bg-raised px-4 ring-ink focus-within:bg-hover sm:mx-6">
-            <IconFilter2 size={18} stroke={2.75} />
-            <span className="sr-only">Find an album</span>
-            <input
-              data-search-input
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              placeholder="Find an album"
-              className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-medium text-ink placeholder:text-ink-2"
-            />
-          </label>
+        {targets && targets.length > SEARCH_FROM ? (
+          <SearchInput
+            label="Find an album"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            className="mx-5 mb-2 mt-1 flex-none sm:mx-6"
+          />
         ) : null}
-
-        <div className="min-h-40 overflow-y-auto overscroll-contain px-3 pb-4 sm:px-4">
-          {targets === null ? (
-            <div className="flex justify-center py-12">
-              <LoadingSpinner />
-            </div>
-          ) : targets.length === 0 ? (
-            <div className="flex flex-col items-center gap-4 py-10 text-center">
-              <p className="text-[15px] text-ink-2">
-                You're not in any albums yet. Join one first.
-              </p>
-              <IntentLink
-                href="/events"
-                onClick={onClose}
-                className={buttonClass("primary")}
-              >
+        <div className="min-h-40 overflow-y-auto overscroll-contain px-3 pb-4 text-center text-[15px] text-ink-2 sm:px-4">
+          {!shown ? (
+            <div className="py-12">{error ?? <Spinner />}</div>
+          ) : targets?.length === 0 ? (
+            <div className="flex flex-col items-center gap-4 py-10">
+              <p>You're not in any albums yet. Join one first.</p>
+              <ButtonLink variant="primary" href="/events" onClick={onClose}>
                 See albums
-              </IntentLink>
+              </ButtonLink>
             </div>
           ) : shown.length === 0 ? (
-            <p className="py-10 text-center text-[15px] text-ink-2">
-              No album called that
-            </p>
+            <p className="py-10">No album called that</p>
           ) : (
-            <ul className="grid sm:grid-cols-2">
+            <ul className="grid text-left sm:grid-cols-2">
               {shown.map((target) => (
                 <li
                   key={target.id}
@@ -224,11 +172,11 @@ export function UploadDialog({
                       ) : null}
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-[15px] font-semibold text-ink">
+                      <span className="block truncate font-semibold text-ink">
                         {target.name}
                       </span>
                       {target.eventDate ? (
-                        <span className="block text-[13px] text-ink-2">
+                        <span className="block text-[13px]">
                           {monthYear.format(new Date(target.eventDate))}
                         </span>
                       ) : null}
@@ -240,7 +188,7 @@ export function UploadDialog({
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -250,15 +198,14 @@ function Hand({
   at,
 }: {
   files: File[];
-  at: React.RefObject<HTMLDivElement | null>;
+  at: RefObject<HTMLDivElement | null>;
 }) {
   const [thumbs, setThumbs] = useState<string[]>([]);
   useEffect(() => {
     let gone = false;
-    const images = files
-      .filter((file) => file.type.startsWith("image/"))
-      .slice(0, HAND);
-    for (const file of images) {
+    setThumbs([]);
+    const images = files.filter((file) => file.type.startsWith("image/"));
+    for (const file of images.slice(0, HAND)) {
       void thumbOfFile(file).then((url) => {
         if (url && !gone) setThumbs((list) => [...list, url]);
       });
