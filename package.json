@@ -30,7 +30,7 @@
     "@mapbox/vector-tile": "^3.0.0",
     "@tabler/icons-react": "3.64.0",
     "@vercel/analytics": "^2.0.1",
-    "@vercel/functions": "^4.0.8",
+    "@vercel/functions": "^4.0.9",
     "@vercel/queue": "^0.12.1",
     "@vercel/speed-insights": "^2.1.1",
     "drizzle-orm": "^0.45.4",
