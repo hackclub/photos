@@ -11,7 +11,7 @@
         "@mapbox/vector-tile": "^3.0.0",
         "@tabler/icons-react": "3.64.0",
         "@vercel/analytics": "^2.0.1",
-        "@vercel/functions": "^4.0.8",
+        "@vercel/functions": "^4.0.9",
         "@vercel/queue": "^0.12.1",
         "@vercel/speed-insights": "^2.1.1",
         "drizzle-orm": "^0.45.4",
@@ -413,15 +413,15 @@
 
     "@vercel/analytics": ["@vercel/analytics@2.0.1", "", { "peerDependencies": { "@remix-run/react": "^2", "@sveltejs/kit": "^1 || ^2", "next": ">= 13", "nuxt": ">= 3", "react": "^18 || ^19 || ^19.0.0-rc", "svelte": ">= 4", "vue": "^3", "vue-router": "^4" }, "optionalPeers": ["@remix-run/react", "@sveltejs/kit", "next", "nuxt", "react", "svelte", "vue", "vue-router"] }, "sha512-MTQG6V9qQrt1tsDeF+2Uoo5aPjqbVPys1xvnIftXSJYG2SrwXRHnqEvVoYID7BTruDz4lCd2Z7rM1BdkUehk2g=="],
 
-    "@vercel/cli-config": ["@vercel/cli-config@0.6.4", "", { "dependencies": { "xdg-app-paths": "5.1.0", "zod": "^4.6.6" } }, "sha512-uzzTXQs08K3hrLRXQyk1d2D/5vc8+X4huEpi+p1q4kOka815Cruj2cuaQYeRqTOoxGSU6Vyzl7qTgEWq160g/Q=="],
+    "@vercel/cli-config": ["@vercel/cli-config@0.6.5", "", { "dependencies": { "xdg-app-paths": "5.1.0", "zod": "^4.6.6" } }, "sha512-GS0Mln18EqcFyjwAJwIG7CE82KdPciv14o8Pp0n0PABBJUEpOrYhA7epVo2i6nIYM5kTnNmxga6gVQgNiXrUGQ=="],
 
     "@vercel/cli-exec": ["@vercel/cli-exec@2.0.4", "", { "dependencies": { "execa": "5.1.1" } }, "sha512-Fxduw9HQo3egHqXGwLKhHLFJDFpAyAqaCRVMo8X5iCqgeMvX6YUYVhXz9pelvGlnFi/izO0x8Bh8NyvBt3/qDw=="],
 
     "@vercel/flags-core": ["@vercel/flags-core@1.12.3", "", { "dependencies": { "@vercel/functions": "^3.4.3", "@vercel/oidc": "6.0.4", "dequal": "2.0.3", "jose": "^5.10.0", "js-xxhash": "4.0.0" }, "peerDependencies": { "@openfeature/server-sdk": "1.18.0", "next": "*" }, "optionalPeers": ["@openfeature/server-sdk", "next"] }, "sha512-jaEeqC5epqHSwwjKS3f423lu6azdqLGMB/cAgDYe1qjXJIYe/2rtPSxbi3kfZxkwjsqXn1/e0pAWaojm6q3hrQ=="],
 
-    "@vercel/functions": ["@vercel/functions@4.0.8", "", { "dependencies": { "@vercel/oidc": "6.0.8" }, "peerDependencies": { "@aws-sdk/credential-provider-web-identity": "*", "ws": ">=8" }, "optionalPeers": ["@aws-sdk/credential-provider-web-identity", "ws"] }, "sha512-RsywMiyBhqSvBKWfxjUL6V+jiwWknMReBg6+rQQQU3zEsG8jEzDbHWGc5ZV5zQsCUDpqjhQa+FdoUI3A6k9Azw=="],
+    "@vercel/functions": ["@vercel/functions@4.0.9", "", { "dependencies": { "@vercel/oidc": "6.0.9" }, "peerDependencies": { "@aws-sdk/credential-provider-web-identity": "*", "ws": ">=8" }, "optionalPeers": ["@aws-sdk/credential-provider-web-identity", "ws"] }, "sha512-aZLsMzQkDYRDUT7Q0PEDWn0rU4V3mE4QjgwpsJjiqKHsv36KBl1IeUYzjFZ1N4XYS6lhVOTLnSFb92MgqDNeEg=="],
 
-    "@vercel/oidc": ["@vercel/oidc@6.0.8", "", { "dependencies": { "@vercel/cli-config": "0.6.4", "@vercel/cli-exec": "2.0.4" } }, "sha512-bP/o0Uv2viZ8hy9sz+aRDszVC49Jr9Z1gGfpBuRLCJSmXVHuXa2GOE1R+zgHjw9NTEd0KwFm6GPK7KXEdWitCg=="],
+    "@vercel/oidc": ["@vercel/oidc@6.0.9", "", { "dependencies": { "@vercel/cli-config": "0.6.5", "@vercel/cli-exec": "2.0.4" } }, "sha512-WbU6r7cwL5ZV75lRgZnUzNyF3tsFdBdWQ6+Hr/AMwEzElwEurwSJxEGPsxj4ANWsl+Qj8ag2f5Fhs65onN9NVw=="],
 
     "@vercel/queue": ["@vercel/queue@0.12.1", "", { "dependencies": { "@vercel/oidc": "^5.0.2", "minimatch": "^10.2.4", "mixpart": "0.0.7", "picocolors": "^1.1.1" }, "peerDependencies": { "@opentelemetry/api": "^1.0.0" }, "optionalPeers": ["@opentelemetry/api"] }, "sha512-ejrjgEeQI3MkFRIwfvwV4VZGCLJS8eTYskwnJwJiw7Ts0qfi6ExlzAZiNmbRS9KSdaNDTo1akqjX5frLWT/3ig=="],
 
