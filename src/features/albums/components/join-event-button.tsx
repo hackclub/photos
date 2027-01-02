@@ -2,9 +2,9 @@
 import { track } from "@vercel/analytics";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { joinEvent } from "@/features/albums/event-actions";
 import { buttonClass } from "@/components/ui/button-class";
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import { joinEvent } from "@/features/albums/event-actions";
 import { plainError } from "@/lib/plain-error";
 
 interface Props {

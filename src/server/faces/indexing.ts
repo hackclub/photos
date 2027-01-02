@@ -2,7 +2,6 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { auditLog } from "@/server/audit";
-import { createBlurThumbnail, renderBlurredPhoto } from "@/server/media/blur-render";
 import { db } from "@/server/db";
 import {
   blurRequests,
@@ -18,10 +17,14 @@ import {
   mediaFaceDetections,
   mediaFaceScans,
 } from "@/server/db/schema";
-import { decryptFaceTemplate, encryptFaceTemplate } from "./crypto";
 import { logger } from "@/server/logger";
+import {
+  createBlurThumbnail,
+  renderBlurredPhoto,
+} from "@/server/media/blur-render";
 import { publishApprovedDerivatives } from "@/server/media/derivatives";
 import { uploadToS3 } from "@/server/media/storage";
+import { decryptFaceTemplate, encryptFaceTemplate } from "./crypto";
 import {
   cancelVisionJob,
   createFaceDetectionJob,
@@ -456,10 +459,7 @@ async function persistCompletedJob(
   return true;
 }
 
-export async function finalizeEventIfIndexed(
-  eventId: string,
-  revision: number,
-) {
+async function finalizeEventIfIndexed(eventId: string, revision: number) {
   const [remaining] = await db
     .select({ count: count() })
     .from(media)
@@ -694,7 +694,7 @@ export async function searchFaceScanInEvent(options: {
   return matches;
 }
 
-export async function refreshEventFaceSuggestions(
+async function refreshEventFaceSuggestions(
   eventId: string,
   onlyUserId?: string,
 ) {

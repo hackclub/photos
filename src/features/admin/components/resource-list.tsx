@@ -4,16 +4,16 @@ import { IconPhoto, IconTrash } from "@tabler/icons-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { SelectField } from "./form";
-import { RowMenu } from "./row-menu";
-import { Photo } from "@/features/gallery/components/photo";
-import { AdminSearch, AdminToolbar } from "./admin-page";
 import { buttonClass } from "@/components/ui/button-class";
 import ConfirmModal from "@/components/ui/confirm-modal";
 import { Button, EmptyState } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
 import { notify } from "@/components/ui/notify";
+import { Photo } from "@/features/gallery/components/photo";
 import { logger } from "@/lib/client-logger";
+import { AdminSearch, AdminToolbar } from "./admin-page";
+import { SelectField } from "./form";
+import { RowMenu } from "./row-menu";
 
 export interface ResourceRow {
   id: string;

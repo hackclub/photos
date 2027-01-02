@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
-import { getUserBlurRequests } from "@/features/blur/actions";
 import { EmptyState } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import { getUserBlurRequests } from "@/features/blur/actions";
 
 type Request = {
   id: string;

@@ -1,11 +1,11 @@
 import { redirect } from "next/navigation";
-import ReportsClient from "@/features/users/components/reports-admin";
 import {
   AdminPageContent,
   AdminPageHeader,
 } from "@/features/admin/components/admin-page";
-import { getSession } from "@/server/auth/session";
+import ReportsClient from "@/features/users/components/reports-admin";
 import { getUserContext } from "@/server/auth/policy";
+import { getSession } from "@/server/auth/session";
 export default async function AdminReportsPage() {
   const session = await getSession();
   if (!session) {

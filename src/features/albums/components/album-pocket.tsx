@@ -10,11 +10,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { useConstrainedImages } from "@/components/layout/image-budget-provider";
+import { IntentLink } from "@/components/layout/intent-link";
 import { quirk } from "@/components/motion/flights";
 import { plain } from "@/components/motion/jiggle";
 import { useFlights, useTable } from "@/components/motion/use-flights";
-import { useConstrainedImages } from "@/components/layout/image-budget-provider";
-import { IntentLink } from "@/components/layout/intent-link";
 import type { AlbumPreview } from "@/features/albums/queries";
 import { Photo } from "@/features/gallery/components/photo";
 

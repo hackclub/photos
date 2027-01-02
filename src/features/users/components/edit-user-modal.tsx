@@ -15,9 +15,9 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { useState } from "react";
-import { adminUpdateUser } from "@/features/admin/admin-role-actions";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import { adminUpdateUser } from "@/features/admin/admin-role-actions";
 import { logger } from "@/lib/client-logger";
 
 interface User {

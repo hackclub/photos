@@ -1,10 +1,10 @@
 "use server";
 
 import { and, desc, eq } from "drizzle-orm";
+import { can, getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { faceMatchSuggestions } from "@/server/db/schema";
-import { can, getUserContext } from "@/server/auth/policy";
 
 /** No target-user argument: even administrators can only fetch their own inbox. */
 export async function getMyFaceSuggestions() {

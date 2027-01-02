@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { shock } from "@/components/motion/physics";
 import { useAuth } from "@/components/layout/auth-provider";
-import { useUpload } from "./upload-provider";
+import { shock } from "@/components/motion/physics";
 import { PICKED_EVENT } from "@/features/uploads/lib/pick-files";
 import { UploadDialog } from "./upload-dialog";
+import { useUpload } from "./upload-provider";
 
 const hasFiles = (event: DragEvent) =>
   Array.from(event.dataTransfer?.types ?? []).includes("Files");

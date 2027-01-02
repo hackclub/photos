@@ -1,8 +1,8 @@
 "use server";
-import { getSession } from "@/server/auth/session";
 import { NOMINATIM_API_URL } from "@/lib/constants";
-import { logger } from "@/server/logger";
 import { getUserContext } from "@/server/auth/policy";
+import { getSession } from "@/server/auth/session";
+import { logger } from "@/server/logger";
 export async function searchLocation(query: string) {
   const normalizedQuery = query.trim().slice(0, 200);
   if (!normalizedQuery) return { success: true, locations: [] };

@@ -112,7 +112,7 @@ function EmptyAlbums({ albums }: { albums: AlbumCard[] }) {
   );
 }
 
-export function FolderGrid({ folders }: { folders: FolderCard[] }) {
+function FolderGrid({ folders }: { folders: FolderCard[] }) {
   return (
     <PocketGrid>
       {folders.map((folder, i) => (

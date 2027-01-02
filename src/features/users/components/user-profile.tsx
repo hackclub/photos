@@ -29,32 +29,41 @@ import {
   useRef,
   useState,
 } from "react";
+import { useAuth } from "@/components/layout/auth-provider";
+import { Button, EmptyState } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/loading-spinner";
+import UserAvatar from "@/components/ui/user-avatar";
+import {
+  AlbumPocket,
+  PocketGrid,
+} from "@/features/albums/components/album-pocket";
+import { albumMeta } from "@/features/albums/components/albums-view";
+import UserBlurRequests from "@/features/blur/components/user-blur-requests";
+import {
+  FaceSuggestions,
+  type PendingFaceSuggestion,
+} from "@/features/faces/components/face-suggestions";
+import PrivacyPanel from "@/features/faces/components/privacy-panel";
 import { getMyFaceSuggestions } from "@/features/faces/suggestion-actions";
 import {
   getLibraryPage,
   type LibraryPage,
   type LibraryScope,
 } from "@/features/gallery/actions";
-import { deleteAccount } from "@/features/users/actions";
-import { AlbumPocket, PocketGrid } from "@/features/albums/components/album-pocket";
-import { albumMeta } from "@/features/albums/components/albums-view";
 import { Lead } from "@/features/gallery/components/lead";
 import { PhotoLibrary } from "@/features/gallery/components/photo-library";
-import { Button, EmptyState } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/loading-spinner";
-import UserAvatar from "@/components/ui/user-avatar";
-import DeleteAccountModal from "./delete-account-modal";
-import EditProfileModal from "./edit-profile-modal";
-import PrivacyPanel from "@/features/faces/components/privacy-panel";
-import UserBlurRequests from "@/features/blur/components/user-blur-requests";
-import UserReports from "./user-reports";
-import { useAuth } from "@/components/layout/auth-provider";
+import { deleteAccount } from "@/features/users/actions";
+import {
+  getUserAlbums,
+  type ProfileAlbum,
+} from "@/features/users/profile-actions";
 import { logger } from "@/lib/client-logger";
 import { SOCIAL_URLS } from "@/lib/constants";
-import { plainError } from "@/lib/plain-error";
 import type { MediaItem } from "@/lib/media-types";
-import { getUserAlbums, type ProfileAlbum } from "@/features/users/profile-actions";
-import { FaceSuggestions, type PendingFaceSuggestion } from "@/features/faces/components/face-suggestions";
+import { plainError } from "@/lib/plain-error";
+import DeleteAccountModal from "./delete-account-modal";
+import EditProfileModal from "./edit-profile-modal";
+import UserReports from "./user-reports";
 
 interface User {
   id: string;

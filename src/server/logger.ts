@@ -47,7 +47,7 @@ export const logger = {
  * the one line that matters, so keep the first line, the driver's own message
  * and code, and a short stack.
  */
-export function summarizeError(error: Error) {
+function summarizeError(error: Error) {
   const cause = error.cause as
     | { message?: string; code?: string; detail?: string; constraint?: string }
     | undefined;

@@ -6,14 +6,14 @@ import {
   IconSearch,
 } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
+import LoadingSpinner from "@/components/ui/loading-spinner";
+import { notify } from "@/components/ui/notify";
+import UserAvatar from "@/components/ui/user-avatar";
 import {
   adminSearchMergeUsers,
   getUserMergePreview,
   mergeUsers,
 } from "@/features/users/actions";
-import LoadingSpinner from "@/components/ui/loading-spinner";
-import { notify } from "@/components/ui/notify";
-import UserAvatar from "@/components/ui/user-avatar";
 import { logger } from "@/lib/client-logger";
 
 type User = {

@@ -4,8 +4,8 @@ import { IconDownload } from "@tabler/icons-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { buttonClass, COMPACT } from "@/components/ui/button-class";
-import { downloadAlbum, usePacking } from "@/features/albums/download";
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import { downloadAlbum, usePacking } from "@/features/albums/download";
 
 /** The whole album in one zip. */
 export default function DownloadAllButton({

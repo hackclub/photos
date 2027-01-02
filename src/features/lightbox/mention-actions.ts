@@ -1,7 +1,9 @@
 "use server";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { toPublicUser } from "@/lib/user-display";
 import { auditLog } from "@/server/audit";
+import { can, getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import {
@@ -11,8 +13,6 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/server/logger";
-import { can, getUserContext } from "@/server/auth/policy";
-import { toPublicUser } from "@/lib/user-display";
 export async function addMention(mediaId: string, userId: string) {
   const session = await getSession();
   const currentUser = await getUserContext(session?.id);

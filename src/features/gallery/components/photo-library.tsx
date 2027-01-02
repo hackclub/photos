@@ -17,25 +17,25 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { bulkDeleteMedia } from "@/features/gallery/bulk-actions";
+import ConfirmModal from "@/components/ui/confirm-modal";
+import { Button, EmptyState, IconButton } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/loading-spinner";
 import {
   getLibraryItem,
   getLibraryPage,
   type LibraryScope,
 } from "@/features/gallery/actions";
-import { getDownloadUrl } from "@/features/gallery/media-actions";
-import ChangeOwnerModal from "./change-owner-modal";
-import ConfirmModal from "@/components/ui/confirm-modal";
-import { Button, EmptyState, IconButton } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/loading-spinner";
-import { cn } from "@/lib/cn";
-import type { LibraryFilters, SortKey } from "@/features/search/filters";
-import type { MediaItem } from "@/lib/media-types";
-import { JustifiedGrid, type JustifiedGridHandle } from "./justified-grid";
-import { Lightbox } from "@/features/lightbox/components/lightbox";
+import { bulkDeleteMedia } from "@/features/gallery/bulk-actions";
 import { clusterByAlbum } from "@/features/gallery/lib/layout";
-import { PickedStack } from "./picked-stack";
 import { useLiveLibrary } from "@/features/gallery/lib/use-live-library";
+import { getDownloadUrl } from "@/features/gallery/media-actions";
+import { Lightbox } from "@/features/lightbox/components/lightbox";
+import type { LibraryFilters, SortKey } from "@/features/search/filters";
+import { cn } from "@/lib/cn";
+import type { MediaItem } from "@/lib/media-types";
+import ChangeOwnerModal from "./change-owner-modal";
+import { JustifiedGrid, type JustifiedGridHandle } from "./justified-grid";
+import { PickedStack } from "./picked-stack";
 import { VIEW_TOOLS_ID, ViewMenu } from "./view-menu";
 
 // Camera, QR codes and all: only for people who press "Includes me".

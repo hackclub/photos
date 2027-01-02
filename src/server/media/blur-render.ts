@@ -1,9 +1,6 @@
 import "server-only";
 
-import {
-  createSharp,
-  withImageProcessingSlot,
-} from "./image-processing";
+import { createSharp, withImageProcessingSlot } from "./image-processing";
 import { getSignedDownloadUrl } from "./storage";
 
 export type BlurRegion = {
@@ -13,7 +10,7 @@ export type BlurRegion = {
   height: number;
 };
 
-export function recommendBlurIntensity(
+function recommendBlurIntensity(
   regions: BlurRegion[],
   imageWidth: number,
   imageHeight: number,

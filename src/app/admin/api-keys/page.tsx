@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
 import { listAllApiKeys } from "@/features/admin/api-key-actions";
-import { getCurrentUser } from "@/features/users/actions";
 import {
   AdminPageContent,
   AdminPageHeader,
 } from "@/features/admin/components/admin-page";
-import { getUserContext } from "@/server/auth/policy";
 import ApiKeysClient from "@/features/admin/components/api-keys-admin";
+import { getCurrentUser } from "@/features/users/actions";
+import { getUserContext } from "@/server/auth/policy";
 export default async function AdminApiKeysPage() {
   const userResult = await getCurrentUser();
   if (!userResult.success || !userResult.user) {

@@ -2,11 +2,11 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { markMediaThumbnailReady } from "@/features/gallery/media-actions";
-import { logger } from "@/lib/client-logger";
 import {
   generateVideoThumbnailFromUrl,
   uploadToPresignedUrl,
 } from "@/features/uploads/lib/client-upload";
+import { logger } from "@/lib/client-logger";
 
 const attempted = new Set<string>();
 

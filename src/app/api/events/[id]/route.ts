@@ -1,11 +1,11 @@
 import { eq } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
+import { publicEvent } from "@/features/albums/public-data";
+import { can, getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { events } from "@/server/db/schema";
 import { logger } from "@/server/logger";
-import { can, getUserContext } from "@/server/auth/policy";
-import { publicEvent } from "@/features/albums/public-data";
 export async function GET(
   req: NextRequest,
   {

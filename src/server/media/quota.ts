@@ -1,12 +1,12 @@
 import { desc, eq, sql } from "drizzle-orm";
-import { db } from "@/server/db";
-import { events, media, users } from "@/server/db/schema";
+import { getUserDisplayName } from "@/lib/user-display";
 import type { UserContext } from "@/server/auth/policy";
 import { getUserContext } from "@/server/auth/policy";
-import { getUserDisplayName } from "@/lib/user-display";
-export const DEFAULT_STORAGE_LIMIT = 50 * 1024 * 1024 * 1024;
-export const UNLIMITED_STORAGE = -1;
-export async function getUserStorageUsage(userId: string): Promise<number> {
+import { db } from "@/server/db";
+import { events, media, users } from "@/server/db/schema";
+
+const UNLIMITED_STORAGE = -1;
+async function getUserStorageUsage(userId: string): Promise<number> {
   const result = await db
     .select({
       totalSize: sql<number>`coalesce(sum(${media.fileSize}), 0)`,

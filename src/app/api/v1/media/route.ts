@@ -1,12 +1,12 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { NextRequest } from "next/server";
-import { unauthorizedResponse, validateApiKey } from "@/server/auth/api-key";
 import { APP_URL } from "@/lib/constants";
+import { validCoordinates } from "@/lib/metadata-quality";
+import { withoutLocation } from "@/lib/without-location";
+import { unauthorizedResponse, validateApiKey } from "@/server/auth/api-key";
 import { db } from "@/server/db";
 import { events, media } from "@/server/db/schema";
 import { logger } from "@/server/logger";
-import { validCoordinates } from "@/lib/metadata-quality";
-import { withoutLocation } from "@/lib/without-location";
 export async function GET(req: NextRequest) {
   const auth = await validateApiKey();
   if (!auth) {

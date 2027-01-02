@@ -2,10 +2,10 @@ import { handleCallback } from "@vercel/queue";
 import { eq } from "drizzle-orm";
 import { db } from "@/server/db";
 import { media } from "@/server/db/schema";
+import type { DerivativeJobPayload } from "@/server/jobs/queues";
 import { logger } from "@/server/logger";
 import { derivativeKey, ensureDerivative } from "@/server/media/derivatives";
 import { getDerivativeSourceTag } from "@/server/media/thumbnail";
-import type { DerivativeJobPayload } from "@/server/jobs/queues";
 
 export const maxDuration = 300;
 

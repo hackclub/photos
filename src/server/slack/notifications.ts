@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, isNull, lt, lte, or } from "drizzle-orm";
+import { getUserDisplayName } from "@/lib/user-display";
 import { db } from "@/server/db";
 import {
   media,
@@ -10,7 +11,6 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/server/logger";
-import { getUserDisplayName } from "@/lib/user-display";
 
 const BATCH_DELAY_MS = 10 * 60 * 1000;
 const MAX_BATCH_ITEMS = 8;
@@ -18,7 +18,7 @@ const MAX_LINKED_ITEMS_IN_MESSAGE = 10;
 const PHOTOS_FEED_CHANNEL =
   process.env.SLACK_PHOTOS_FEED_CHANNEL_ID || "#photos-feed";
 
-export const SLACK_NOTIFICATION_CATEGORIES = [
+const SLACK_NOTIFICATION_CATEGORIES = [
   {
     key: "mention",
     label: "Tagged in photos",

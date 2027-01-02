@@ -2,7 +2,7 @@
 const DAY = 86_400_000;
 export const MAX_FUTURE_SKEW_MS = 2 * DAY;
 export const ALBUM_DATE_MISMATCH_MS = 366 * DAY;
-export const DISTANT_LOCATION_KM = 2000;
+const DISTANT_LOCATION_KM = 2000;
 
 export type MetadataOverride = {
   date?: "keep-original" | { value: string };

@@ -8,7 +8,6 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/kit";
-import { cn } from "@/lib/cn";
 import {
   cameraErrorMessage,
   captureError,
@@ -18,6 +17,7 @@ import {
   loadFaceTracker,
   startFaceTracking,
 } from "@/features/faces/lib/capture";
+import { cn } from "@/lib/cn";
 import { FaceCamera } from "./face-camera";
 import { FACE_PRIVACY, QrPrint } from "./face-setup-view";
 

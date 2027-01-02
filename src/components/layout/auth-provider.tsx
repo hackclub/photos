@@ -7,8 +7,8 @@ import {
   useEffect,
   useState,
 } from "react";
-import type { SessionUser } from "@/server/auth/session";
 import { logger } from "@/lib/client-logger";
+import type { SessionUser } from "@/server/auth/session";
 
 interface AuthContextType {
   user: SessionUser | null;

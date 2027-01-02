@@ -1,8 +1,8 @@
 "use client";
 
 import { deleteEvent } from "@/features/albums/event-actions";
-import { ResourceList } from "./resource-list";
 import { formatBytes } from "@/lib/format";
+import { ResourceList } from "./resource-list";
 
 interface Event {
   id: string;

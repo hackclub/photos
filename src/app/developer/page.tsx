@@ -1,12 +1,12 @@
 import { desc, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { listApiKeys } from "@/features/developer/actions";
+import DeveloperDashboard from "@/features/developer/components/developer-page";
+import { createPageOgMetadata } from "@/lib/page-metadata";
+import { getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { events } from "@/server/db/schema";
-import { createPageOgMetadata } from "@/lib/page-metadata";
-import { getUserContext } from "@/server/auth/policy";
-import DeveloperDashboard from "@/features/developer/components/developer-page";
 export const metadata = createPageOgMetadata("developer");
 export default async function DeveloperPage() {
   const session = await getSession();

@@ -1,15 +1,15 @@
 import { count, desc, eq, sql } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/features/users/actions";
-import { Photo } from "@/features/gallery/components/photo";
 import { buttonClass } from "@/components/ui/button-class";
 import { PageHeader } from "@/components/ui/kit";
-import { db } from "@/server/db";
-import { events, media, reports, series, users } from "@/server/db/schema";
+import { Photo } from "@/features/gallery/components/photo";
+import { getCurrentUser } from "@/features/users/actions";
 import { formatBytes } from "@/lib/format";
 import { getMediaThumbnailUrl } from "@/lib/media-urls";
 import { getUserContext } from "@/server/auth/policy";
+import { db } from "@/server/db";
+import { events, media, reports, series, users } from "@/server/db/schema";
 
 function Stat({
   label,

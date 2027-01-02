@@ -1,6 +1,6 @@
 import { CACHET_API_URL } from "./constants";
 
-export const DEFAULT_USER_HANDLE = "New user";
+const DEFAULT_USER_HANDLE = "New user";
 
 export function getSlackAvatarUrl(slackId?: string | null) {
   if (!slackId) return null;
@@ -12,7 +12,7 @@ type DisplayableUser = {
   preferredName?: string | null;
 };
 
-export function getUserHandle(user?: DisplayableUser | null) {
+function getUserHandle(user?: DisplayableUser | null) {
   const handle = user?.handle?.trim();
   return handle || DEFAULT_USER_HANDLE;
 }

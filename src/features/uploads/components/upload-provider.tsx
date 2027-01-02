@@ -11,8 +11,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { checkDuplicateUploads, getPresignedUrl } from "@/features/uploads/actions";
-import { logger } from "@/lib/client-logger";
+import {
+  checkDuplicateUploads,
+  getPresignedUrl,
+} from "@/features/uploads/actions";
 import {
   ALLOWED_VIDEO_TYPES,
   convertHeicToJpeg,
@@ -38,8 +40,9 @@ import {
   withInferredType,
   withRetry,
 } from "@/features/uploads/lib/client-upload";
-import type { ExifData } from "@/server/media/exif";
 import { dispatchPhotosUploaded } from "@/features/uploads/lib/upload-events";
+import { logger } from "@/lib/client-logger";
+import type { ExifData } from "@/server/media/exif";
 
 interface UploadContextType {
   files: UploadFile[];

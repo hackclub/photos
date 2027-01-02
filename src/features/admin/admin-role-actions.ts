@@ -1,7 +1,14 @@
 "use server";
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { isValidSlackId, normalizeSlackId } from "@/lib/slack-id";
+import { toPublicUser } from "@/lib/user-display";
 import { auditLog } from "@/server/audit";
+import {
+  can,
+  getUserContext,
+  invalidateUserContext,
+} from "@/server/auth/policy";
 import { createSession, getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import {
@@ -14,9 +21,6 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/server/logger";
-import { can, getUserContext, invalidateUserContext } from "@/server/auth/policy";
-import { isValidSlackId, normalizeSlackId } from "@/lib/slack-id";
-import { toPublicUser } from "@/lib/user-display";
 export async function getEventAdmins(eventId: string) {
   try {
     const session = await getSession();
@@ -123,7 +127,7 @@ export async function getSeriesAdmins(seriesId: string) {
     return { error: "Failed to fetch admins" };
   }
 }
-export async function addAdmin(
+async function addAdmin(
   entityType: "event" | "series",
   entityId: string,
   userId: string,
@@ -189,7 +193,7 @@ export async function addAdmin(
     return { error: "Failed to add admin" };
   }
 }
-export async function removeAdmin(
+async function removeAdmin(
   entityType: "event" | "series",
   entityId: string,
   userId: string,
@@ -253,7 +257,7 @@ export const addSeriesAdmin = async (id: string, hackclubId: string) =>
 export const removeSeriesAdmin = async (id: string, userId: string) =>
   removeAdmin("series", id, userId);
 
-export async function addPendingAdminBySlackId(
+async function addPendingAdminBySlackId(
   entityType: "event" | "series",
   entityId: string,
   slackIdInput: string,
@@ -333,7 +337,7 @@ export async function addPendingAdminBySlackId(
   }
 }
 
-export async function removePendingAdminBySlackId(
+async function removePendingAdminBySlackId(
   entityType: "event" | "series",
   entityId: string,
   slackIdInput: string,

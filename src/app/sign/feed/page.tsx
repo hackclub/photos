@@ -4,9 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { getLatestMedia } from "@/features/signage/actions";
 import { buttonClass } from "@/components/ui/button-class";
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import { getLatestMedia } from "@/features/signage/actions";
 import { logger } from "@/lib/client-logger";
 
 type MediaItem = {

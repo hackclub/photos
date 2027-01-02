@@ -8,9 +8,9 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { Doodle } from "@/features/faces/components/doodle";
 import { IconButton } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import { Doodle } from "@/features/faces/components/doodle";
 import type { MediaItem } from "@/lib/media-types";
 
 const LEAN = [-9, 6, -4, 11, -7, 4, 8, -11, 5];

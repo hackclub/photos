@@ -15,10 +15,10 @@ import {
   SiX,
 } from "react-icons/si";
 import { useDebouncedCallback } from "use-debounce";
-import { checkHandleAvailability } from "@/features/onboarding/actions";
-import { updateUserProfile } from "@/features/users/actions";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import { checkHandleAvailability } from "@/features/onboarding/actions";
+import { updateUserProfile } from "@/features/users/actions";
 import { logger } from "@/lib/client-logger";
 import { plainError } from "@/lib/plain-error";
 

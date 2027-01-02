@@ -1,11 +1,11 @@
 import { Suspense } from "react";
+import { getAlbumsAndFolders } from "@/features/albums/queries";
 import { getLibraryPage } from "@/features/gallery/actions";
 import { searchPeople } from "@/features/search/actions";
 import SearchClient from "@/features/search/components/search-view";
-import { getAlbumsAndFolders } from "@/features/albums/queries";
-import { getSession } from "@/server/auth/session";
-import { createPageOgMetadata } from "@/lib/page-metadata";
 import { parseQuery, queryToFilters } from "@/features/search/query";
+import { createPageOgMetadata } from "@/lib/page-metadata";
+import { getSession } from "@/server/auth/session";
 
 export const metadata = createPageOgMetadata("search");
 

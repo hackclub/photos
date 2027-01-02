@@ -1,10 +1,10 @@
 import { loadFaceTracker } from "./tracker";
 
 export { loadFaceTracker } from "./tracker";
-export const FRAME_COUNT = 6;
+
 const FRAME_GAP_MS = 350;
 
-export function captureFrame(video: HTMLVideoElement | null): Promise<Blob> {
+function captureFrame(video: HTMLVideoElement | null): Promise<Blob> {
   if (!video?.videoWidth || !video.videoHeight) {
     return Promise.reject(new Error("Camera is not ready"));
   }
@@ -28,22 +28,6 @@ export function captureFrame(video: HTMLVideoElement | null): Promise<Blob> {
       0.78,
     ),
   );
-}
-
-/** Grabs a short burst of frames; `onProgress` receives 0..1. */
-export async function captureFrames(
-  video: HTMLVideoElement | null,
-  onProgress?: (fraction: number) => void,
-) {
-  const frames: Blob[] = [];
-  for (let index = 0; index < FRAME_COUNT; index++) {
-    frames.push(await captureFrame(video));
-    onProgress?.((index + 1) / FRAME_COUNT);
-    if (index < FRAME_COUNT - 1) {
-      await new Promise((resolve) => setTimeout(resolve, FRAME_GAP_MS));
-    }
-  }
-  return frames;
 }
 
 export function cameraErrorMessage(error: unknown) {
@@ -85,7 +69,7 @@ export type FaceReading = {
 };
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function positionHint(reading: FaceReading | null): string | null {
+function positionHint(reading: FaceReading | null): string | null {
   if (!reading) return null;
   if (reading.faces === 0) return "Can't see you";
   if (reading.faces > 1) return "Just you, please";

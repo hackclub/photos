@@ -3,8 +3,8 @@
 import { IconMapPinFilled } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { still } from "@/components/motion/flights";
-import { cn } from "@/lib/cn";
 import type { TinyMapRequest } from "@/features/map/lib/tiny-map";
+import { cn } from "@/lib/cn";
 
 let worker: Worker | null = null;
 let broken = false;

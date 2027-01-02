@@ -1,11 +1,11 @@
 import { notFound, redirect } from "next/navigation";
 import { getSeriesAdmins } from "@/features/admin/admin-role-actions";
+import EditSeriesClient from "@/features/admin/components/edit-series";
 import { getSeries } from "@/features/albums/series-actions";
 import { getCurrentUser } from "@/features/users/actions";
-import type { seriesAdmins } from "@/server/db/schema";
-import { can, getUserContext } from "@/server/auth/policy";
 import type { PublicUser } from "@/lib/user-display";
-import EditSeriesClient from "@/features/admin/components/edit-series";
+import { can, getUserContext } from "@/server/auth/policy";
+import type { seriesAdmins } from "@/server/db/schema";
 export default async function EditSeriesPage({
   params,
 }: {

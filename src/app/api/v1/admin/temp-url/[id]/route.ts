@@ -1,6 +1,9 @@
 import { eq } from "drizzle-orm";
 import type { NextRequest } from "next/server";
-import { unauthorizedResponse, validateAdminApiKey } from "@/server/auth/api-key";
+import {
+  unauthorizedResponse,
+  validateAdminApiKey,
+} from "@/server/auth/api-key";
 import { db } from "@/server/db";
 import { events, media, series } from "@/server/db/schema";
 import { logger } from "@/server/logger";

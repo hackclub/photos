@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { getUserDisplayName, toPublicUser } from "@/lib/user-display";
 import { getOnboardingSession, getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { users } from "@/server/db/schema";
-import { getUserDisplayName, toPublicUser } from "@/lib/user-display";
 export async function GET() {
   const session = await getSession();
   if (session) {

@@ -1,6 +1,6 @@
 import createLibheif from "libheif-js/libheif-wasm/libheif-bundle.mjs";
-import type { HeicWorkerResponse } from "./heic-client";
 import { MAX_IMAGE_PIXELS, MAX_IMAGE_SIZE } from "@/server/media/validation";
+import type { HeicWorkerResponse } from "./heic-client";
 
 function respond(result: HeicWorkerResponse) {
   self.postMessage(result);

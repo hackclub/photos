@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/features/users/actions";
 import {
   AdminPageContent,
   AdminPageHeader,
 } from "@/features/admin/components/admin-page";
-import { getUserContext } from "@/server/auth/policy";
 import Adoption from "@/features/faces/components/adoption";
 import FaceAdminClient from "@/features/faces/components/faces-admin";
+import { getCurrentUser } from "@/features/users/actions";
+import { getUserContext } from "@/server/auth/policy";
 
 export const metadata: Metadata = {
   title: "Face Indexing | Admin | Hack Club Photos",

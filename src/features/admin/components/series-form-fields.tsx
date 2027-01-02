@@ -1,6 +1,7 @@
 "use client";
 
 import { checkSeriesSlugAvailability } from "@/features/albums/series-actions";
+import { slugify } from "@/lib/slug";
 import {
   FormSection,
   SlugField,
@@ -8,7 +9,6 @@ import {
   type Visibility,
   VisibilityPicker,
 } from "./form";
-import { slugify } from "@/lib/slug";
 
 export interface SeriesFormData {
   name: string;

@@ -4,7 +4,15 @@ import {
 } from "@aws-sdk/client-s3";
 import { eq } from "drizzle-orm";
 import { after, type NextRequest, NextResponse } from "next/server";
+import {
+  type MediaVariant,
+  parseMediaImageFormat,
+  parseMediaImageSize,
+  verifyMediaAccess,
+} from "@/lib/media-urls";
+import { contentDispositionFilename } from "@/lib/safe-filename";
 import { getUserContext } from "@/server/auth/api-key";
+import { can } from "@/server/auth/policy";
 import { db } from "@/server/db";
 import { media } from "@/server/db/schema";
 import { logger } from "@/server/logger";
@@ -33,15 +41,7 @@ import {
   thumbnailCacheKey,
 } from "@/server/media/thumbnail-cache";
 import { collectMediaTiming, timeMediaStep } from "@/server/media/timing";
-import {
-  type MediaVariant,
-  parseMediaImageFormat,
-  parseMediaImageSize,
-  verifyMediaAccess,
-} from "@/lib/media-urls";
 import { ALLOWED_IMAGE_TYPES } from "@/server/media/validation";
-import { can } from "@/server/auth/policy";
-import { contentDispositionFilename } from "@/lib/safe-filename";
 
 async function fetchMediaObject(
   key: string,

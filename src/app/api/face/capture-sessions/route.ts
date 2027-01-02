@@ -1,11 +1,11 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { can, getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { events } from "@/server/db/schema";
 import { createFaceCaptureSession } from "@/server/faces/capture-sessions";
-import { can, getUserContext } from "@/server/auth/policy";
 import { rateLimit } from "@/server/rate-limit";
 
 const inputSchema = z

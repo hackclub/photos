@@ -35,6 +35,6 @@ function createQueryClient() {
   });
 }
 
-export const client = globalQueryClient.queryClient || createQueryClient();
+const client = globalQueryClient.queryClient || createQueryClient();
 globalQueryClient.queryClient = client;
 export const db = drizzle(client, { schema });

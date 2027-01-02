@@ -1,6 +1,6 @@
 import { getMapPoints } from "@/features/map/actions";
-import { createPageOgMetadata } from "@/lib/page-metadata";
 import MapClient from "@/features/map/components/map-view";
+import { createPageOgMetadata } from "@/lib/page-metadata";
 export const metadata = createPageOgMetadata("map");
 
 type SP = Record<string, string | string[] | undefined>;

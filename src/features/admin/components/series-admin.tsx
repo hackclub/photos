@@ -1,8 +1,8 @@
 "use client";
 
 import { deleteSeries } from "@/features/albums/series-actions";
-import { ResourceList } from "./resource-list";
 import { formatBytes } from "@/lib/format";
+import { ResourceList } from "./resource-list";
 
 interface Series {
   id: string;

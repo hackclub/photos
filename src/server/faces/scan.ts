@@ -3,6 +3,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { after } from "next/server";
 import { auditLog } from "@/server/audit";
+import { can, type UserContext } from "@/server/auth/policy";
 import { db } from "@/server/db";
 import {
   eventParticipants,
@@ -10,18 +11,14 @@ import {
   faceScans,
   users,
 } from "@/server/db/schema";
+import { logger } from "@/server/logger";
 import { decryptFaceTemplate, encryptFaceTemplate } from "./crypto";
 import {
   ensureEventFaceIndex,
   prepareJoinedEventFaceMatching,
   queuePendingFaceMedia,
 } from "./indexing";
-import { logger } from "@/server/logger";
-import { can, type UserContext } from "@/server/auth/policy";
-import {
-  compareVisionTemplates,
-  verifyFaceLiveness,
-} from "./vision-client";
+import { compareVisionTemplates, verifyFaceLiveness } from "./vision-client";
 
 export class FaceScanError extends Error {
   constructor(

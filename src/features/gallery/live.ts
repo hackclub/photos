@@ -1,8 +1,8 @@
-import type { LibraryLivePage } from "./actions";
 import type { MediaItem } from "@/lib/media-types";
+import type { LibraryLivePage } from "./actions";
 
 /** Match the database's (uploadedAt, uuid) ordering, including equal timestamps. */
-export function compareUploaded(a: MediaItem, b: MediaItem): number {
+function compareUploaded(a: MediaItem, b: MediaItem): number {
   const time =
     new Date(a.uploadedAt).getTime() - new Date(b.uploadedAt).getTime();
   return time || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

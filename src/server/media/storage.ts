@@ -346,37 +346,10 @@ function cachedStorageStats<T>(
   return promise;
 }
 
-export async function getStorageStats() {
-  return await cachedStorageStats("totals", computeStorageStats);
-}
-
 export async function getDetailedStorageStats() {
   return await cachedStorageStats("detailed", computeDetailedStorageStats);
 }
 
-async function computeStorageStats(): Promise<{
-  totalSize: number;
-  totalFiles: number;
-}> {
-  let totalSize = 0;
-  let totalFiles = 0;
-  let continuationToken: string | undefined;
-  do {
-    const command: ListObjectsV2Command = new ListObjectsV2Command({
-      Bucket: s3BucketName,
-      ContinuationToken: continuationToken,
-    });
-    const response = await s3Client.send(command);
-    if (response.Contents) {
-      for (const object of response.Contents) {
-        totalSize += object.Size || 0;
-        totalFiles++;
-      }
-    }
-    continuationToken = response.NextContinuationToken;
-  } while (continuationToken);
-  return { totalSize, totalFiles };
-}
 async function computeDetailedStorageStats(): Promise<{
   totalSize: number;
   totalFiles: number;

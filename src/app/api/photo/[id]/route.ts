@@ -1,8 +1,13 @@
 import { asc, eq } from "drizzle-orm";
 import { getMediaExifData } from "@/features/gallery/media-actions";
-import { getMediaMentions } from "@/features/lightbox/mention-actions";
-import { getMediaComments, getMediaLikes } from "@/features/lightbox/social-actions";
 import type { PhotoInfo } from "@/features/lightbox/lib/photo-info";
+import { getMediaMentions } from "@/features/lightbox/mention-actions";
+import {
+  getMediaComments,
+  getMediaLikes,
+} from "@/features/lightbox/social-actions";
+import { validCoordinates } from "@/lib/metadata-quality";
+import { toPublicUser } from "@/lib/user-display";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { eventParticipants, media } from "@/server/db/schema";
@@ -12,8 +17,6 @@ import {
   formatFocalLength,
   formatISO,
 } from "@/server/media/exif";
-import { validCoordinates } from "@/lib/metadata-quality";
-import { toPublicUser } from "@/lib/user-display";
 
 /** People from the album, so tagging is usually one tap. */
 async function albumPeople(mediaId: string) {

@@ -6,11 +6,11 @@ import { eq } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { getUserContext } from "@/server/auth/api-key";
+import { can } from "@/server/auth/policy";
 import { db } from "@/server/db";
 import { events, series } from "@/server/db/schema";
 import { logger } from "@/server/logger";
 import { S3_BUCKET_NAME, s3Client } from "@/server/media/storage";
-import { can } from "@/server/auth/policy";
 export const dynamic = "force-dynamic";
 
 export async function GET(

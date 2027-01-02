@@ -49,7 +49,6 @@ const measure = () => {
 };
 
 const FLY = "cubic-bezier(0.22, 1.12, 0.36, 1)";
-const SETTLE = "cubic-bezier(0.16, 1, 0.3, 1)";
 /** A page that takes longer than this just appears. */
 const PATIENCE = 4000;
 const most = () => (pace.light ? 36 : 90);

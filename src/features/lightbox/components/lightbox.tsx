@@ -19,27 +19,27 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { getDownloadUrl } from "@/features/gallery/media-actions";
-import { createShareLink } from "@/features/lightbox/sharing-actions";
-import { toggleMediaLike } from "@/features/lightbox/social-actions";
+import { useConstrainedImages } from "@/components/layout/image-budget-provider";
 import { part, shock } from "@/components/motion/physics";
 import { useStill } from "@/components/motion/use-jiggle";
-import { useConstrainedImages } from "@/components/layout/image-budget-provider";
 import LoadingSpinner from "@/components/ui/loading-spinner";
-import { cn } from "@/lib/cn";
-import type { MediaItem } from "@/lib/media-types";
-import { Clip } from "./clip";
-import { LightboxMenu } from "./lightbox-menu";
 import { aspectOf, mediaDate } from "@/features/gallery/lib/layout";
+import { getDownloadUrl } from "@/features/gallery/media-actions";
 import {
   createLightboxNavigation,
   visibleLightboxIndices,
 } from "@/features/lightbox/lib/navigation";
-import { createLightboxTransition } from "@/features/lightbox/lib/transition";
-import { createLightboxZoom } from "@/features/lightbox/lib/zoom";
-import { PhotoInfoPanel } from "./photo-info-panel";
 import { loadPhotoInfo } from "@/features/lightbox/lib/photo-info";
+import { createLightboxTransition } from "@/features/lightbox/lib/transition";
 import { useLightboxRail } from "@/features/lightbox/lib/use-rail";
+import { createLightboxZoom } from "@/features/lightbox/lib/zoom";
+import { createShareLink } from "@/features/lightbox/sharing-actions";
+import { toggleMediaLike } from "@/features/lightbox/social-actions";
+import { cn } from "@/lib/cn";
+import type { MediaItem } from "@/lib/media-types";
+import { Clip } from "./clip";
+import { LightboxMenu } from "./lightbox-menu";
+import { PhotoInfoPanel } from "./photo-info-panel";
 
 const TOP = 56;
 const BOTTOM = 8;

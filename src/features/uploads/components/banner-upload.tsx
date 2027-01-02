@@ -2,15 +2,15 @@
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import { useDropzone } from "react-dropzone";
+import ConfirmModal from "@/components/ui/confirm-modal";
+import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/loading-spinner";
 import {
   deleteEventBanner,
   deleteSeriesBanner,
   uploadEventBanner,
   uploadSeriesBanner,
 } from "@/features/gallery/media-actions";
-import ConfirmModal from "@/components/ui/confirm-modal";
-import { Button } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/loading-spinner";
 import { cn } from "@/lib/cn";
 import { plainError } from "@/lib/plain-error";
 

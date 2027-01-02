@@ -1,7 +1,7 @@
 "use client";
+import { useAuth } from "@/components/layout/auth-provider";
 import { Button } from "@/components/ui/kit";
 import { StatusCard } from "@/components/ui/status-card";
-import { useAuth } from "@/components/layout/auth-provider";
 
 export default function BannedPage() {
   const { signOut } = useAuth();

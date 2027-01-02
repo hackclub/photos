@@ -1,7 +1,7 @@
-import { submitBlurRequests } from "./actions";
 import { notify } from "@/components/ui/notify";
-import { plainError } from "@/lib/plain-error";
 import type { MediaItem } from "@/lib/media-types";
+import { plainError } from "@/lib/plain-error";
+import { submitBlurRequests } from "./actions";
 
 /** Part of a photo, from 0 to 1 of its width and height. */
 export type BlurRect = { x: number; y: number; width: number; height: number };

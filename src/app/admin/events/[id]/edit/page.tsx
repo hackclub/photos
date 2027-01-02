@@ -1,12 +1,12 @@
 import { notFound, redirect } from "next/navigation";
 import { getEventAdmins } from "@/features/admin/admin-role-actions";
+import EditEventClient from "@/features/admin/components/edit-event";
 import { getEvent } from "@/features/albums/event-actions";
 import { getAllSeries } from "@/features/albums/series-actions";
 import { getCurrentUser } from "@/features/users/actions";
-import type { eventAdmins } from "@/server/db/schema";
-import { can, getUserContext } from "@/server/auth/policy";
 import type { PublicUser } from "@/lib/user-display";
-import EditEventClient from "@/features/admin/components/edit-event";
+import { can, getUserContext } from "@/server/auth/policy";
+import type { eventAdmins } from "@/server/db/schema";
 export default async function EditEventPage({
   params,
 }: {

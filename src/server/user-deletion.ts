@@ -15,13 +15,13 @@ import {
   users,
 } from "@/server/db/schema";
 import { rebuildEventFaceIndex } from "@/server/faces/indexing";
-import { logger } from "./logger";
+import { deleteVisionGallery } from "@/server/faces/vision-client";
 import { deleteFromS3 } from "@/server/media/storage";
 import {
   deleteBatchMedia,
   deleteMediaAndThumbnail,
 } from "@/server/media/thumbnail";
-import { deleteVisionGallery } from "@/server/faces/vision-client";
+import { logger } from "./logger";
 export async function deleteUserContent(userId: string) {
   const userMedia = await db.query.media.findMany({
     where: eq(media.uploadedById, userId),

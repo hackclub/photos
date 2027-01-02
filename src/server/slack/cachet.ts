@@ -30,6 +30,3 @@ export async function getCachetUser(
     return null;
   }
 }
-export function getCachetAvatarUrl(slackId: string): string {
-  return `${CACHET_API_URL}/users/${slackId}/r`;
-}

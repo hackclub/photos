@@ -1,17 +1,17 @@
 "use server";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { getSession } from "@/server/auth/session";
-import { db } from "@/server/db";
-import { events, media, series } from "@/server/db/schema";
-import { logger } from "@/server/logger";
-import { getMediaProxyUrl } from "@/server/media/storage";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { publicEvent, publicSeries } from "@/features/albums/public-data";
+import { toPublicUser } from "@/lib/user-display";
 import {
   can,
   getAccessibleEventIdsForUser,
   getUserContext,
 } from "@/server/auth/policy";
-import { publicEvent, publicSeries } from "@/features/albums/public-data";
-import { toPublicUser } from "@/lib/user-display";
+import { getSession } from "@/server/auth/session";
+import { db } from "@/server/db";
+import { events, media, series } from "@/server/db/schema";
+import { logger } from "@/server/logger";
+import { getMediaProxyUrl } from "@/server/media/storage";
 
 function toSignageMedia(item: any, url: string) {
   return {
@@ -167,33 +167,6 @@ export async function getRandomMediaIds(limit = 12) {
   }
 }
 
-export async function getPublicMediaIds(limit = 24) {
-  try {
-    const safeLimit = clampLimit(limit, 24);
-    const publicEvents = await db.query.events.findMany({
-      where: eq(events.visibility, "public"),
-      columns: { id: true },
-    });
-    const publicEventIds = publicEvents.map((e) => e.id);
-    if (publicEventIds.length === 0) {
-      return { success: true, ids: [] as string[] };
-    }
-    const rows = await db.query.media.findMany({
-      where: and(
-        inArray(media.eventId, publicEventIds),
-        isNull(media.blurStatus),
-        sql`${media.mimeType} LIKE 'image/%'`,
-      ),
-      orderBy: [sql`random()`],
-      limit: safeLimit,
-      columns: { id: true },
-    });
-    return { success: true, ids: rows.map((row) => row.id) };
-  } catch (error) {
-    logger.error("Error fetching public media ids:", error);
-    return { success: false, error: "Failed to fetch media" };
-  }
-}
 export async function getSeriesAndEvents() {
   try {
     const session = await getSession();

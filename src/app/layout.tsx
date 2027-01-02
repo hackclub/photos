@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { preload } from "react-dom";
 import "./globals.css";
+import ClientLayout from "@/components/layout/client-layout";
 import ComingSoon from "@/components/layout/coming-soon";
 import {
   asJiggle,
@@ -14,11 +15,10 @@ import {
   JIGGLE_COOKIE,
 } from "@/components/motion/jiggle";
 import { StatusCard } from "@/components/ui/status-card";
-import { comingSoon, maintenanceMode } from "@/server/flags";
-import { getSession } from "@/server/auth/session";
 import { APP_URL } from "@/lib/constants";
 import { createOgMetadata } from "@/lib/page-metadata";
-import ClientLayout from "@/components/layout/client-layout";
+import { getSession } from "@/server/auth/session";
+import { comingSoon, maintenanceMode } from "@/server/flags";
 
 const figtree = Figtree({ subsets: ["latin"], variable: "--font-figtree" });
 const geistMono = Geist_Mono({

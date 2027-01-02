@@ -1,16 +1,17 @@
 "use client";
 import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
+import { GlobalDropzone } from "@/features/uploads/components/global-dropzone";
+import { UploadProvider } from "@/features/uploads/components/upload-provider";
 import GlobalUploader from "@/features/uploads/components/upload-tray";
+import type { SessionUser } from "@/server/auth/session";
+import { AppShell } from "./app-shell";
 import { AuthProvider } from "./auth-provider";
 import { ImageBudgetProvider } from "./image-budget-provider";
-import { UploadProvider } from "@/features/uploads/components/upload-provider";
-import { AppShell } from "./app-shell";
-import { GlobalDropzone } from "@/features/uploads/components/global-dropzone";
-import type { SessionUser } from "@/server/auth/session";
 
 const FaceNudge = dynamic(
-  () => import("@/features/faces/components/face-nudge").then((m) => m.FaceNudge),
+  () =>
+    import("@/features/faces/components/face-nudge").then((m) => m.FaceNudge),
   { ssr: false },
 );
 

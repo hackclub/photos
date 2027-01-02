@@ -1,14 +1,14 @@
 import { count, desc, eq, sql, sum } from "drizzle-orm";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/features/users/actions";
 import {
   AdminPageContent,
   AdminPageHeader,
 } from "@/features/admin/components/admin-page";
+import { getCurrentUser } from "@/features/users/actions";
+import UsersClient from "@/features/users/components/users-admin";
+import { getUserContext } from "@/server/auth/policy";
 import { db } from "@/server/db";
 import { media, users } from "@/server/db/schema";
-import { getUserContext } from "@/server/auth/policy";
-import UsersClient from "@/features/users/components/users-admin";
 export default async function ManageUsersPage() {
   const userResult = await getCurrentUser();
   if (!userResult.success || !userResult.user) {

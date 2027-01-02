@@ -16,14 +16,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { quirk, still } from "@/components/motion/flights";
-import { useUpload } from "./upload-provider";
 import { IntentLink } from "@/components/layout/intent-link";
+import { quirk, still } from "@/components/motion/flights";
 import { buttonClass } from "@/components/ui/button-class";
 import { Heidi } from "@/components/ui/heidi";
-import { cn } from "@/lib/cn";
-import type { UploadFile } from "@/features/uploads/lib/client-upload";
 import { forgetThumbs, useThumb } from "@/features/gallery/lib/thumbs";
+import type { UploadFile } from "@/features/uploads/lib/client-upload";
+import { cn } from "@/lib/cn";
+import { useUpload } from "./upload-provider";
 
 const isWaiting = (file: UploadFile) =>
   file.status === "pending" ||

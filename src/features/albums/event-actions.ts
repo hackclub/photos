@@ -3,6 +3,12 @@ import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { auditLog } from "@/server/audit";
+import { claimPendingAdminGrantsForUser } from "@/server/auth/pending-admins";
+import {
+  can,
+  getUserContext,
+  invalidateUserContext,
+} from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import {
@@ -15,15 +21,13 @@ import {
   prepareJoinedEventFaceMatching,
   rebuildEventFaceIndex,
 } from "@/server/faces/indexing";
+import { deleteVisionGallery } from "@/server/faces/vision-client";
 import { logger } from "@/server/logger";
 import {
   deleteBatchMedia,
   deleteMediaAndThumbnail,
 } from "@/server/media/thumbnail";
-import { claimPendingAdminGrantsForUser } from "@/server/auth/pending-admins";
-import { can, getUserContext, invalidateUserContext } from "@/server/auth/policy";
 import { publicEvent } from "./public-data";
-import { deleteVisionGallery } from "@/server/faces/vision-client";
 export async function joinEvent(eventId: string, inviteCode?: string) {
   const session = await getSession();
   const user = await getUserContext(session?.id);

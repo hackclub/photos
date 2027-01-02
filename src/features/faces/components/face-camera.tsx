@@ -3,8 +3,8 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { still } from "@/components/motion/flights";
 import LoadingSpinner from "@/components/ui/loading-spinner";
-import { cn } from "@/lib/cn";
 import type { GuideState } from "@/features/faces/lib/capture";
+import { cn } from "@/lib/cn";
 import { Doodle, type Mood } from "./doodle";
 
 /**

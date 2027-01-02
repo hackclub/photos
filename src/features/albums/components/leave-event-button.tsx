@@ -4,16 +4,16 @@ import { track } from "@vercel/analytics";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { leaveEvent } from "@/features/albums/event-actions";
-import { getLibraryPage } from "@/features/gallery/actions";
 import { COMPACT } from "@/components/ui/button-class";
 import ConfirmModal from "@/components/ui/confirm-modal";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import { leaveEvent } from "@/features/albums/event-actions";
+import { getLibraryPage } from "@/features/gallery/actions";
 import { HoldToDelete } from "@/features/users/components/delete-account-modal";
 import { logger } from "@/lib/client-logger";
-import { plainError } from "@/lib/plain-error";
 import type { MediaItem } from "@/lib/media-types";
+import { plainError } from "@/lib/plain-error";
 
 interface LeaveEventButtonProps {
   eventId: string;

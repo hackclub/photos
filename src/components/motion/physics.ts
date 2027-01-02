@@ -338,7 +338,7 @@ export function shock(at: Point, power = 1) {
 }
 
 /** One thing takes a hit, `delay` ms from now. */
-export function nudge(element: HTMLElement, delay = 0, power = 1) {
+function nudge(element: HTMLElement, delay = 0, power = 1) {
   const body = bodyOf(element);
   if (!body || plain()) return;
   const knock = power * loose();

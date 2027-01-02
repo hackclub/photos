@@ -2,13 +2,13 @@
 
 import { IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
-import { inputClass } from "./form";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
 import UserAvatar from "@/components/ui/user-avatar";
 import UserSearch from "@/features/users/components/user-search";
 import { cn } from "@/lib/cn";
 import type { PublicUser } from "@/lib/user-display";
+import { inputClass } from "./form";
 
 interface AdminRow {
   id: string;

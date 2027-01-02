@@ -2,9 +2,9 @@
 import { IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { createReport } from "@/features/users/report-actions";
-import { Doodle } from "@/features/faces/components/doodle";
 import { Button, IconButton } from "@/components/ui/kit";
+import { Doodle } from "@/features/faces/components/doodle";
+import { createReport } from "@/features/users/report-actions";
 import { logger } from "@/lib/client-logger";
 import { plainError } from "@/lib/plain-error";
 

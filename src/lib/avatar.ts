@@ -1,5 +1,3 @@
-export { getSlackAvatarUrl } from "./user-display";
-
 export function getInitials(name: string) {
   return name
     ? name

@@ -2,6 +2,7 @@ import { formatDistanceToNowStrict } from "date-fns";
 import { and, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import Link from "next/link";
 import UserAvatar from "@/components/ui/user-avatar";
+import { getUserDisplayName } from "@/lib/user-display";
 import { db } from "@/server/db";
 import {
   auditLogs,
@@ -11,7 +12,6 @@ import {
   faceScans,
   users,
 } from "@/server/db/schema";
-import { getUserDisplayName } from "@/lib/user-display";
 
 const MONTH = 30 * 24 * 60 * 60 * 1000;
 

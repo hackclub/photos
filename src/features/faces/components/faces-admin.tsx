@@ -2,6 +2,13 @@
 
 import { IconX } from "@tabler/icons-react";
 import { useEffect, useEffectEvent, useState, useTransition } from "react";
+import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/loading-spinner";
+import {
+  inputClass,
+  SelectField,
+  Switch,
+} from "@/features/admin/components/form";
 import {
   cancelFaceJob,
   controlFaceQueue,
@@ -12,9 +19,6 @@ import {
   synchronizeFaceJobs,
   updateFaceSystemSettings,
 } from "@/features/faces/admin-actions";
-import { inputClass, SelectField, Switch } from "@/features/admin/components/form";
-import { Button } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/loading-spinner";
 
 type State = Awaited<ReturnType<typeof getFaceAdminState>>;
 

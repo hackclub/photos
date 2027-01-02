@@ -3,23 +3,24 @@ import { IconEye, IconTrash } from "@tabler/icons-react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { getBulkMediaUrls } from "@/features/gallery/bulk-actions";
-import { getLibraryItem } from "@/features/gallery/actions";
-import { deleteMedia } from "@/features/gallery/media-actions";
-import { getReports, resolveReport } from "@/features/users/report-actions";
-import { banUser } from "@/features/users/actions";
-import { RowMenu } from "@/features/admin/components/row-menu";
-import VideoIndicator from "@/features/gallery/components/video-indicator";
+import { useAuth } from "@/components/layout/auth-provider";
 import ConfirmModal from "@/components/ui/confirm-modal";
 import { EmptyState } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
 import UserAvatar from "@/components/ui/user-avatar";
-import { useAuth } from "@/components/layout/auth-provider";
+import { RowMenu } from "@/features/admin/components/row-menu";
+import { getLibraryItem } from "@/features/gallery/actions";
+import { getBulkMediaUrls } from "@/features/gallery/bulk-actions";
+import VideoIndicator from "@/features/gallery/components/video-indicator";
+import { deleteMedia } from "@/features/gallery/media-actions";
+import { banUser } from "@/features/users/actions";
+import { getReports, resolveReport } from "@/features/users/report-actions";
 import { logger } from "@/lib/client-logger";
 import type { MediaItem } from "@/lib/media-types";
 
 const Lightbox = dynamic(
-  () => import("@/features/lightbox/components/lightbox").then((m) => m.Lightbox),
+  () =>
+    import("@/features/lightbox/components/lightbox").then((m) => m.Lightbox),
   { ssr: false },
 );
 

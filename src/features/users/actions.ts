@@ -2,7 +2,9 @@
 import { and, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
+import { getUserDisplayName, toPublicUser } from "@/lib/user-display";
 import { auditLog } from "@/server/audit";
+import { getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import {
@@ -32,8 +34,6 @@ import {
 import { logger } from "@/server/logger";
 import { deleteFromS3 } from "@/server/media/storage";
 import { deleteBatchMedia } from "@/server/media/thumbnail";
-import { getUserContext } from "@/server/auth/policy";
-import { getUserDisplayName, toPublicUser } from "@/lib/user-display";
 export async function searchUsers(query: string) {
   try {
     const session = await getSession();
@@ -681,7 +681,9 @@ export async function banUser(
         await deleteBatchMedia(userMedia);
       if (successfulMediaIds.length > 0) {
         await db.delete(media).where(inArray(media.id, successfulMediaIds));
-        const { rebuildEventFaceIndex } = await import("@/server/faces/indexing");
+        const { rebuildEventFaceIndex } = await import(
+          "@/server/faces/indexing"
+        );
         for (const eventId of new Set(userMedia.map((item) => item.eventId))) {
           await rebuildEventFaceIndex(eventId).catch((error) =>
             logger.error("Failed to rebuild face index after a ban", error),
@@ -913,51 +915,5 @@ export async function deleteAccount() {
   } catch (error) {
     logger.error("Error deleting account:", error);
     return { success: false, error: "Failed to delete account" };
-  }
-}
-export async function checkSlackAvatar(slackId: string) {
-  try {
-    const session = await getSession();
-    if (!session?.id) return { success: false };
-    const { isValidSlackId, normalizeSlackId } = await import("@/lib/slack-id");
-    const normalizedSlackId = normalizeSlackId(slackId);
-    if (!isValidSlackId(normalizedSlackId)) return { success: false };
-    const { getCachetUser } = await import("@/server/slack/cachet");
-    const user = await getCachetUser(normalizedSlackId);
-    return { success: !!user, user };
-  } catch (error) {
-    logger.error("Error checking Slack avatar:", error);
-    return { success: false };
-  }
-}
-export async function getUserStorageUsage(userId: string) {
-  try {
-    const session = await getSession();
-    const user = await getUserContext(session?.id);
-    if (!user) {
-      return 0;
-    }
-    if (user.id !== userId && !user.isGlobalAdmin) {
-      return 0;
-    }
-    const { getUserStorageUsage: getUsage } = await import("@/server/media/quota");
-    return await getUsage(userId);
-  } catch (error) {
-    logger.error("Error getting user storage usage:", error);
-    return 0;
-  }
-}
-export async function getStorageStatus(projectedBytes: number = 0) {
-  try {
-    const session = await getSession();
-    if (!session?.id) {
-      return { success: false, error: "Unauthorized" };
-    }
-    const { checkStorageLimit } = await import("@/server/media/quota");
-    const status = await checkStorageLimit(session.id, projectedBytes);
-    return { success: true, ...status };
-  } catch (error) {
-    logger.error("Error getting storage status:", error);
-    return { success: false, error: "Failed to get storage status" };
   }
 }

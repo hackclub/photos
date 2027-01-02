@@ -2,17 +2,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { createEvent } from "@/features/albums/event-actions";
-import {
-  type EventFormData,
-  EventFormFields,
-} from "./event-form-fields";
-import { FormPage, StickyFooter } from "./form";
 import { buttonClass } from "@/components/ui/button-class";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import { createEvent } from "@/features/albums/event-actions";
 import { logger } from "@/lib/client-logger";
 import { plainError } from "@/lib/plain-error";
+import { type EventFormData, EventFormFields } from "./event-form-fields";
+import { FormPage, StickyFooter } from "./form";
 
 interface NewEventClientProps {
   allowedSeries: {

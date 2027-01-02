@@ -10,14 +10,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { buttonClass } from "@/components/ui/button-class";
+import LoadingSpinner from "@/components/ui/loading-spinner";
+import UserAvatar from "@/components/ui/user-avatar";
 import {
   getRandomMedia,
   getRandomMediaIds,
   getSeriesAndEvents,
 } from "@/features/signage/actions";
-import { buttonClass } from "@/components/ui/button-class";
-import LoadingSpinner from "@/components/ui/loading-spinner";
-import UserAvatar from "@/components/ui/user-avatar";
 import { logger } from "@/lib/client-logger";
 
 type MediaItem = {

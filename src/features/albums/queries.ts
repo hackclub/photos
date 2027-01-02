@@ -1,12 +1,16 @@
 import { count, eq, inArray, sql } from "drizzle-orm";
-import { compareAlbums } from "./album-order";
+import { getMediaThumbnailUrl } from "@/lib/media-urls";
+import { readBlurDataURL } from "@/lib/placeholder";
+import {
+  can,
+  getAccessibleEventIds,
+  getUserContext,
+} from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { eventParticipants, media } from "@/server/db/schema";
-import { readBlurDataURL } from "@/lib/placeholder";
 import { getAssetProxyUrl } from "@/server/media/storage";
-import { getMediaThumbnailUrl } from "@/lib/media-urls";
-import { can, getAccessibleEventIds, getUserContext } from "@/server/auth/policy";
+import { compareAlbums } from "./album-order";
 
 export type AlbumPreview = {
   /** Missing for banners, which aren't photos in the album. */

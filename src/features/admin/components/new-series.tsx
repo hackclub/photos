@@ -2,17 +2,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { createSeries } from "@/features/albums/series-actions";
-import { FormPage, StickyFooter } from "./form";
-import {
-  type SeriesFormData,
-  SeriesFormFields,
-} from "./series-form-fields";
 import { buttonClass } from "@/components/ui/button-class";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import { createSeries } from "@/features/albums/series-actions";
 import { logger } from "@/lib/client-logger";
 import { plainError } from "@/lib/plain-error";
+import { FormPage, StickyFooter } from "./form";
+import { type SeriesFormData, SeriesFormFields } from "./series-form-fields";
 
 export default function NewSeriesClient() {
   const router = useRouter();

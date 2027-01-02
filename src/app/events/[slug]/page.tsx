@@ -1,16 +1,16 @@
 import { and, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
-import { getLibraryPage } from "@/features/gallery/actions";
 import AlbumHeader from "@/features/albums/components/album-header";
-import { getSession } from "@/server/auth/session";
+import { getLibraryPage } from "@/features/gallery/actions";
 import { APP_URL } from "@/lib/constants";
+import { createOgMetadata, createPageOgMetadata } from "@/lib/page-metadata";
+import { toPublicUser } from "@/lib/user-display";
+import { can, getUserContext } from "@/server/auth/policy";
+import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { eventParticipants, events, media } from "@/server/db/schema";
 import { getAssetProxyUrl } from "@/server/media/storage";
-import { createOgMetadata, createPageOgMetadata } from "@/lib/page-metadata";
 import { photoOgMetadata } from "@/server/og/photo-metadata";
-import { can, getUserContext } from "@/server/auth/policy";
-import { toPublicUser } from "@/lib/user-display";
 
 const MAX_EVENT_PAGE_PARTICIPANTS = 500;
 

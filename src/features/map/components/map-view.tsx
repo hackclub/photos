@@ -1,9 +1,9 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
+import LoadingSpinner from "@/components/ui/loading-spinner";
 import type { MapPoints } from "@/features/map/actions";
 import type { MapParams } from "./photo-map";
-import LoadingSpinner from "@/components/ui/loading-spinner";
 
 const MAP_HEIGHT =
   "h-[calc(100dvh-var(--bar)-var(--safe-top)-3.5rem-var(--safe-bottom))] md:h-[calc(100dvh-var(--bar)-var(--safe-top))]";

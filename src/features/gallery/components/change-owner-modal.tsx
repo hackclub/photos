@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { HiCheck, HiUser, HiXMark } from "react-icons/hi2";
+import LoadingSpinner from "@/components/ui/loading-spinner";
 import {
   reserveMediaOwnership,
   resolveSlackId,
   searchOwnerCandidates,
   transferMediaOwnership,
 } from "@/features/users/ownership-actions";
-import LoadingSpinner from "@/components/ui/loading-spinner";
 
 interface UserOption {
   id: string;

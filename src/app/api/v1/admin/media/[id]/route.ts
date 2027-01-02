@@ -1,16 +1,24 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import type { NextRequest } from "next/server";
+import { publicMedia } from "@/features/albums/public-data";
+import { isValidSlackId, normalizeSlackId } from "@/lib/slack-id";
 import { auditLog } from "@/server/audit";
-import { unauthorizedResponse, validateAdminApiKey } from "@/server/auth/api-key";
+import {
+  unauthorizedResponse,
+  validateAdminApiKey,
+} from "@/server/auth/api-key";
+import { PENDING_REGISTRATION_USER_ID } from "@/server/auth/pending-ownership";
 import { db } from "@/server/db";
-import { events, media, pendingMediaOwnership, users } from "@/server/db/schema";
+import {
+  events,
+  media,
+  pendingMediaOwnership,
+  users,
+} from "@/server/db/schema";
 import { rebuildEventFaceIndex } from "@/server/faces/indexing";
 import { logger } from "@/server/logger";
 import { deleteMediaAndThumbnail } from "@/server/media/thumbnail";
-import { PENDING_REGISTRATION_USER_ID } from "@/server/auth/pending-ownership";
-import { publicMedia } from "@/features/albums/public-data";
-import { isValidSlackId, normalizeSlackId } from "@/lib/slack-id";
 
 async function getMedia(id: string) {
   return db.query.media.findFirst({ where: eq(media.id, id) });

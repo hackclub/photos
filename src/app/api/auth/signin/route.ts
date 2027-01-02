@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
+import { toPublicUser } from "@/lib/user-display";
 import {
   createOAuthState,
   createSession,
@@ -7,7 +8,6 @@ import {
 } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { users } from "@/server/db/schema";
-import { toPublicUser } from "@/lib/user-display";
 
 // Local development only: DEV_LOGIN=true signs in as the seeded admin
 // (scripts/seed-dev.mjs) without going through Hack Club Auth.

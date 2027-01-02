@@ -73,7 +73,7 @@ async function each<T>(
   );
 }
 
-export function fingerprintOf(scope: string, files: ZipSource[]) {
+function fingerprintOf(scope: string, files: ZipSource[]) {
   const hash = createHash("sha256").update(scope);
   for (const { id, key, path } of files) hash.update(`\n${id}|${key}|${path}`);
   return hash.digest("hex");

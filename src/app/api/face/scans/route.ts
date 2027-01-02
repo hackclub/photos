@@ -1,5 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { facePrivacyPreferences, faceScans } from "@/server/db/schema";
@@ -10,7 +11,6 @@ import {
 } from "@/server/faces/capture-sessions";
 import { createFaceScanForUser, FaceScanError } from "@/server/faces/scan";
 import { logger } from "@/server/logger";
-import { getUserContext } from "@/server/auth/policy";
 import { rateLimit } from "@/server/rate-limit";
 
 const MAX_FRAME_BYTES = 15 * 1024 * 1024;

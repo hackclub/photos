@@ -2,9 +2,14 @@ import { randomUUID } from "node:crypto";
 import { desc, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { type NextRequest, NextResponse } from "next/server";
+import { publicMedia } from "@/features/albums/public-data";
+import { withDirectUploadSlot } from "@/lib/concurrency";
+import { assessMetadataQuality } from "@/lib/metadata-quality";
+import { isValidSlackId, normalizeSlackId } from "@/lib/slack-id";
 import { auditLog } from "@/server/audit";
 import { unauthorizedResponse, validateApiKey } from "@/server/auth/api-key";
-import { withDirectUploadSlot } from "@/lib/concurrency";
+import { PENDING_REGISTRATION_USER_ID } from "@/server/auth/pending-ownership";
+import { can, getUserContext } from "@/server/auth/policy";
 import { db } from "@/server/db";
 import {
   eventParticipants,
@@ -18,7 +23,7 @@ import {
 import { queueMediaForFaceIndexing } from "@/server/faces/indexing";
 import { logger } from "@/server/logger";
 import { processImage } from "@/server/media/derivatives";
-import { assessMetadataQuality } from "@/lib/metadata-quality";
+import { checkStorageLimit } from "@/server/media/quota";
 import { uploadToS3 } from "@/server/media/storage";
 import { deleteMediaAndThumbnail } from "@/server/media/thumbnail";
 import {
@@ -26,11 +31,6 @@ import {
   validateMediaFile,
 } from "@/server/media/validation";
 import { extractVideoMetadata } from "@/server/media/video-metadata";
-import { PENDING_REGISTRATION_USER_ID } from "@/server/auth/pending-ownership";
-import { can, getUserContext } from "@/server/auth/policy";
-import { publicMedia } from "@/features/albums/public-data";
-import { isValidSlackId, normalizeSlackId } from "@/lib/slack-id";
-import { checkStorageLimit } from "@/server/media/quota";
 
 // Vercel rejects request bodies above 4.5 MB before this route executes.
 const MAX_DIRECT_API_UPLOAD_BYTES = 4 * 1024 * 1024;
@@ -406,7 +406,9 @@ async function handlePost(req: NextRequest) {
       }
     }
     try {
-      const { notifyUploadForFeed } = await import("@/server/slack/notifications");
+      const { notifyUploadForFeed } = await import(
+        "@/server/slack/notifications"
+      );
       notifyUploadForFeed(inserted.id).catch((error) => {
         logger.error("Failed to enqueue Slack feed notification:", error);
       });

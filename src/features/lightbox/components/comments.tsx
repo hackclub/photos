@@ -9,22 +9,22 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import {
-  createComment,
-  deleteComment,
-  toggleCommentLike,
-} from "@/features/lightbox/social-actions";
 import { useAuth } from "@/components/layout/auth-provider";
 import { GrowingText } from "@/components/ui/growing-text";
 import UserAvatar from "@/components/ui/user-avatar";
-import { cn } from "@/lib/cn";
-import { plainError } from "@/lib/plain-error";
 import {
   changePhotoInfo,
   loadPhotoInfo,
   type PhotoComment,
   type PhotoInfo,
 } from "@/features/lightbox/lib/photo-info";
+import {
+  createComment,
+  deleteComment,
+  toggleCommentLike,
+} from "@/features/lightbox/social-actions";
+import { cn } from "@/lib/cn";
+import { plainError } from "@/lib/plain-error";
 
 type Viewer = { id: string; isAdmin: boolean } | null;
 

@@ -1,8 +1,8 @@
-import { toPublicUser } from "./user-display";
 import type { MediaItem } from "./media-types";
+import { getMediaDisplayUrl, getMediaThumbnailUrl } from "./media-urls";
 import { validCoordinates } from "./metadata-quality";
 import { readBlurDataURL } from "./placeholder";
-import { getMediaDisplayUrl, getMediaThumbnailUrl } from "./media-urls";
+import { toPublicUser } from "./user-display";
 
 type MediaRow = {
   id: string;
@@ -47,9 +47,7 @@ type MediaRow = {
   } | null;
 };
 
-export function slimExifData(
-  exifData: unknown,
-): Record<string, unknown> | null {
+function slimExifData(exifData: unknown): Record<string, unknown> | null {
   if (!exifData || typeof exifData !== "object") return null;
   const exif = exifData as Record<string, unknown>;
   const dateTimeOriginal = exif.DateTimeOriginal ?? exif.dateTimeOriginal;

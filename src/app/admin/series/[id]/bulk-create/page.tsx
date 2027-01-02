@@ -1,8 +1,8 @@
 import { notFound, redirect } from "next/navigation";
+import BulkCreateClient from "@/features/admin/components/bulk-create-events";
 import { getSeries } from "@/features/albums/series-actions";
 import { getCurrentUser } from "@/features/users/actions";
 import { can, getUserContext } from "@/server/auth/policy";
-import BulkCreateClient from "@/features/admin/components/bulk-create-events";
 export default async function BulkCreatePage({
   params,
 }: {

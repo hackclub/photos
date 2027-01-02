@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { getLibraryLivePage, type LibraryQuery } from "@/features/gallery/actions";
-import { PHOTOS_UPLOADED_EVENT } from "@/features/uploads/lib/upload-events";
+import {
+  getLibraryLivePage,
+  type LibraryQuery,
+} from "@/features/gallery/actions";
 import { mergeLibraryLivePage } from "@/features/gallery/live";
+import { PHOTOS_UPLOADED_EVENT } from "@/features/uploads/lib/upload-events";
 import type { MediaItem } from "@/lib/media-types";
 
 type Options = Pick<LibraryQuery, "scope" | "filters" | "sort" | "order"> & {

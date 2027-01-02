@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
+import { cn } from "@/lib/cn";
 import { BrandWordmark } from "./brand-wordmark";
 import { Heidi } from "./heidi";
-import { cn } from "@/lib/cn";
 
 const ART = {
   lost: {

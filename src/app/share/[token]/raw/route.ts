@@ -4,10 +4,10 @@ import {
 } from "@aws-sdk/client-s3";
 import { type NextRequest, NextResponse } from "next/server";
 import { getSharedMedia } from "@/features/lightbox/sharing-actions";
+import { contentDispositionFilename } from "@/lib/safe-filename";
 import { logger } from "@/server/logger";
 import { s3Client } from "@/server/media/storage";
 import { ALLOWED_IMAGE_TYPES } from "@/server/media/validation";
-import { contentDispositionFilename } from "@/lib/safe-filename";
 export async function GET(
   request: NextRequest,
   {

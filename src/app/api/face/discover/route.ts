@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { getAccessibleEventIds, getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import {
@@ -15,7 +16,6 @@ import {
   searchFaceScanInEvent,
 } from "@/server/faces/indexing";
 import { logger } from "@/server/logger";
-import { getAccessibleEventIds, getUserContext } from "@/server/auth/policy";
 import { rateLimit } from "@/server/rate-limit";
 
 const MAX_EVENTS = 300;

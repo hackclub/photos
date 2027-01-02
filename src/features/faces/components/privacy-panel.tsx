@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import ConfirmModal from "@/components/ui/confirm-modal";
+import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/loading-spinner";
+import { Switch } from "@/components/ui/switch";
 import {
   deleteAllFaceData,
   getPrivacyOverview,
   updatePrivacyPreferences,
 } from "@/features/faces/privacy-actions";
 import { Doodle } from "./doodle";
-import ConfirmModal from "@/components/ui/confirm-modal";
-import { Button } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/loading-spinner";
-import { Switch } from "@/components/ui/switch";
 
 type Overview = Awaited<ReturnType<typeof getPrivacyOverview>>;
 

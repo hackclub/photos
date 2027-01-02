@@ -9,17 +9,20 @@ import {
 } from "@tabler/icons-react";
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import { deleteMedia } from "@/features/gallery/media-actions";
+import LoadingSpinner from "@/components/ui/loading-spinner";
 import { canBlur, sendBlurs } from "@/features/blur/drafts";
 import ChangeOwnerModal from "@/features/gallery/components/change-owner-modal";
-import ReportModal from "./report-modal";
-import LoadingSpinner from "@/components/ui/loading-spinner";
+import { deleteMedia } from "@/features/gallery/media-actions";
 import { cn } from "@/lib/cn";
 import type { MediaItem } from "@/lib/media-types";
+import ReportModal from "./report-modal";
 
-const BlurEditor = dynamic(() => import("@/features/blur/components/blur-editor"), {
-  ssr: false,
-});
+const BlurEditor = dynamic(
+  () => import("@/features/blur/components/blur-editor"),
+  {
+    ssr: false,
+  },
+);
 
 type Viewer = { id: string; isAdmin: boolean } | null;
 

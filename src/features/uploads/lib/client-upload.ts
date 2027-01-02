@@ -5,12 +5,12 @@ import {
   initiateMultipartUpload,
 } from "@/features/uploads/actions";
 import { logger } from "@/lib/client-logger";
-import type { ExifData } from "@/server/media/exif";
-import { decodeHeic, HeicInputError } from "./heic-client";
 import { detectImageFormat, IMAGE_HEADER_BYTES } from "@/lib/image-format";
+import type { ExifData } from "@/server/media/exif";
 import { hasUnsupportedImageIdentity } from "@/server/media/validation";
+import { decodeHeic, HeicInputError } from "./heic-client";
 
-export type UploadStatus =
+type UploadStatus =
   | "pending"
   | "preparing"
   | "uploading"
@@ -40,7 +40,7 @@ export interface UploadFile {
   converting?: boolean;
   kind: "image" | "video";
 }
-export const ALLOWED_IMAGE_TYPES = [
+const ALLOWED_IMAGE_TYPES = [
   "image/jpeg",
   "image/png",
   "image/webp",
@@ -60,7 +60,7 @@ export const MAX_VIDEO_SIZE = 5 * 1024 * 1024 * 1024;
 export const MAX_CONCURRENT_UPLOADS = 40;
 export const MAX_CONCURRENT_PROCESSING = 40;
 
-export const MAX_UPLOAD_ATTEMPTS = 4;
+const MAX_UPLOAD_ATTEMPTS = 4;
 const POSTER_MAX_SIZE = 720;
 const STALL_TIMEOUT_MS = 60_000;
 
@@ -105,7 +105,7 @@ export function serverError(message: string | undefined, fallback: string) {
   return new UploadError(text, { retryable: /^Failed to/i.test(text) });
 }
 
-export function sleep(ms: number, signal?: AbortSignal) {
+function sleep(ms: number, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) return reject(new Error("Upload cancelled"));
     const timer = setTimeout(() => {
@@ -125,7 +125,7 @@ export function isOnline() {
 }
 
 /** Resolves immediately when online, otherwise when the browser reconnects. */
-export function waitForOnline(signal?: AbortSignal) {
+function waitForOnline(signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) return reject(new Error("Upload cancelled"));
     if (isOnline()) return resolve();
@@ -147,7 +147,7 @@ export function waitForOnline(signal?: AbortSignal) {
 }
 
 /** Exponential backoff with jitter: ~0.5s, 1s, 2s, 4s ... capped at 8s. */
-export function backoffDelay(attempt: number) {
+function backoffDelay(attempt: number) {
   return Math.min(8000, 500 * 2 ** (attempt - 1)) + Math.random() * 400;
 }
 

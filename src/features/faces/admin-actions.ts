@@ -3,6 +3,7 @@
 import { count, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { auditLog } from "@/server/audit";
+import { getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import {
@@ -20,7 +21,6 @@ import {
   queuePendingFaceMedia,
   syncFaceIndexJobs,
 } from "@/server/faces/indexing";
-import { getUserContext } from "@/server/auth/policy";
 import {
   cancelVisionJob,
   controlVisionQueue,

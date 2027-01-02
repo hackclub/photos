@@ -3,19 +3,19 @@
 import { IconPencil, IconPlus } from "@tabler/icons-react";
 import Link from "next/link";
 import { useEffect } from "react";
+import { buttonClass, COMPACT } from "@/components/ui/button-class";
+import { Button } from "@/components/ui/kit";
+import BlurMeButton from "@/features/blur/components/blur-me-button";
+import { useBlurFlow } from "@/features/blur/components/use-blur-flow";
+import { Lead } from "@/features/gallery/components/lead";
+import { PhotoLibrary } from "@/features/gallery/components/photo-library";
+import { pickAndUpload } from "@/features/uploads/lib/pick-files";
+import type { MediaItem } from "@/lib/media-types";
+import type { PublicUser } from "@/lib/user-display";
 import DownloadAllButton from "./download-all-button";
 import JoinEventButton from "./join-event-button";
 import LeaveEventButton from "./leave-event-button";
 import ParticipantsList from "./participants-list";
-import BlurMeButton from "@/features/blur/components/blur-me-button";
-import { buttonClass, COMPACT } from "@/components/ui/button-class";
-import { Button } from "@/components/ui/kit";
-import { pickAndUpload } from "@/features/uploads/lib/pick-files";
-import type { PublicUser } from "@/lib/user-display";
-import type { MediaItem } from "@/lib/media-types";
-import { Lead } from "@/features/gallery/components/lead";
-import { PhotoLibrary } from "@/features/gallery/components/photo-library";
-import { useBlurFlow } from "@/features/blur/components/use-blur-flow";
 
 type Props = {
   event: {

@@ -1,6 +1,9 @@
 "use server";
 
 import { desc, eq, sql } from "drizzle-orm";
+import { getMediaThumbnailUrl } from "@/lib/media-urls";
+import { readBlurDataURL } from "@/lib/placeholder";
+import { getAccessibleEventIds, getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import {
@@ -8,10 +11,7 @@ import {
   facePrivacyPreferences,
   media,
 } from "@/server/db/schema";
-import { readBlurDataURL } from "@/lib/placeholder";
 import { getAssetProxyUrl } from "@/server/media/storage";
-import { getMediaThumbnailUrl } from "@/lib/media-urls";
-import { getAccessibleEventIds, getUserContext } from "@/server/auth/policy";
 
 export type ProfileAlbum = {
   id: string;

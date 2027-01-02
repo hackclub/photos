@@ -31,7 +31,6 @@ const iconSizes = {
   xl: "w-10 h-10",
   "2xl": "w-12 h-12",
 };
-export function clearAvatarCache(_key: string) {}
 export default function UserAvatar({
   user,
   size = "md",

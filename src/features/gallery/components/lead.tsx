@@ -2,9 +2,9 @@
 
 import { IconArrowLeft, IconLock } from "@tabler/icons-react";
 import { type ReactNode, useRef } from "react";
+import { IntentLink } from "@/components/layout/intent-link";
 import { Letters } from "@/components/motion/letters";
 import { useFlights, useTable } from "@/components/motion/use-flights";
-import { IntentLink } from "@/components/layout/intent-link";
 
 /** A page's name, facts and buttons in as little height as they need. */
 export function Lead({

@@ -2,10 +2,14 @@ import { eq } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
+import { buttonClass } from "@/components/ui/button-class";
 import { getLibraryPage } from "@/features/gallery/actions";
 import { PhotoLibrary } from "@/features/gallery/components/photo-library";
-import { buttonClass } from "@/components/ui/button-class";
-import { getOnboardingSession, getSession, refreshUser } from "@/server/auth/session";
+import {
+  getOnboardingSession,
+  getSession,
+  refreshUser,
+} from "@/server/auth/session";
 import { db } from "@/server/db";
 import { users } from "@/server/db/schema";
 import { photoOgMetadata } from "@/server/og/photo-metadata";

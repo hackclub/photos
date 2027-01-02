@@ -8,12 +8,12 @@ import {
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { globalSearch, type SearchResults } from "@/features/search/actions";
-import { Photo } from "@/features/gallery/components/photo";
-import { SearchBox } from "./search-box";
 import LoadingSpinner from "@/components/ui/loading-spinner";
 import UserAvatar from "@/components/ui/user-avatar";
+import { Photo } from "@/features/gallery/components/photo";
+import { globalSearch, type SearchResults } from "@/features/search/actions";
 import { parseQuery } from "@/features/search/query";
+import { SearchBox } from "./search-box";
 
 type Entry =
   | {

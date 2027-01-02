@@ -2,12 +2,12 @@
 
 import { IconPencil } from "@tabler/icons-react";
 import Link from "next/link";
-import { AlbumGrid } from "./albums-view";
-import { Lead } from "@/features/gallery/components/lead";
-import { PhotoLibrary } from "@/features/gallery/components/photo-library";
 import { buttonClass } from "@/components/ui/button-class";
 import type { AlbumCard } from "@/features/albums/queries";
+import { Lead } from "@/features/gallery/components/lead";
+import { PhotoLibrary } from "@/features/gallery/components/photo-library";
 import type { MediaItem } from "@/lib/media-types";
+import { AlbumGrid } from "./albums-view";
 
 export default function SeriesDetailClient({
   series,

@@ -7,7 +7,12 @@ import { media } from "@/server/db/schema";
 import { logger } from "@/server/logger";
 import { type ExifData, extractExifData } from "./exif";
 import { createSharp, MAX_BUFFERED_IMAGE_BYTES } from "./image-processing";
-import { deleteFromS3Batch, S3_BUCKET_NAME, s3Client, uploadToS3 } from "./storage";
+import {
+  deleteFromS3Batch,
+  S3_BUCKET_NAME,
+  s3Client,
+  uploadToS3,
+} from "./storage";
 import { isMissingObject } from "./storage-errors";
 import { timeMediaStep } from "./timing";
 
@@ -97,7 +102,7 @@ export async function readObject(key: string): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-export async function encodeDerivative(
+async function encodeDerivative(
   source: Buffer,
   kind: DerivativeKind,
 ): Promise<{ data: Buffer; width: number; height: number }> {
@@ -198,7 +203,7 @@ export async function ensureDerivative(options: {
 }
 
 /** Average colour of a thumbnail: the tile shows it until the image arrives. */
-export async function averageColor(image: Buffer) {
+async function averageColor(image: Buffer) {
   const px = await createSharp(image)
     .resize(1, 1)
     .removeAlpha()
@@ -210,7 +215,7 @@ export async function averageColor(image: Buffer) {
 }
 
 /** Embedded in HTML/JSON: no additional request is needed to show the preview. */
-export async function createBlurDataURL(image: Buffer) {
+async function createBlurDataURL(image: Buffer) {
   const tiny = await createSharp(image)
     .resize({ width: 10, height: 10, fit: "inside", withoutEnlargement: true })
     .jpeg({ quality: 35 })
@@ -251,7 +256,7 @@ const SUPERSEDED_BLUR_TAGS = ["none", "pending", "rejected"];
  * the approved copy; a signed URL for the unblurred file must 404 immediately,
  * not keep working until it expires.
  */
-export async function dropSupersededDerivatives(mediaId: string) {
+async function dropSupersededDerivatives(mediaId: string) {
   const keys = SUPERSEDED_BLUR_TAGS.flatMap((tag) =>
     (["s", "t", "d"] as const).map((kind) => derivativeKey(mediaId, tag, kind)),
   );

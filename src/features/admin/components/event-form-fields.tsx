@@ -1,6 +1,10 @@
 "use client";
 
+import FormInput from "@/components/ui/form-input";
 import { checkSlugAvailability } from "@/features/albums/event-actions";
+import LocationSearch from "@/features/map/components/location-search";
+import TinyMap from "@/features/map/components/tiny-map";
+import { slugify } from "@/lib/slug";
 import {
   Field,
   FormSection,
@@ -11,10 +15,6 @@ import {
   type Visibility,
   VisibilityPicker,
 } from "./form";
-import LocationSearch from "@/features/map/components/location-search";
-import TinyMap from "@/features/map/components/tiny-map";
-import FormInput from "@/components/ui/form-input";
-import { slugify } from "@/lib/slug";
 
 export interface EventFormData {
   name: string;

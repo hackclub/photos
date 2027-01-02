@@ -19,14 +19,14 @@ import MapLibreMap, {
   NavigationControl,
   Source,
 } from "react-map-gl/maplibre";
-import { getLibraryItems } from "@/features/gallery/actions";
-import type { MapAlbum, MapPoints } from "@/features/map/actions";
+import { useAuth } from "@/components/layout/auth-provider";
 import { leaveFrom, settle } from "@/components/motion/flights";
 import { jiggle, wobbly } from "@/components/motion/jiggle";
-import { Lightbox } from "@/features/lightbox/components/lightbox";
-import { useAuth } from "@/components/layout/auth-provider";
 import { EmptyState, IconButton, Segmented } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import { getLibraryItems } from "@/features/gallery/actions";
+import { Lightbox } from "@/features/lightbox/components/lightbox";
+import type { MapAlbum, MapPoints } from "@/features/map/actions";
 import { logger } from "@/lib/client-logger";
 import { OPENFREEMAP_DARK_STYLE_URL } from "@/lib/constants";
 import type { MediaItem } from "@/lib/media-types";

@@ -3,19 +3,22 @@
 import { IconCheck, IconX } from "@tabler/icons-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { updateMediaCaption } from "@/features/gallery/media-actions";
-import TinyMap from "@/features/map/components/tiny-map";
 import { scrolling } from "@/components/motion/flights";
 import { GrowingText } from "@/components/ui/growing-text";
 import { IconButton } from "@/components/ui/kit";
 import UserAvatar from "@/components/ui/user-avatar";
-import { cn } from "@/lib/cn";
-import { plainError } from "@/lib/plain-error";
-import type { MediaItem } from "@/lib/media-types";
-import { CommentList, Composer } from "./comments";
 import { mediaDate } from "@/features/gallery/lib/layout";
+import { updateMediaCaption } from "@/features/gallery/media-actions";
+import {
+  type PhotoComment,
+  usePhotoInfo,
+} from "@/features/lightbox/lib/photo-info";
+import TinyMap from "@/features/map/components/tiny-map";
+import { cn } from "@/lib/cn";
+import type { MediaItem } from "@/lib/media-types";
+import { plainError } from "@/lib/plain-error";
+import { CommentList, Composer } from "./comments";
 import { People } from "./people";
-import { type PhotoComment, usePhotoInfo } from "@/features/lightbox/lib/photo-info";
 
 type Viewer = { id: string; isAdmin: boolean } | null;
 

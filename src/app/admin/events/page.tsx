@@ -2,14 +2,14 @@ import { IconPlus } from "@tabler/icons-react";
 import { count, desc, eq, inArray, or, type SQL, sql, sum } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/features/users/actions";
 import { buttonClass } from "@/components/ui/button-class";
 import { PageHeader } from "@/components/ui/kit";
+import EventsClient from "@/features/admin/components/events-admin";
+import { getCurrentUser } from "@/features/users/actions";
+import { getUserContext } from "@/server/auth/policy";
 import { db } from "@/server/db";
 import { eventAdmins, events, media, seriesAdmins } from "@/server/db/schema";
 import { logger } from "@/server/logger";
-import { getUserContext } from "@/server/auth/policy";
-import EventsClient from "@/features/admin/components/events-admin";
 export default async function ManageEventsPage() {
   const userResult = await getCurrentUser();
   if (!userResult.success || !userResult.user) {

@@ -4,12 +4,15 @@ import { IconX } from "@tabler/icons-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { AlbumPocket, PocketGrid } from "@/features/albums/components/album-pocket";
-import { albumMeta } from "@/features/albums/components/albums-view";
-import { PhotoLibrary } from "@/features/gallery/components/photo-library";
 import { Button } from "@/components/ui/kit";
 import UserAvatar from "@/components/ui/user-avatar";
+import {
+  AlbumPocket,
+  PocketGrid,
+} from "@/features/albums/components/album-pocket";
+import { albumMeta } from "@/features/albums/components/albums-view";
 import type { AlbumCard, FolderCard } from "@/features/albums/queries";
+import { PhotoLibrary } from "@/features/gallery/components/photo-library";
 import {
   describeTerm,
   OPERATORS,
@@ -17,8 +20,8 @@ import {
   queryToFilters,
   removeTerm,
 } from "@/features/search/query";
-import type { PublicUser } from "@/lib/user-display";
 import type { MediaItem } from "@/lib/media-types";
+import type { PublicUser } from "@/lib/user-display";
 
 /** About a row and a half: the photos below are usually the point. */
 const MAX_PLACES = 12;

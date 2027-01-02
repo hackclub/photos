@@ -2,7 +2,7 @@ import { send } from "@vercel/queue";
 import { logger } from "@/server/logger";
 
 /** Each topic needs its route listed in vercel.json, or nothing picks it up. */
-export const QUEUE_TOPICS = {
+const QUEUE_TOPICS = {
   derivatives: "photo-derivatives",
 } as const;
 

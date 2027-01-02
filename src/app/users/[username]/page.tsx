@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { getLibraryPage } from "@/features/gallery/actions";
+import UserProfileClient from "@/features/users/components/user-profile";
+import { getUserDisplayName } from "@/lib/user-display";
+import { getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { facePrivacyPreferences, users } from "@/server/db/schema";
 import { userOgMetadata } from "@/server/og/photo-metadata";
-import { getUserContext } from "@/server/auth/policy";
-import { getUserDisplayName } from "@/lib/user-display";
-import UserProfileClient from "@/features/users/components/user-profile";
 export async function generateMetadata({
   params,
   searchParams,

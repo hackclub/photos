@@ -3,12 +3,12 @@ import { and, eq, isNull } from "drizzle-orm";
 import { EncryptJWT, jwtDecrypt, jwtVerify, SignJWT } from "jose";
 import { cookies, headers } from "next/headers";
 import { HACK_CLUB_AUTH_URL } from "@/lib/constants";
-import { logger, serializeError } from "@/server/logger";
-import { claimPendingAdminGrantsForUser } from "./pending-admins";
-import { claimPendingOwnershipForUser } from "./pending-ownership";
 import { getUserDisplayName, toPublicUser } from "@/lib/user-display";
 import { db } from "@/server/db";
 import { users } from "@/server/db/schema";
+import { logger, serializeError } from "@/server/logger";
+import { claimPendingAdminGrantsForUser } from "./pending-admins";
+import { claimPendingOwnershipForUser } from "./pending-ownership";
 
 const nextAuthSecret = process.env.NEXTAUTH_SECRET;
 const isNextBuild = process.env.NEXT_PHASE === "phase-production-build";
@@ -143,9 +143,7 @@ export async function getSession(): Promise<SessionUser | null> {
 /** No session lasts longer than this, so a longer one isn't one of ours. */
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
 
-export async function verifySessionToken(
-  token: string,
-): Promise<SessionUser | null> {
+async function verifySessionToken(token: string): Promise<SessionUser | null> {
   try {
     const { payload } = await jwtVerify(token, JWT_SECRET, {
       requiredClaims: ["exp"],

@@ -3,20 +3,20 @@
 import { IconX } from "@tabler/icons-react";
 import dynamic from "next/dynamic";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { Button, IconButton } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/loading-spinner";
+import { notify } from "@/components/ui/notify";
 import { submitFaceBlurRequests } from "@/features/blur/actions";
-import IncludesMeDrawer from "@/features/faces/components/includes-me-drawer";
 import {
   type BlurDrafts,
   type BlurRect,
   canBlur,
   sendBlurs,
 } from "@/features/blur/drafts";
-import { Button, IconButton } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/loading-spinner";
-import { notify } from "@/components/ui/notify";
+import IncludesMeDrawer from "@/features/faces/components/includes-me-drawer";
 import { cn } from "@/lib/cn";
-import { plainError } from "@/lib/plain-error";
 import type { MediaItem } from "@/lib/media-types";
+import { plainError } from "@/lib/plain-error";
 
 const loadEditor = () => import("./blur-editor");
 const BlurEditor = dynamic(loadEditor, { ssr: false });

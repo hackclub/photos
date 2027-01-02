@@ -2,13 +2,13 @@ import { IconDownload } from "@tabler/icons-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getSharedMedia } from "@/features/lightbox/sharing-actions";
-import { Clip } from "@/features/lightbox/components/clip";
-import { SharedPrint } from "@/features/lightbox/components/shared-print";
 import { BrandWordmark } from "@/components/ui/brand-wordmark";
 import { buttonClass } from "@/components/ui/button-class";
-import { resolveMediaDate } from "@/server/media/exif";
+import { Clip } from "@/features/lightbox/components/clip";
+import { SharedPrint } from "@/features/lightbox/components/shared-print";
+import { getSharedMedia } from "@/features/lightbox/sharing-actions";
 import { createOgMetadata } from "@/lib/page-metadata";
+import { resolveMediaDate } from "@/server/media/exif";
 
 export async function generateMetadata({
   params,

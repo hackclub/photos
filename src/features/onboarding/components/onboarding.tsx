@@ -9,14 +9,14 @@ import {
   useState,
 } from "react";
 import { useDebounce } from "use-debounce";
-import { Doodle, type Mood } from "@/features/faces/components/doodle";
-import { FaceOnboarding } from "@/features/faces/components/face-onboarding";
 import { deviceCalm, type Jiggle, setJiggle } from "@/components/motion/jiggle";
 import { useAlive } from "@/components/motion/use-alive";
 import { useTable } from "@/components/motion/use-flights";
 import { Jello } from "@/components/ui/jiggle-picker";
 import { Button } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import { Doodle, type Mood } from "@/features/faces/components/doodle";
+import { FaceOnboarding } from "@/features/faces/components/face-onboarding";
 import { logger } from "@/lib/client-logger";
 import { cn } from "@/lib/cn";
 import { plainError } from "@/lib/plain-error";
@@ -124,7 +124,9 @@ export function Onboarding({ photos }: { photos: TablePhoto[] }) {
     setError("");
     try {
       // The account exists from here on, so the scan belongs to someone.
-      const { completeOnboarding } = await import("@/features/onboarding/actions");
+      const { completeOnboarding } = await import(
+        "@/features/onboarding/actions"
+      );
       const created = await completeOnboarding({ handle });
       if (!created.success) {
         track("onboarding_failed", {

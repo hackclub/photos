@@ -1,7 +1,7 @@
 export const MAX_IMAGE_SIZE = 50 * 1024 * 1024;
 export const MAX_IMAGE_PIXELS = 64_000_000;
-export const MAX_VIDEO_SIZE = 5 * 1024 * 1024 * 1024;
-export const MAX_BANNER_SIZE = 10 * 1024 * 1024;
+const MAX_VIDEO_SIZE = 5 * 1024 * 1024 * 1024;
+const MAX_BANNER_SIZE = 10 * 1024 * 1024;
 export const ALLOWED_IMAGE_TYPES = [
   "image/jpeg",
   "image/png",
@@ -10,13 +10,13 @@ export const ALLOWED_IMAGE_TYPES = [
   "image/avif",
   "image/tiff",
 ];
-export const ALLOWED_BANNER_TYPES = [
+const ALLOWED_BANNER_TYPES = [
   "image/jpeg",
   "image/png",
   "image/webp",
   "image/gif",
 ];
-export const ALLOWED_VIDEO_TYPES = [
+const ALLOWED_VIDEO_TYPES = [
   "video/mp4",
   "video/quicktime",
   "video/webm",

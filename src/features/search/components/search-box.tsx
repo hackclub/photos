@@ -15,9 +15,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { type Suggestion, suggestSearch } from "@/features/gallery/actions";
 import UserAvatar from "@/components/ui/user-avatar";
-import { cn } from "@/lib/cn";
+import { type Suggestion, suggestSearch } from "@/features/gallery/actions";
 import {
   OPERATORS,
   type OperatorInfo,
@@ -26,6 +25,7 @@ import {
   tokenize,
   unquote,
 } from "@/features/search/query";
+import { cn } from "@/lib/cn";
 
 const RECENT_KEY = "photos.recentSearches";
 

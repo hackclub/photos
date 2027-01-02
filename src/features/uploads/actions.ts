@@ -8,13 +8,21 @@ import {
 } from "@aws-sdk/client-s3";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { after } from "next/server";
+import { publicMedia } from "@/features/albums/public-data";
+import { toClientMedia } from "@/lib/client-media";
+import { cleanString, stripJsonUnsafe } from "@/lib/json-safe";
+import {
+  assessMetadataQuality,
+  persistedMetadataOverride,
+} from "@/lib/metadata-quality";
 import { auditLog } from "@/server/audit";
+import { can, getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { events, media } from "@/server/db/schema";
 import { queueMediaForFaceIndexing } from "@/server/faces/indexing";
+import { enqueueDerivatives } from "@/server/jobs/queues";
 import { logger } from "@/server/logger";
-import { toClientMedia } from "@/lib/client-media";
 import { ensureDerivative, processImage } from "@/server/media/derivatives";
 import type { ExifData } from "@/server/media/exif";
 import {
@@ -22,13 +30,13 @@ import {
   withFinalizeSlot,
   withVideoMetadataSlot,
 } from "@/server/media/image-processing";
-import { cleanString, stripJsonUnsafe } from "@/lib/json-safe";
 import {
-  assessMetadataQuality,
-  type MetadataOverride,
-  persistedMetadataOverride,
-  validCoordinates,
-} from "@/lib/metadata-quality";
+  forgetMultipartSession,
+  getMultipartSession,
+  markMultipartSessionCompleted,
+  rememberMultipartSession,
+} from "@/server/media/multipart-sessions";
+import { checkStorageLimit } from "@/server/media/quota";
 import {
   abortMultipartUpload,
   completeMultipartUpload,
@@ -46,16 +54,6 @@ import {
   validateMediaFile,
 } from "@/server/media/validation";
 import { extractVideoMetadataFromS3Key } from "@/server/media/video-metadata";
-import {
-  forgetMultipartSession,
-  getMultipartSession,
-  markMultipartSessionCompleted,
-  rememberMultipartSession,
-} from "@/server/media/multipart-sessions";
-import { can, getUserContext } from "@/server/auth/policy";
-import { publicMedia } from "@/features/albums/public-data";
-import { enqueueDerivatives } from "@/server/jobs/queues";
-import { checkStorageLimit } from "@/server/media/quota";
 
 const MEDIA_KEY_PATTERN = /^media\/([0-9a-f-]{36})\/[A-Za-z0-9._-]+$/i;
 const UUID_PATTERN = /^[0-9a-f-]{36}$/i;
@@ -790,115 +788,6 @@ async function enrichVideoMetadata(mediaId: string, s3Key: string) {
       );
   } catch (error) {
     logger.error({ mediaId, error }, "video metadata extraction failed");
-  }
-}
-
-/**
- * Explicit review, never inferred from upload JSON. {} resets to automatic.
- * Raw EXIF remains untouched; only effective columns and provenance change.
- */
-export async function reviewMediaMetadata(
-  mediaId: string,
-  value: MetadataOverride,
-) {
-  try {
-    const session = await getSession();
-    const user = await getUserContext(session?.id);
-    if (!user || user.isBanned)
-      return { success: false, error: "Unauthorized" };
-    if (!UUID_PATTERN.test(mediaId))
-      return { success: false, error: "Invalid media ID" };
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return { success: false, error: "Invalid metadata override" };
-    }
-    // Reconstruct rather than persist arbitrary action input.
-    const override: MetadataOverride = {};
-    if (value.date !== undefined) {
-      if (value.date === "keep-original") override.date = value.date;
-      else if (
-        value.date &&
-        typeof value.date === "object" &&
-        typeof value.date.value === "string" &&
-        Number.isFinite(new Date(value.date.value).getTime())
-      ) {
-        override.date = { value: new Date(value.date.value).toISOString() };
-      } else return { success: false, error: "Invalid capture date" };
-    }
-    if (value.location !== undefined) {
-      if (value.location === "keep-original" || value.location === "exclude") {
-        override.location = value.location;
-      } else if (
-        value.location &&
-        typeof value.location === "object" &&
-        validCoordinates(value.location.latitude, value.location.longitude)
-      ) {
-        override.location = {
-          latitude: value.location.latitude,
-          longitude: value.location.longitude,
-        };
-      } else return { success: false, error: "Invalid coordinates" };
-    }
-    const current = await db.query.media.findFirst({
-      where: eq(media.id, mediaId),
-      with: { event: true },
-    });
-    if (!current) return { success: false, error: "Media not found" };
-    const isOwner = current.uploadedById === user.id;
-    if (
-      !(
-        user.isGlobalAdmin ||
-        (isOwner &&
-          !current.globalAdminOnlyDelete &&
-          (await can(user, "view", "media", current))) ||
-        (!current.globalAdminOnlyDelete &&
-          (await can(user, "manage", "event", current.eventId)))
-      )
-    ) {
-      return { success: false, error: "Forbidden" };
-    }
-    const quality = assessMetadataQuality({
-      exif: current.exifData as Record<string, unknown> | null,
-      uploadedAt: current.uploadedAt,
-      album: current.event,
-      override,
-    });
-    const [updated] = await db
-      .update(media)
-      .set({
-        takenAt: quality.takenAt,
-        latitude: quality.latitude,
-        longitude: quality.longitude,
-        metadata: {
-          ...(current.metadata as Record<string, unknown> | null),
-          metadataQuality: quality.metadataQuality,
-          metadataQualityReview: {
-            userId: user.id,
-            reviewedAt: new Date().toISOString(),
-          },
-        },
-      })
-      .where(
-        and(
-          eq(media.id, mediaId),
-          current.metadata == null
-            ? isNull(media.metadata)
-            : eq(media.metadata, current.metadata),
-        ),
-      )
-      .returning({ id: media.id });
-    if (!updated)
-      return { success: false, error: "Metadata changed; please retry review" };
-    await auditLog(user.id, "update", "media", mediaId, {
-      metadataOverride: override,
-    }).catch((error) =>
-      logger.error({ mediaId, error }, "metadata review audit failed"),
-    );
-    const { revalidatePath } = await import("next/cache");
-    revalidatePath(`/events/${current.event.slug}`);
-    return { success: true, metadataQuality: quality.metadataQuality };
-  } catch (error) {
-    logger.error({ mediaId, error }, "metadata review failed");
-    return { success: false, error: "Could not apply metadata review" };
   }
 }
 

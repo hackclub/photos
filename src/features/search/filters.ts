@@ -34,21 +34,3 @@ export const SORT_LABELS: Record<SortKey, string> = {
   uploaded: "Date uploaded",
   likes: "Most liked",
 };
-
-export function activeFilterCount(filters: LibraryFilters | undefined) {
-  if (!filters) return 0;
-  let count = 0;
-  if (filters.text) count++;
-  if (filters.type) count++;
-  count += filters.uploaders?.length ?? 0;
-  count += filters.albums?.length ?? 0;
-  count += filters.folders?.length ?? 0;
-  count += filters.people?.length ?? 0;
-  if (filters.from || filters.to) count++;
-  if (filters.liked) count++;
-  if (filters.mine) count++;
-  count += filters.has?.length ?? 0;
-  if (filters.camera) count++;
-  if (filters.orientation) count++;
-  return count;
-}

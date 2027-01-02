@@ -7,14 +7,14 @@ import {
   IconPlus,
 } from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import LoadingSpinner from "@/components/ui/loading-spinner";
 import {
   getTimeline,
   type LibraryScope,
   type TimelineMonth,
 } from "@/features/gallery/actions";
-import LoadingSpinner from "@/components/ui/loading-spinner";
-import { SORT_LABELS, type SortKey } from "@/features/search/filters";
 import { PHOTO_SIZES, usePhotoSize } from "@/features/gallery/lib/photo-size";
+import { SORT_LABELS, type SortKey } from "@/features/search/filters";
 
 /** The top bar leaves room here for the tools of the gallery on screen. */
 export const VIEW_TOOLS_ID = "view-tools";

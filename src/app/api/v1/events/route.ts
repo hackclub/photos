@@ -1,7 +1,7 @@
 import { and, desc, eq, ilike, or } from "drizzle-orm";
 import type { NextRequest } from "next/server";
-import { unauthorizedResponse, validateApiKey } from "@/server/auth/api-key";
 import { APP_URL } from "@/lib/constants";
+import { unauthorizedResponse, validateApiKey } from "@/server/auth/api-key";
 import { db } from "@/server/db";
 import { events } from "@/server/db/schema";
 import { logger } from "@/server/logger";

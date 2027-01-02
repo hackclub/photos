@@ -1,7 +1,11 @@
 "use server";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { getUserDisplayName } from "@/lib/user-display";
 import { auditLog } from "@/server/audit";
+import { claimPendingAdminGrantsForUser } from "@/server/auth/pending-admins";
+import { claimPendingOwnershipForUser } from "@/server/auth/pending-ownership";
+import { getUserContext } from "@/server/auth/policy";
 import {
   createSession,
   deleteOnboardingSession,
@@ -11,10 +15,6 @@ import {
 import { db } from "@/server/db";
 import { users } from "@/server/db/schema";
 import { logger } from "@/server/logger";
-import { claimPendingAdminGrantsForUser } from "@/server/auth/pending-admins";
-import { claimPendingOwnershipForUser } from "@/server/auth/pending-ownership";
-import { getUserContext } from "@/server/auth/policy";
-import { getUserDisplayName } from "@/lib/user-display";
 
 export async function checkHandleAvailability(handle: string) {
   if (!handle || handle.length < 3 || handle.length > 20) {

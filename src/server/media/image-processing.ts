@@ -1,8 +1,6 @@
 import sharp, { type SharpOptions } from "sharp";
 import { createLimiter } from "@/lib/concurrency";
 import { MAX_IMAGE_PIXELS } from "./validation";
-
-export { MAX_IMAGE_PIXELS } from "./validation";
 export const MAX_BUFFERED_IMAGE_BYTES = 64 * 1024 * 1024;
 
 const MAX_CONCURRENT_IMAGE_JOBS = 2;
@@ -21,13 +19,6 @@ export const withImageProcessingSlot = createLimiter(
   "image-processing",
 );
 
-export const withMediaBufferingSlot = createLimiter(
-  4,
-  16,
-  "Media buffering",
-  "media-buffering",
-);
-
 // Upload finalization must never reject with "busy": a user dropping 300
 // photos queues them instead of failing the tail of the batch.
 export const withFinalizeSlot = createLimiter(
@@ -44,13 +35,6 @@ export const withVideoMetadataSlot = createLimiter(
   "video-metadata",
 );
 
-export const withVideoStagingSlot = createLimiter(
-  1,
-  4,
-  "Video processing",
-  "video-staging",
-);
-
 export function createSharp(
   input?: Parameters<typeof sharp>[0],
   options: SharpOptions = {},
@@ -60,5 +44,3 @@ export function createSharp(
     limitInputPixels: options.limitInputPixels ?? MAX_IMAGE_PIXELS,
   }).timeout({ seconds: sharpTimeoutSeconds });
 }
-
-export default sharp;

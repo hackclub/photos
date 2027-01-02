@@ -1,7 +1,9 @@
 "use server";
 import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
 import { after } from "next/server";
+import { toPublicUser } from "@/lib/user-display";
 import { auditLog } from "@/server/audit";
+import { can, getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import {
@@ -11,8 +13,6 @@ import {
   mediaLikes,
 } from "@/server/db/schema";
 import { logger } from "@/server/logger";
-import { can, getUserContext } from "@/server/auth/policy";
-import { toPublicUser } from "@/lib/user-display";
 export async function toggleMediaLike(mediaId: string) {
   const session = await getSession();
   const user = await getUserContext(session?.id);
@@ -56,7 +56,9 @@ export async function toggleMediaLike(mediaId: string) {
     );
     if (!existingLike) {
       try {
-        const { notifyMediaLike } = await import("@/server/slack/notifications");
+        const { notifyMediaLike } = await import(
+          "@/server/slack/notifications"
+        );
         notifyMediaLike(mediaId, user.id).catch((error) => {
           logger.error(
             "Failed to enqueue Slack media like notification:",
@@ -394,7 +396,9 @@ export async function toggleCommentLike(commentId: string) {
         userId: user.id,
       });
       try {
-        const { notifyCommentLike } = await import("@/server/slack/notifications");
+        const { notifyCommentLike } = await import(
+          "@/server/slack/notifications"
+        );
         notifyCommentLike(commentId, user.id).catch((error) => {
           logger.error(
             "Failed to enqueue Slack comment like notification:",

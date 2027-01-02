@@ -1,6 +1,11 @@
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import {
+  publishFaceSearchDone,
+  publishFaceSearchProgress,
+} from "@/features/faces/search-stream";
 import { auditLog } from "@/server/audit";
+import { can, getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import {
@@ -17,14 +22,9 @@ import {
   searchFaceScanInEvent,
   syncFaceIndexJobs,
 } from "@/server/faces/indexing";
-import {
-  publishFaceSearchDone,
-  publishFaceSearchProgress,
-} from "@/features/faces/search-stream";
-import { logger } from "@/server/logger";
-import { can, getUserContext } from "@/server/auth/policy";
-import { rateLimit } from "@/server/rate-limit";
 import { VisionRequestError } from "@/server/faces/vision-client";
+import { logger } from "@/server/logger";
+import { rateLimit } from "@/server/rate-limit";
 
 export async function POST(request: Request) {
   try {

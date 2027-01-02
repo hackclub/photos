@@ -2,11 +2,11 @@ import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import type { NextRequest } from "next/server";
 import { getClientIpFromHeaders, getUserContext } from "@/server/auth/api-key";
+import { can } from "@/server/auth/policy";
 import { db } from "@/server/db";
 import { events, media, series } from "@/server/db/schema";
 import { logger } from "@/server/logger";
 import { getSignedOriginalUrl } from "@/server/media/storage";
-import { can } from "@/server/auth/policy";
 import { rateLimit } from "@/server/rate-limit";
 
 export async function GET(

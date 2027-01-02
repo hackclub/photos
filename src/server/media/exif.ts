@@ -1,5 +1,8 @@
 import { cleanString } from "@/lib/json-safe";
-import { assessMetadataQuality, dateQualityIssue } from "@/lib/metadata-quality";
+import {
+  assessMetadataQuality,
+  dateQualityIssue,
+} from "@/lib/metadata-quality";
 
 export interface ExifData {
   [key: string]: unknown;
@@ -18,10 +21,6 @@ export interface ExifData {
   height?: number;
   orientation?: number | string;
 }
-
-// Retained for compatibility; the actual policy also preserves plausible
-// historical dates rather than treating every pre-2015 date as corrupt.
-export const MIN_TRUSTED_TAKEN_MS = Date.UTC(2015, 0, 1);
 
 export function resolveTrustedDate(
   candidate: string | Date | null | undefined,

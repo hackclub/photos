@@ -3,8 +3,8 @@ import path from "node:path";
 import { ImageResponse } from "next/og";
 import type { CSSProperties, ReactElement } from "react";
 
-export const OG_WIDTH = 1200;
-export const OG_HEIGHT = 630;
+const OG_WIDTH = 1200;
+const OG_HEIGHT = 630;
 
 /** The same colours as the site (see globals.css). */
 const C = {
@@ -420,7 +420,7 @@ export async function renderOg(
   });
 }
 
-export const BRAND_TAGLINE = "Every photo from every Hack Club event.";
+const BRAND_TAGLINE = "Every photo from every Hack Club event.";
 
 /** The front page, or any page by its name. */
 export function brandScene(

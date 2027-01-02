@@ -422,22 +422,3 @@ export function DangerZone({
     </section>
   );
 }
-
-export function FormHeader({
-  title,
-  description,
-}: {
-  title: string;
-  description?: ReactNode;
-}) {
-  return (
-    <header className="pb-3 pt-3">
-      <h1 className="truncate lettering text-[28px] leading-tight text-ink">
-        {title}
-      </h1>
-      {description ? (
-        <p className="mt-1 text-sm text-ink-2">{description}</p>
-      ) : null}
-    </header>
-  );
-}

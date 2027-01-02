@@ -16,16 +16,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
-import OnDemandVideoThumb from "./on-demand-video-thumb";
+import { useConstrainedImages } from "@/components/layout/image-budget-provider";
 import { scrolling, takeOver } from "@/components/motion/flights";
 import {
   useFlights,
   useReflow,
   useTable,
 } from "@/components/motion/use-flights";
-import { useConstrainedImages } from "@/components/layout/image-budget-provider";
-import { cn } from "@/lib/cn";
-import type { MediaItem } from "@/lib/media-types";
 import { earlyItems, earlyScript } from "@/features/gallery/lib/early-wall";
 import {
   type Block,
@@ -33,9 +30,16 @@ import {
   layoutBlocks,
   type Tile,
 } from "@/features/gallery/lib/layout";
-import { Photo } from "./photo";
-import { PHOTO_SIZES, setPhotoSize, usePhotoSize } from "@/features/gallery/lib/photo-size";
+import {
+  PHOTO_SIZES,
+  setPhotoSize,
+  usePhotoSize,
+} from "@/features/gallery/lib/photo-size";
 import { usePinch } from "@/features/lightbox/lib/use-pinch";
+import { cn } from "@/lib/cn";
+import type { MediaItem } from "@/lib/media-types";
+import OnDemandVideoThumb from "./on-demand-video-thumb";
+import { Photo } from "./photo";
 
 export type JustifiedGridHandle = {
   /** Scroll so the photo is on screen (it may be virtualized away). */

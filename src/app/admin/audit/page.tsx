@@ -4,10 +4,10 @@ import {
   AdminPageContent,
   AdminPageHeader,
 } from "@/features/admin/components/admin-page";
+import { AuditClient } from "@/features/admin/components/audit-log";
 import { getUserContext } from "@/server/auth/api-key";
 import { db } from "@/server/db";
 import { auditLogs } from "@/server/db/schema";
-import { AuditClient } from "@/features/admin/components/audit-log";
 export default async function AuditLogsPage() {
   const { user } = await getUserContext();
   if (!user?.isGlobalAdmin) {

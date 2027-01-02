@@ -385,35 +385,6 @@ async function fetchUserContext(userId: string): Promise<UserContext | null> {
     eventAdmins: user.eventAdminRoles,
   };
 }
-export async function filterDeletableMedia<
-  T extends {
-    eventId: string;
-    uploadedById: string;
-    globalAdminOnlyDelete?: boolean;
-  },
->(userId: string, mediaItems: T[]): Promise<T[]> {
-  const ctx = await getUserContext(userId);
-  if (!ctx || ctx.isBanned) return [];
-  if (ctx.isGlobalAdmin) {
-    return mediaItems;
-  }
-  const eventIds = [...new Set(mediaItems.map((m) => m.eventId))];
-  const eventAdminChecks = await Promise.all(
-    eventIds.map(async (eventId) => {
-      const isAdmin = await can(ctx, "manage", "event", eventId);
-      return { eventId, isAdmin };
-    }),
-  );
-  const eventAdminMap = new Map(
-    eventAdminChecks.map(({ eventId, isAdmin }) => [eventId, isAdmin]),
-  );
-  return mediaItems.filter((item) => {
-    if (item.globalAdminOnlyDelete) return false;
-    const isAdmin = eventAdminMap.get(item.eventId);
-    const isOwner = item.uploadedById === userId;
-    return isAdmin || isOwner;
-  });
-}
 export async function augmentMediaWithPermissions<
   T extends {
     eventId: string;

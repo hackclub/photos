@@ -1,5 +1,5 @@
 /** Opens the device's own photo picker. Resolves empty if it's dismissed. */
-export function pickFiles(): Promise<File[]> {
+function pickFiles(): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";

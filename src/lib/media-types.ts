@@ -47,9 +47,3 @@ export interface MediaItem {
     name: string | null;
   } | null;
 }
-export interface Event {
-  id: string;
-  name: string;
-  slug: string;
-  visibility?: "public" | "unlisted" | "auth_required";
-}

@@ -3,6 +3,14 @@
 import { IconCheck, IconPlus, IconX } from "@tabler/icons-react";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { still } from "@/components/motion/flights";
+import { Button } from "@/components/ui/kit";
+import UserAvatar from "@/components/ui/user-avatar";
+import {
+  changePhotoInfo,
+  loadPhotoInfo,
+  type PhotoInfo,
+} from "@/features/lightbox/lib/photo-info";
 import {
   addMention,
   confirmFaceSuggestion,
@@ -10,13 +18,9 @@ import {
   removeMention,
 } from "@/features/lightbox/mention-actions";
 import { searchUsers } from "@/features/users/actions";
-import { still } from "@/components/motion/flights";
-import { Button } from "@/components/ui/kit";
-import UserAvatar from "@/components/ui/user-avatar";
 import { cn } from "@/lib/cn";
 import { plainError } from "@/lib/plain-error";
 import type { PublicUser } from "@/lib/user-display";
-import { changePhotoInfo, loadPhotoInfo, type PhotoInfo } from "@/features/lightbox/lib/photo-info";
 
 const LEAN = [-5, 4, -3, 6, -6, 3];
 const FACE = "!size-14 text-lg";

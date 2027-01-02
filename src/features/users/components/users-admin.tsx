@@ -1,22 +1,29 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import {
-  adminDeleteUser,
-  impersonateUser,
-  toggleGlobalAdmin,
-} from "@/features/admin/admin-role-actions";
-import { banUser, clearUserMigration, unbanUser } from "@/features/users/actions";
-import EditUserModal from "./edit-user-modal";
-import { RowMenu } from "@/features/admin/components/row-menu";
-import { AdminSearch, AdminToolbar } from "@/features/admin/components/admin-page";
 import ConfirmModal from "@/components/ui/confirm-modal";
 import { Button, EmptyState, Segmented } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
 import { notify } from "@/components/ui/notify";
 import UserAvatar from "@/components/ui/user-avatar";
+import {
+  adminDeleteUser,
+  impersonateUser,
+  toggleGlobalAdmin,
+} from "@/features/admin/admin-role-actions";
+import {
+  AdminSearch,
+  AdminToolbar,
+} from "@/features/admin/components/admin-page";
+import { RowMenu } from "@/features/admin/components/row-menu";
+import {
+  banUser,
+  clearUserMigration,
+  unbanUser,
+} from "@/features/users/actions";
 import { logger } from "@/lib/client-logger";
 import { formatBytes } from "@/lib/format";
+import EditUserModal from "./edit-user-modal";
 import MergeUserModal from "./merge-user-modal";
 
 interface User {

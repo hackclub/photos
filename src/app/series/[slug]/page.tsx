@@ -1,17 +1,16 @@
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
-import { getLibraryPage } from "@/features/gallery/actions";
+import SeriesDetailClient from "@/features/albums/components/series-view";
 import { getAlbumsAndFolders } from "@/features/albums/queries";
-import { getSession } from "@/server/auth/session";
+import { getLibraryPage } from "@/features/gallery/actions";
 import { APP_URL } from "@/lib/constants";
+import { createOgMetadata, createPageOgMetadata } from "@/lib/page-metadata";
+import { can, getUserContext } from "@/server/auth/policy";
+import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { series } from "@/server/db/schema";
 import { getAssetProxyUrl } from "@/server/media/storage";
-import { createOgMetadata, createPageOgMetadata } from "@/lib/page-metadata";
 import { photoOgMetadata } from "@/server/og/photo-metadata";
-import { can, getUserContext } from "@/server/auth/policy";
-
-import SeriesDetailClient from "@/features/albums/components/series-view";
 export async function generateMetadata({
   params,
   searchParams,

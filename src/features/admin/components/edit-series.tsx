@@ -2,6 +2,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { buttonClass } from "@/components/ui/button-class";
+import ConfirmModal from "@/components/ui/confirm-modal";
+import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/loading-spinner";
 import {
   addPendingSeriesAdminBySlackId,
   addSeriesAdmin,
@@ -9,27 +13,19 @@ import {
   removePendingSeriesAdminBySlackId,
   removeSeriesAdmin,
 } from "@/features/admin/admin-role-actions";
-import { deleteSeries, getSeries, updateSeries } from "@/features/albums/series-actions";
-import { AdminsPanel } from "./admins-panel";
 import {
-  DangerZone,
-  FormPage,
-  FormSection,
-  StickyFooter,
-} from "./form";
-import {
-  type SeriesFormData,
-  SeriesFormFields,
-} from "./series-form-fields";
+  deleteSeries,
+  getSeries,
+  updateSeries,
+} from "@/features/albums/series-actions";
 import BannerUpload from "@/features/uploads/components/banner-upload";
-import { buttonClass } from "@/components/ui/button-class";
-import ConfirmModal from "@/components/ui/confirm-modal";
-import { Button } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/loading-spinner";
 import { logger } from "@/lib/client-logger";
-import type { series, seriesAdmins } from "@/server/db/schema";
 import { plainError } from "@/lib/plain-error";
 import type { PublicUser } from "@/lib/user-display";
+import type { series, seriesAdmins } from "@/server/db/schema";
+import { AdminsPanel } from "./admins-panel";
+import { DangerZone, FormPage, FormSection, StickyFooter } from "./form";
+import { type SeriesFormData, SeriesFormFields } from "./series-form-fields";
 
 interface EditSeriesClientProps {
   series: typeof series.$inferSelect;

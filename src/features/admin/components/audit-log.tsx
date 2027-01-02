@@ -3,10 +3,10 @@ import { IconX } from "@tabler/icons-react";
 import { format } from "date-fns";
 import { useState, useTransition } from "react";
 import { useDebouncedCallback } from "use-debounce";
-import { searchAuditLogs } from "@/features/admin/audit-actions";
-import { AdminSearch, AdminToolbar } from "./admin-page";
 import { Button, EmptyState } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import { searchAuditLogs } from "@/features/admin/audit-actions";
+import { AdminSearch, AdminToolbar } from "./admin-page";
 
 interface AuditLog {
   id: string;

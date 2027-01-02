@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { APP_URL } from "./constants";
 import { OG_PAGES, OG_VERSION, type OgPage } from "./og-pages";
 
-export function absoluteAppUrl(path: string) {
+function absoluteAppUrl(path: string) {
   return new URL(path, APP_URL).toString();
 }
 

@@ -1,10 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
-import { getUserReports } from "@/features/users/report-actions";
 import { EmptyState } from "@/components/ui/kit";
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import {
+  SmallPrint,
+  shortDate,
+} from "@/features/blur/components/user-blur-requests";
+import { getUserReports } from "@/features/users/report-actions";
 import { logger } from "@/lib/client-logger";
-import { SmallPrint, shortDate } from "@/features/blur/components/user-blur-requests";
 
 interface Report {
   id: string;

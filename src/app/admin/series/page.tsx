@@ -2,14 +2,14 @@ import { IconPlus } from "@tabler/icons-react";
 import { count, desc, eq, inArray, type SQL, sql, sum } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/features/users/actions";
 import { buttonClass } from "@/components/ui/button-class";
 import { PageHeader } from "@/components/ui/kit";
+import SeriesClient from "@/features/admin/components/series-admin";
+import { getCurrentUser } from "@/features/users/actions";
+import { getUserContext } from "@/server/auth/policy";
 import { db } from "@/server/db";
 import { events, media, series, seriesAdmins } from "@/server/db/schema";
 import { logger } from "@/server/logger";
-import { getUserContext } from "@/server/auth/policy";
-import SeriesClient from "@/features/admin/components/series-admin";
 export default async function ManageSeriesPage() {
   const userResult = await getCurrentUser();
   if (!userResult.success || !userResult.user) {

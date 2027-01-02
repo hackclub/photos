@@ -10,10 +10,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { plain, still } from "@/components/motion/jiggle";
 import { useAuth } from "@/components/layout/auth-provider";
-import { useUpload } from "@/features/uploads/components/upload-provider";
+import { plain, still } from "@/components/motion/jiggle";
 import { Button } from "@/components/ui/kit";
+import { useUpload } from "@/features/uploads/components/upload-provider";
 import { cn } from "@/lib/cn";
 import { Doodle, type Mood } from "./doodle";
 import type IncludesMeDrawer from "./includes-me-drawer";

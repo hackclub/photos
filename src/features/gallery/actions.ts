@@ -15,6 +15,15 @@ import {
   sql,
 } from "drizzle-orm";
 import { latestPhotosByEvent } from "@/features/albums/queries";
+import type { LibraryFilters, SortKey } from "@/features/search/filters";
+import { toClientMedia } from "@/lib/client-media";
+import type { MediaItem } from "@/lib/media-types";
+import {
+  augmentMediaWithPermissions,
+  can,
+  getAccessibleEventIds,
+  getUserContext,
+} from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { leanMediaColumns } from "@/server/db/lean-columns";
@@ -28,16 +37,7 @@ import {
   series,
   users,
 } from "@/server/db/schema";
-import { toClientMedia } from "@/lib/client-media";
 import { taggedMediaIds } from "./tagged";
-import {
-  augmentMediaWithPermissions,
-  can,
-  getAccessibleEventIds,
-  getUserContext,
-} from "@/server/auth/policy";
-import type { LibraryFilters, SortKey } from "@/features/search/filters";
-import type { MediaItem } from "@/lib/media-types";
 
 export type LibraryScope =
   | { kind: "all" }

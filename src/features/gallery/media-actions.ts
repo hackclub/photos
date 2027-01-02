@@ -2,7 +2,9 @@
 import { GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath, revalidateTag } from "next/cache";
+import { withoutLocation } from "@/lib/without-location";
 import { auditLog } from "@/server/audit";
+import { can, getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { events, media, series } from "@/server/db/schema";
@@ -24,10 +26,6 @@ import {
   isUnsupportedImageBuffer,
   validateBannerFile,
 } from "@/server/media/validation";
-import { withoutLocation } from "@/lib/without-location";
-import { can, getUserContext } from "@/server/auth/policy";
-
-const _MAX_DIRECT_ACTION_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 export async function markMediaThumbnailReady(mediaId: string) {
   try {
@@ -101,7 +99,7 @@ export async function markMediaThumbnailReady(mediaId: string) {
     return { success: false, error: "Failed to mark thumbnail ready" };
   }
 }
-export async function uploadBanner(
+async function uploadBanner(
   entityType: "event" | "series",
   entityId: string,
   formData: FormData,
@@ -166,10 +164,7 @@ export async function uploadBanner(
     return { success: false, error: "Failed to upload banner" };
   }
 }
-export async function deleteBanner(
-  entityType: "event" | "series",
-  entityId: string,
-) {
+async function deleteBanner(entityType: "event" | "series", entityId: string) {
   try {
     const session = await getSession();
     if (!session) return { success: false, error: "Unauthorized" };

@@ -3,9 +3,9 @@ import {
   AdminPageContent,
   AdminPageHeader,
 } from "@/features/admin/components/admin-page";
-import { getSession } from "@/server/auth/session";
-import { getUserContext } from "@/server/auth/policy";
 import BlurRequestsClient from "@/features/blur/components/blur-requests-admin";
+import { getUserContext } from "@/server/auth/policy";
+import { getSession } from "@/server/auth/session";
 
 export default async function AdminBlurRequestsPage() {
   const session = await getSession();

@@ -1,10 +1,10 @@
 import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { APP_URL } from "@/lib/constants";
-import { db } from "@/server/db";
-import { facePrivacyPreferences, media, users } from "@/server/db/schema";
 import { createOgMetadata, createPageOgMetadata } from "@/lib/page-metadata";
 import { getUserDisplayName } from "@/lib/user-display";
+import { db } from "@/server/db";
+import { facePrivacyPreferences, media, users } from "@/server/db/schema";
 
 /**
  * Link previews are for crawlers and other people's chat apps, not for the

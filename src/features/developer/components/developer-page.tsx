@@ -3,13 +3,13 @@
 import { format } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { createApiKey, revokeApiKey } from "@/features/developer/actions";
-import { HangingKey } from "./hanging-key";
-import { TryIt } from "./try-it";
 import { still } from "@/components/motion/flights";
 import ConfirmModal from "@/components/ui/confirm-modal";
 import { Button } from "@/components/ui/kit";
 import { Switch } from "@/components/ui/switch";
+import { createApiKey, revokeApiKey } from "@/features/developer/actions";
+import { HangingKey } from "./hanging-key";
+import { TryIt } from "./try-it";
 
 interface ApiKey {
   id: string;

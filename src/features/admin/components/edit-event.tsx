@@ -9,6 +9,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
+import { buttonClass } from "@/components/ui/button-class";
+import ConfirmModal from "@/components/ui/confirm-modal";
+import { Button } from "@/components/ui/kit";
+import LoadingSpinner from "@/components/ui/loading-spinner";
 import {
   addEventAdmin,
   addPendingEventAdminBySlackId,
@@ -22,11 +26,14 @@ import {
   regenerateInviteCode,
   updateEvent,
 } from "@/features/albums/event-actions";
+import BannerUpload from "@/features/uploads/components/banner-upload";
+import { logger } from "@/lib/client-logger";
+import { cn } from "@/lib/cn";
+import { plainError } from "@/lib/plain-error";
+import type { PublicUser } from "@/lib/user-display";
+import type { eventAdmins, events, series } from "@/server/db/schema";
 import { AdminsPanel } from "./admins-panel";
-import {
-  type EventFormData,
-  EventFormFields,
-} from "./event-form-fields";
+import { type EventFormData, EventFormFields } from "./event-form-fields";
 import {
   DangerZone,
   FormPage,
@@ -34,16 +41,6 @@ import {
   inputClass,
   StickyFooter,
 } from "./form";
-import BannerUpload from "@/features/uploads/components/banner-upload";
-import { buttonClass } from "@/components/ui/button-class";
-import ConfirmModal from "@/components/ui/confirm-modal";
-import { Button } from "@/components/ui/kit";
-import LoadingSpinner from "@/components/ui/loading-spinner";
-import { logger } from "@/lib/client-logger";
-import { cn } from "@/lib/cn";
-import type { eventAdmins, events, series } from "@/server/db/schema";
-import { plainError } from "@/lib/plain-error";
-import type { PublicUser } from "@/lib/user-display";
 
 interface EditEventClientProps {
   event: typeof events.$inferSelect;

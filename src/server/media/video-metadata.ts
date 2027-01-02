@@ -7,7 +7,7 @@ import { logger } from "@/server/logger";
 import { withImageProcessingSlot } from "./image-processing";
 import { S3_BUCKET_NAME, s3Client } from "./storage";
 
-export const MEDIA_PROCESS_TIMEOUT_MS = 45_000;
+const MEDIA_PROCESS_TIMEOUT_MS = 45_000;
 
 const ANALYZE_CHUNK_SIZE = 8 * 1024 * 1024;
 const MAX_URL_METADATA_BYTES = 1024 * 1024 * 1024;

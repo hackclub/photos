@@ -11,29 +11,22 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { getMediaThumbnailUrl, signMediaAccess } from "@/lib/media-urls";
+import { getAccessibleEventIds, getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { events, media } from "@/server/db/schema";
 import { logger } from "@/server/logger";
-import { getMediaThumbnailUrl, signMediaAccess } from "@/lib/media-urls";
-import { getAccessibleEventIds, getUserContext } from "@/server/auth/policy";
+
 /**
  * Compact payload for the interactive map. Photos are tuples to keep the
  * JSON small; thumbnail URLs are rebuilt client-side from the signature.
  * Photo tuple: [id, lng, lat, eventIdx, thumbSig, isVideo(0|1), filename]
  * Event photo tuple: [id, thumbSig, isVideo(0|1), filename]
  */
-export type MapPhotoTuple = [
-  string,
-  number,
-  number,
-  number,
-  string,
-  0 | 1,
-  string,
-];
-export type MapEventPhotoTuple = [string, string, 0 | 1, string];
-export type MapEventMeta = {
+type MapPhotoTuple = [string, number, number, number, string, 0 | 1, string];
+type MapEventPhotoTuple = [string, string, 0 | 1, string];
+type MapEventMeta = {
   id: string;
   name: string;
   slug: string;

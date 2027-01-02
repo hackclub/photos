@@ -4,9 +4,6 @@ export type MediaImageSize = "sm" | "md" | "lg";
 export type MediaVariant = "original" | "thumbnail";
 export type MediaImageFormat = "jpg" | "avif";
 
-export const MEDIA_IMAGE_SIZES: MediaImageSize[] = ["sm", "md", "lg"];
-export const MEDIA_IMAGE_FORMATS: MediaImageFormat[] = ["jpg", "avif"];
-
 const signingKey = createHash("sha256")
   .update(`media-access-v1:${process.env.NEXTAUTH_SECRET || "dev-insecure"}`)
   .digest();

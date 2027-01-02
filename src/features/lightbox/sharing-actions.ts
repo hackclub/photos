@@ -1,14 +1,14 @@
 "use server";
 import { and, eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import { toPublicUser } from "@/lib/user-display";
+import { withoutLocation } from "@/lib/without-location";
 import { auditLog } from "@/server/audit";
+import { can, getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { media, shareLinks } from "@/server/db/schema";
 import { logger } from "@/server/logger";
-import { withoutLocation } from "@/lib/without-location";
-import { can, getUserContext } from "@/server/auth/policy";
-import { toPublicUser } from "@/lib/user-display";
 export async function createShareLink(
   mediaId: string,
   type: "view" | "raw" = "view",
@@ -60,35 +60,6 @@ export async function createShareLink(
   } catch (error) {
     logger.error("Failed to create share link:", error);
     return { success: false, error: "Failed to create share link" };
-  }
-}
-export async function revokeShareLink(token: string) {
-  const session = await getSession();
-  const user = await getUserContext(session?.id);
-  if (!user) {
-    return { success: false, error: "Unauthorized" };
-  }
-  try {
-    const link = await db.query.shareLinks.findFirst({
-      where: eq(shareLinks.token, token),
-    });
-    if (!link) {
-      return { success: false, error: "Link not found" };
-    }
-    if (!(await can(user, "delete", "share_link", link))) {
-      return { success: false, error: "Unauthorized" };
-    }
-    await db
-      .update(shareLinks)
-      .set({ isRevoked: true })
-      .where(eq(shareLinks.token, token));
-    await auditLog(user.id, "delete", "share_link", token, {
-      mediaId: link.mediaId,
-    });
-    return { success: true };
-  } catch (error) {
-    logger.error("Failed to revoke share link:", error);
-    return { success: false, error: "Failed to revoke share link" };
   }
 }
 export async function getSharedMedia(

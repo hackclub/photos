@@ -1,7 +1,7 @@
 import { AlbumsView } from "@/features/albums/components/albums-view";
 import { getAlbumsAndFolders } from "@/features/albums/queries";
-import { getSession } from "@/server/auth/session";
 import { createPageOgMetadata } from "@/lib/page-metadata";
+import { getSession } from "@/server/auth/session";
 
 export const metadata = createPageOgMetadata("albums");
 

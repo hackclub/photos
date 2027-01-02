@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { getSession } from "@/server/auth/session";
-import { getUserContext } from "@/server/auth/policy";
 import NewSeriesClient from "@/features/admin/components/new-series";
+import { getUserContext } from "@/server/auth/policy";
+import { getSession } from "@/server/auth/session";
 export default async function NewSeriesPage() {
   const session = await getSession();
   if (!session) {

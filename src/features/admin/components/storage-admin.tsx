@@ -38,12 +38,13 @@ export default function StorageClient() {
   const [stats, setStats] = useState<StorageStats | null>(null);
   const [statsError, setStatsError] = useState<string | null>(null);
   useEffect(() => {
-    void import("@/features/admin/storage-actions").then(({ getStorageStats }) =>
-      getStorageStats().then((result) => {
-        if (result.success && result.stats)
-          setStats(result.stats as StorageStats);
-        else setStatsError(result.error || "Failed to load storage stats");
-      }),
+    void import("@/features/admin/storage-actions").then(
+      ({ getStorageStats }) =>
+        getStorageStats().then((result) => {
+          if (result.success && result.stats)
+            setStats(result.stats as StorageStats);
+          else setStatsError(result.error || "Failed to load storage stats");
+        }),
     );
   }, []);
 
@@ -279,7 +280,9 @@ function CleanupButton() {
     setProgress({ checked: 0, deleted: 0 });
 
     try {
-      const { cleanupGhostFiles } = await import("@/features/admin/storage-actions");
+      const { cleanupGhostFiles } = await import(
+        "@/features/admin/storage-actions"
+      );
       let cursor: string | undefined;
       let totalChecked = 0;
       let totalDeleted = 0;
@@ -353,7 +356,9 @@ function RepairExifButton() {
     setIsRepairing(true);
     setProgress({ checked: 0, scanned: 0, skipped: 0, repaired: 0, failed: 0 });
     try {
-      const { repairExifData } = await import("@/features/admin/storage-actions");
+      const { repairExifData } = await import(
+        "@/features/admin/storage-actions"
+      );
       let cursor: string | undefined;
       let totalChecked = 0;
       let totalScanned = 0;

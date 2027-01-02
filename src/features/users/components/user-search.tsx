@@ -2,9 +2,9 @@
 import { IconSearch, IconUserPlus, IconX } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { logger } from "@/lib/client-logger";
 import LoadingSpinner from "@/components/ui/loading-spinner";
 import UserAvatar from "@/components/ui/user-avatar";
+import { logger } from "@/lib/client-logger";
 
 interface User {
   id: string;

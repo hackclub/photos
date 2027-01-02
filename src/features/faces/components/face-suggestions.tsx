@@ -8,15 +8,15 @@ import {
   useRef,
   useState,
 } from "react";
+import { still } from "@/components/motion/flights";
+import { Button } from "@/components/ui/kit";
 import type { getMyFaceSuggestions } from "@/features/faces/suggestion-actions";
 import {
   confirmFaceSuggestion,
   rejectFaceSuggestion,
 } from "@/features/lightbox/mention-actions";
-import { Doodle } from "./doodle";
-import { still } from "@/components/motion/flights";
-import { Button } from "@/components/ui/kit";
 import { plainError } from "@/lib/plain-error";
+import { Doodle } from "./doodle";
 
 export type PendingFaceSuggestion = Awaited<
   ReturnType<typeof getMyFaceSuggestions>

@@ -2,13 +2,13 @@
 
 import { and, eq, ilike, inArray, isNull, or } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { isValidSlackId, normalizeSlackId } from "@/lib/slack-id";
 import { auditLog } from "@/server/audit";
+import { PENDING_REGISTRATION_USER_ID } from "@/server/auth/pending-ownership";
+import { getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { media, pendingMediaOwnership, users } from "@/server/db/schema";
-import { PENDING_REGISTRATION_USER_ID } from "@/server/auth/pending-ownership";
-import { getUserContext } from "@/server/auth/policy";
-import { isValidSlackId, normalizeSlackId } from "@/lib/slack-id";
 
 export async function searchOwnerCandidates(query: string) {
   try {

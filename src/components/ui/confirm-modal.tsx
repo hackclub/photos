@@ -2,8 +2,8 @@
 import { IconX } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { buttonClass } from "./button-class";
 import { cn } from "@/lib/cn";
+import { buttonClass } from "./button-class";
 
 interface ConfirmModalProps {
   isOpen: boolean;

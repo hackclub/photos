@@ -11,9 +11,9 @@ import {
 } from "react";
 import { still } from "@/components/motion/flights";
 import { Button, IconButton } from "@/components/ui/kit";
+import type { BlurDrafts, BlurRect, BlurSpot } from "@/features/blur/drafts";
 import { cn } from "@/lib/cn";
 import type { MediaItem } from "@/lib/media-types";
-import type { BlurDrafts, BlurRect, BlurSpot } from "@/features/blur/drafts";
 
 type Point = { x: number; y: number };
 type Zoom = { s: number; x: number; y: number };

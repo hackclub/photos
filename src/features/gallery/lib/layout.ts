@@ -44,7 +44,7 @@ const dayYearFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-export function dayKey(date: Date) {
+function dayKey(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 

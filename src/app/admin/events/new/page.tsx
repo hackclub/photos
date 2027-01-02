@@ -1,10 +1,10 @@
 import { inArray } from "drizzle-orm";
 import { redirect } from "next/navigation";
+import NewEventClient from "@/features/admin/components/new-event";
+import { getUserContext } from "@/server/auth/policy";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { series } from "@/server/db/schema";
-import { getUserContext } from "@/server/auth/policy";
-import NewEventClient from "@/features/admin/components/new-event";
 export default async function NewEventPage() {
   const session = await getSession();
   if (!session) {

@@ -2,8 +2,8 @@ import { and, eq, isNotNull, isNull, lt, notExists, or } from "drizzle-orm";
 import { getSession } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { facePrivacyPreferences, faceScans, users } from "@/server/db/schema";
-import { logger } from "@/server/logger";
 import { getVisionQueue } from "@/server/faces/vision-client";
+import { logger } from "@/server/logger";
 
 /** New people were just asked, in onboarding. */
 const SETTLED = 3 * 24 * 60 * 60 * 1000;
