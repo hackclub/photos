@@ -57,7 +57,7 @@ export class VisionRequestError extends AppError {
 
 async function call<T>(method: string, path: string, body?: object) {
   const base = process.env.VISION_WORKER_URL ?? "http://127.0.0.1:3100";
-  const token = process.env.VISION_WORKER_TOKEN;
+  const token = process.env.VISION_WORKER_TOKEN || process.env.VISION_TOKEN;
   const response = await fetch(`${base}/v1${path}`, {
     method,
     headers: {
