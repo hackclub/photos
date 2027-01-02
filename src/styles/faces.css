@@ -1,0 +1,150 @@
+/* One step of a dialog makes way for the next: it swings in like a photo put
+   down on top. */
+.face-step {
+  animation: face-step-in 420ms var(--ease-snap) backwards;
+}
+@keyframes face-step-in {
+  from {
+    opacity: 0;
+    transform: translateX(70px) rotate(3deg);
+  }
+}
+
+/* The drawn face. Its features slide around on its head, which is all it takes
+   to make it look somewhere. */
+.doodle-head {
+  transform-origin: 60px 110px;
+  transition: transform 420ms var(--ease-spring);
+}
+.doodle {
+  animation: doodle-line 900ms steps(1) infinite;
+}
+.doodle-face {
+  transform: translate(var(--lx, 0), var(--ly, 0));
+  transition: transform 260ms var(--ease-out-quint);
+}
+.doodle-eyes {
+  transform-origin: 60px 57px;
+  animation: doodle-blink 4.6s infinite;
+}
+.doodle[data-mood="left"] .doodle-face {
+  transform: translate(-13px, 0) scaleX(0.86);
+}
+.doodle[data-mood="right"] .doodle-face {
+  transform: translate(27px, 0) scaleX(0.86);
+}
+.doodle[data-mood="left"] .doodle-head {
+  transform: rotate(-5deg);
+}
+.doodle[data-mood="right"] .doodle-head {
+  transform: rotate(5deg);
+}
+.doodle[data-mood="happy"] {
+  animation:
+    doodle-line 900ms steps(1) infinite,
+    tab-hop 460ms var(--ease-out-quint) 2;
+}
+.doodle[data-mood="happy"] .doodle-brows {
+  transform: translateY(-5px);
+}
+.doodle[data-mood="oops"] .doodle-face {
+  transform: translateY(3px);
+}
+.doodle[data-mood="sad"] .doodle-face {
+  transform: translateY(4px);
+}
+.doodle[data-mood="sad"] .doodle-head {
+  transform: rotate(-6deg);
+}
+.doodle-tear {
+  animation: tear 2.6s ease-in infinite;
+}
+@keyframes tear {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  20% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(10px);
+  }
+  85%,
+  100% {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+}
+/* The face that can't find you climbs up from the bottom of the screen. */
+.nudge {
+  animation: nudge-in 700ms var(--ease-spring) backwards;
+}
+@keyframes nudge-in {
+  from {
+    transform: translateY(calc(100% + 6rem)) rotate(4deg);
+  }
+}
+/* "Back off" and worse: letters drop in one by one, the old ones fall out. */
+.shout-in > span {
+  animation: shout-in 460ms calc(60ms + var(--i) * 22ms) var(--ease-spring)
+    backwards;
+}
+.shout-out > span {
+  animation: shout-out 260ms calc(var(--i) * 10ms) ease-in forwards;
+}
+@keyframes shout-in {
+  from {
+    opacity: 0;
+    transform: translateY(-22px) rotate(calc(var(--way) * 35deg)) scale(0.6);
+  }
+}
+@keyframes shout-out {
+  to {
+    opacity: 0;
+    transform: translateY(24px) rotate(calc(var(--way) * -40deg)) scale(0.8);
+  }
+}
+/* Drawn by hand, twice: the line is never quite still. */
+@keyframes doodle-line {
+  0% {
+    rotate: 0deg;
+  }
+  33% {
+    rotate: 1.3deg;
+  }
+  66% {
+    rotate: -1.1deg;
+  }
+}
+@keyframes doodle-blink {
+  0%,
+  91%,
+  97%,
+  100% {
+    transform: scaleY(1);
+  }
+  94% {
+    transform: scaleY(0.1);
+  }
+}
+.scan-print {
+  transform: rotate(-1.5deg);
+  transition: transform 700ms var(--ease-spring);
+}
+.scan-print[data-pose="left"] {
+  transform: rotate(-3deg) rotateY(-16deg);
+}
+.scan-print[data-pose="right"] {
+  transform: rotate(3deg) rotateY(16deg);
+}
+
+.qr-print {
+  transform: rotate(-3deg);
+  transition: transform 320ms var(--ease-spring);
+}
+.qr-print[data-connected] {
+  transform: rotate(4deg) scale(0.9);
+  animation: tab-hop 520ms var(--ease-out-quint);
+}

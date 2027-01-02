@@ -1,5 +1,5 @@
 // Local dev seed: users, series, events, media (real photos in S3), likes, comments, tags.
-// Usage: set -a; . ./.env.local; set +a; bun scripts/seed-dev.mjs
+// Usage: bun run db:seed
 import { randomUUID } from "node:crypto";
 import {
   CreateBucketCommand,
@@ -9,6 +9,9 @@ import {
 import postgres from "postgres";
 import sharp from "sharp";
 
+if (!/@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATABASE_URL ?? "")) {
+  throw new Error("This only fills databases on your own computer.");
+}
 const sql = postgres(process.env.DATABASE_URL, { max: 4, infer: true });
 const bucket = process.env.S3_BUCKET_NAME;
 const s3 = new S3Client({

@@ -74,7 +74,6 @@ const profileInput = z
     socialLinks: z.record(z.string().max(50), z.string().trim().max(300)),
   })
   .partial();
-export type ProfileInput = z.input<typeof profileInput>;
 
 export const updateProfile = userAction(
   "Failed to update profile",

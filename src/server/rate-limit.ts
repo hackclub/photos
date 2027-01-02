@@ -45,12 +45,3 @@ export async function enforceRateLimit(
     429,
   );
 }
-
-/** Who to count a request against when nobody is signed in. */
-export function clientIp(headers: Headers) {
-  // Vercel isn't Cloudflare: there, anyone can send cf-connecting-ip.
-  const cloudflare = process.env.VERCEL
-    ? null
-    : headers.get("cf-connecting-ip")?.trim();
-  return cloudflare || headers.get("x-real-ip")?.trim() || "anonymous";
-}

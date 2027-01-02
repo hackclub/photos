@@ -5,7 +5,7 @@ import type { SlackBlock } from "./api";
 const MAX_LINKS = 10;
 
 /** What a message needs later, as it was when it happened. */
-export type Details = {
+type Details = {
   eventName?: string;
   eventSlug?: string;
   actorName?: string;

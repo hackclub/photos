@@ -8,7 +8,6 @@ import {
   IconTerminal2,
   IconUserFilled,
 } from "@tabler/icons-react";
-import Link from "next/link";
 import { Avatar } from "@/components/ui/avatar";
 import { JigglePicker } from "@/components/ui/jiggle-picker";
 import { MenuItem, MenuLink, Popover } from "@/components/ui/menu";
@@ -84,8 +83,8 @@ export function AccountMenu() {
         <JigglePicker small />
       </div>
       <div className="flex gap-4 border-t border-line px-3 pb-1 pt-3 text-[13px] font-medium text-ink-3 *:hover:text-ink">
-        <Link href="/privacy">Privacy</Link>
-        <Link href="/imprint">Imprint</Link>
+        <a href="/privacy">Privacy</a>
+        <a href="/imprint">Imprint</a>
       </div>
     </Popover>
   );

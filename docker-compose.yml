@@ -1,5 +1,4 @@
 # What the app needs on your machine: `docker compose up -d`.
-# With `--profile app` it runs the app itself too.
 services:
   db:
     image: postgres:17-alpine
@@ -20,15 +19,6 @@ services:
       COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /data
     ports: ["127.0.0.1:9090:9090"]
     volumes: [storage:/data]
-
-  app:
-    profiles: [app]
-    build: .
-    restart: unless-stopped
-    env_file: .env
-    ports: ["3000:3000"]
-    depends_on:
-      db: { condition: service_healthy }
 
 volumes:
   db:

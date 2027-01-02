@@ -32,7 +32,7 @@ function number(value: unknown) {
 }
 
 /** `+52.5-013.4/`, `52.5° N, 13.4° W` and `52.5, -13.4`. */
-export function parseLocation(value: unknown) {
+function parseLocation(value: unknown) {
   const raw = text(value)?.trim() ?? "";
   const degrees = /([\d.]+)\s*°\s*([NS])[\s,]*([\d.]+)\s*°\s*([EW])/i.exec(raw);
   const pair = degrees
@@ -132,12 +132,6 @@ async function analyze(source: Source, signal?: AbortSignal) {
     return null;
   });
 }
-
-export const readVideoMetadata = (file: Buffer) =>
-  analyze({
-    size: () => file.length,
-    read: (length, offset) => file.subarray(offset, offset + length),
-  });
 
 /** Only asks storage for the parts of the file that matter. */
 export async function readStoredVideoMetadata(key: string) {

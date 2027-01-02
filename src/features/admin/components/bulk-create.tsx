@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useViewer } from "@/components/layout/viewer-provider";
 import { Avatar } from "@/components/ui/avatar";
 import { Button, IconButton } from "@/components/ui/button";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
@@ -77,6 +78,8 @@ function useDraft(folder: Folder) {
 /** A spreadsheet of albums, all made at once. */
 export function BulkCreate({ folder }: { folder: Folder }) {
   const router = useRouter();
+  /** Only they can add people who don't have an account yet. */
+  const canInvite = useViewer()?.isGlobalAdmin ?? false;
   const [rows, setRows] = useDraft(folder);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [problems, setProblems] = useState<ReadonlyMap<string, string>>(
@@ -118,6 +121,11 @@ export function BulkCreate({ folder }: { folder: Folder }) {
       if (added.length === 0) {
         const error = `Nothing in there. Is there a column called "${COLUMNS.name}"?`;
         return { success: false, error };
+      }
+      const strangers = added.flatMap((row) => row.pendingSlackIds);
+      if (!canInvite && strangers.length > 0) {
+        notify(`Not on Hack Club Photos yet: ${strangers.join(", ")}`);
+        for (const row of added) row.pendingSlackIds = [];
       }
       setRows((now) => [...now.filter((row) => row.name), ...added]);
       setStep(null);
@@ -252,6 +260,7 @@ export function BulkCreate({ folder }: { folder: Folder }) {
                 <Row
                   key={row.id}
                   row={row}
+                  canInvite={canInvite}
                   problem={problems.get(row.id)}
                   isPicked={picked.has(row.id)}
                   onPick={() =>
@@ -426,6 +435,7 @@ function BulkBar({
 
 function Row({
   row,
+  canInvite,
   problem,
   isPicked,
   onPick,
@@ -434,6 +444,7 @@ function Row({
   onRemove,
 }: {
   row: BulkRow;
+  canInvite: boolean;
   problem?: string;
   isPicked: boolean;
   onPick: () => void;
@@ -528,19 +539,21 @@ function Row({
             />
           ))}
         </div>
-        <input
-          aria-label="Slack IDs"
-          placeholder="Or Slack IDs, then Enter"
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
-            const added = parseSlackIds(event.currentTarget.value);
-            event.currentTarget.value = "";
-            onChange({
-              pendingSlackIds: [...new Set([...pendingSlackIds, ...added])],
-            });
-          }}
-          className="mt-1.5 w-full bg-transparent px-1 font-mono text-xs text-ink placeholder:font-sans placeholder:text-ink-3"
-        />
+        {canInvite ? (
+          <input
+            aria-label="Slack IDs"
+            placeholder="Or Slack IDs, then Enter"
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              const added = parseSlackIds(event.currentTarget.value);
+              event.currentTarget.value = "";
+              onChange({
+                pendingSlackIds: [...new Set([...pendingSlackIds, ...added])],
+              });
+            }}
+            className="mt-1.5 w-full bg-transparent px-1 font-mono text-xs text-ink placeholder:font-sans placeholder:text-ink-3"
+          />
+        ) : null}
       </td>
       <td>
         <VisibilitySelect

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isGhostKey } from "./ghost-files.ts";
+import { isGhostKey } from "./ghost-files";
 
 const liveId = "559f0de8-6657-4686-b850-3a462966ca78";
 const goneId = "11111111-2222-4333-8444-555555555555";

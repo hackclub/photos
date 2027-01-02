@@ -14,7 +14,7 @@ export function SocialFields({
       {SOCIALS.map(({ key, label, icon: Icon, placeholder = "username" }) => (
         <Field key={key} label={label}>
           <Input
-            prefix={<Icon size={17} />}
+            prefix={<Icon className="mr-2" size={17} />}
             value={links[key] ?? ""}
             placeholder={placeholder}
             maxLength={300}

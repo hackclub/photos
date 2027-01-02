@@ -28,7 +28,7 @@ export type Basics = {
 };
 
 /** What's missing, or null. */
-export const problemWith = ({ name, slug }: Basics) =>
+const problemWith = ({ name, slug }: Basics) =>
   !name.trim() ? "It needs a name." : !slug ? "It needs a link." : null;
 
 /** The name and description, written the way the page will show them. */

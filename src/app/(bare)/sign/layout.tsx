@@ -1,13 +1,12 @@
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 import { signage } from "@/server/flags";
+
 export default async function SignageLayout({
   children,
 }: {
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
-  const isEnabled = await signage();
-  if (!isEnabled) {
-    notFound();
-  }
-  return <>{children}</>;
+  if (!(await signage())) notFound();
+  return children;
 }

@@ -16,7 +16,7 @@ export type QueryOutput<N extends QueryName> = Json<
   Awaited<ReturnType<Queries[N]["run"]>>
 >;
 
-export class QueryError extends Error {
+class QueryError extends Error {
   constructor(
     message: string,
     readonly status: number,

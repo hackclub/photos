@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compareAlbums } from "./album-order.ts";
+import { compareAlbums } from "./album-order";
 
-const album = (id, overrides = {}) => ({
+type Album = Parameters<typeof compareAlbums>[0];
+
+const album = (id: string, overrides: Partial<Album> = {}) => ({
   id,
   name: id,
   isMember: false,
@@ -11,7 +13,8 @@ const album = (id, overrides = {}) => ({
   eventDate: "2025-01-01",
   ...overrides,
 });
-const order = (items) => items.sort(compareAlbums).map((item) => item.id);
+const order = (items: ReturnType<typeof album>[]) =>
+  items.sort(compareAlbums).map((item) => item.id);
 
 test("joined albums lead, recent uploads order each group, empty albums stay last", () => {
   assert.deepEqual(

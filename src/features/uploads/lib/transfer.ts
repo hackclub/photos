@@ -24,9 +24,7 @@ export class UploadError extends Error {
 }
 
 /** Actions say "Failed to …" when it broke, and what's wrong when it's you. */
-export function unwrap<T extends { success: boolean; error?: string }>(
-  result: T,
-) {
+function unwrap<T extends { success: boolean; error?: string }>(result: T) {
   if (result.success) return result as Extract<T, { success: true }>;
   const message = result.error ?? "Failed to upload";
   throw new UploadError(message, message.startsWith("Failed to"));

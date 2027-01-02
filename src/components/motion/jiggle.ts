@@ -9,7 +9,7 @@
  * The layout puts it on <html data-jiggle>, from a cookie. Someone whose device
  * asks for less motion always gets none.
  */
-export const JIGGLES = ["none", "little", "some", "full"] as const;
+const JIGGLES = ["none", "little", "some", "full"] as const;
 export type Jiggle = (typeof JIGGLES)[number];
 export const JIGGLE_COOKIE = "jiggle";
 export const DEFAULT_JIGGLE: Jiggle = "some";

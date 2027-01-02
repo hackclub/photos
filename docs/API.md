@@ -1,51 +1,51 @@
 # REST API
 
-Base: `https://photos.hackclub.com/api/v1`. Create a key at `/developer`.
-The web app and this REST API remain available.
-Send `Authorization: Bearer YOUR_KEY`; keep keys server-side.
-Albums use literal `events` paths and `eventId` fields; folders use `series` and `seriesId`.
+Base: `https://photos.hackclub.com/api/v1`. Make a key at [`/developer`](https://photos.hackclub.com/developer) and send it as `Authorization: Bearer YOUR_KEY`. Keep it on your server.
 
-## Quickstart
-
-Replace the fake key, slug and UUID:
+Albums are called `events` here, and folders are called `series`.
 
 ```sh
-curl 'https://photos.hackclub.com/api/v1/events?limit=5' \
+curl 'https://photos.hackclub.com/api/v1/media?event=outernet&type=photo&limit=10' \
   -H 'Authorization: Bearer hcp_EXAMPLE_NOT_A_REAL_KEY'
 
-curl 'https://photos.hackclub.com/api/v1/media?event=album-slug&limit=10' \
-  -H 'Authorization: Bearer hcp_EXAMPLE_NOT_A_REAL_KEY'
-
-curl 'https://photos.hackclub.com/api/v1/upload' \
+curl 'https://photos.hackclub.com/api/v1/media' \
   -H 'Authorization: Bearer hcp_EXAMPLE_NOT_A_REAL_KEY' \
   -F 'eventId=00000000-0000-4000-8000-000000000000' \
-  -F 'file=@photo.jpg'
+  -F 'file=@photo.jpg' \
+  -F 'tags=hackathon,berlin'
 ```
-
-Lists return `{ data: [...], pagination: { page, limit } }`; details return `{ data: {...} }`.
-Uploads return `{ success, media, tags }`.
 
 ## Endpoints
 
-- `GET /events` — albums; `page`, `limit` (max 50), `search`.
-- `GET /events/:slug` — album details and media links.
-- `GET /series` — folders; `page`, `limit` (max 50).
-- `GET /series/:slug` — folder details and albums.
-- `GET /photos`, `/videos`, `/media` — media; `event` (album slug), `page`, `limit` (max 100).
-- `POST /upload` — multipart `file`, `eventId` (album UUID); upload-enabled key and album upload permission required.
-- `GET /download/:id` — public file redirect, no key; `type=media|event|series`, `variant=original|thumbnail`.
-- `GET /view/:id` — same options; browser-session permissions, not API-key permissions.
-- `POST /events` — admin key; JSON `name`, `slug`; optional `seriesId`.
-- `PATCH /admin/media/:id` — admin key; JSON `caption`, `metadata`, `eventId`, `uploadedById`, `globalAdminOnlyDelete`.
-- `DELETE /admin/media/:id` — admin key; permanently deletes media and files.
-- `POST /admin/temp-url/:id` — admin key; JSON `type`, `variant`, `expiresIn` (seconds); returns signed `url`.
+|        |                 | Takes                                                                                                                                 |
+| ------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/media`        | `type` (`photo` or `video`), `event` (slug), `random`, `page`, `limit` (up to 100)                                                    |
+| `GET`  | `/media/:id`    |                                                                                                                                       |
+| `POST` | `/media`        | A form with `file`, and optionally `eventId`, `tags` and `metadata` (JSON). Without `eventId` it goes into the album you joined last. |
+| `GET`  | `/events`       | `search`, `page`, `limit` (up to 50)                                                                                                  |
+| `GET`  | `/events/:slug` |                                                                                                                                       |
+| `GET`  | `/series`       | `page`, `limit` (up to 50)                                                                                                            |
+| `GET`  | `/series/:slug` |                                                                                                                                       |
 
-## Limits & errors
+With an admin key:
 
-- Normal keys read public content. Global admin keys also read private/unlisted content; public download URLs still require public content.
-- Lists default to `page=1&limit=20`; use positive integers.
-- Per-key hourly thresholds: reads 5,000, uploads 1,000; admin keys 50,000 / 10,000. Both share one counter, not separate quotas.
-- Upload requests require `Content-Length` and must fit in **4 MiB including multipart overhead**. Storage limits and album permissions apply to normal keys.
-- JSON `error`: `400` invalid input; `401` invalid/missing/revoked/rate-limited key or insufficient key permissions; `403` forbidden; `404` not found; `500` server error.
-- Uploads may also return `411` missing length, `413` too large, `422` unreadable image, `503` upload capacity unavailable.
-- File redirects use per-IP hourly limits (download 100, view 200), return `429` when exceeded, and may return plain-text errors.
+|          |              | Takes                                                                     |
+| -------- | ------------ | ------------------------------------------------------------------------- |
+| `POST`   | `/events`    | `name`, `slug`, and optionally `seriesId` and the other album settings    |
+| `POST`   | `/media`     | Also `uploadedById` and `globalAdminOnlyDelete`                           |
+| `PATCH`  | `/media/:id` | `caption`, `metadata`, `eventId`, `uploadedById`, `globalAdminOnlyDelete` |
+| `DELETE` | `/media/:id` | Deletes the photo and its files for good                                  |
+
+## Answers
+
+One thing is `{ "data": { … } }`. A list is `{ "data": [ … ], "pagination": { "page", "limit" } }`, and starts with `page=1&limit=20`.
+
+Every photo and video has a `url` and a `thumbnailUrl`. They work without a key, so you can put them straight into an `<img>`.
+
+Anything that goes wrong is `{ "error": "What happened" }` with a fitting status.
+
+## Limits
+
+- Normal keys read what's public. Admin keys read everything.
+- Each key gets 5,000 reads and 1,000 uploads an hour. Admin keys get ten times that. Reads and uploads share one counter.
+- Uploads can be 4 MB at most, form included. The website takes bigger ones.

@@ -1,0 +1,137 @@
+/* How much things move: see components/motion/jiggle.ts for the four levels.
+   Last in the file, so it wins. */
+@keyframes calm-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Everything but full: the map doesn't bounce. */
+:root:not([data-jiggle="full"]) {
+  .map-pin {
+    rotate: none;
+    animation: calm-in 200ms ease-out backwards;
+  }
+  .pin-land {
+    animation: calm-in 200ms ease-out backwards;
+  }
+}
+:root[data-jiggle="some"] {
+  .print-tile:active .print:not([data-picked]) {
+    transform: scale(0.98);
+  }
+  .maplibregl-marker:hover .map-print {
+    transform: translate(var(--hx, 0), var(--hy, 0)) rotate(var(--hr, 0deg))
+      scale(1.08);
+  }
+}
+
+/* A little: no springs, nothing hops, grows, leans or idles. */
+:root:is([data-calm], [data-jiggle="none"], [data-jiggle="little"]) {
+  .shout-in > span {
+    animation: calm-in 160ms ease-out backwards;
+  }
+  .shout-out {
+    display: none;
+  }
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-snap: cubic-bezier(0.22, 1, 0.36, 1);
+
+  .sheet,
+  .search-sheet,
+  .menu,
+  .notice,
+  .nudge,
+  .bubble,
+  .face-step,
+  .shared-print,
+  .album-card,
+  .selection-dock,
+  .animate-pop,
+  .animate-rise,
+  .animate-roll {
+    animation: calm-in 160ms ease-out backwards !important;
+  }
+  .menu > *,
+  .doodle,
+  .doodle[data-mood],
+  .doodle-eyes,
+  .doodle-tear,
+  .riffle,
+  .box[data-state],
+  .heart-pop,
+  .heart-pop::after,
+  .print-tile:focus-visible,
+  .carried-hop[data-over],
+  .promise-letter[data-on],
+  .key-swing,
+  .group:hover > .bouncy,
+  .tab-bar [aria-current="page"] > .tabler-icon {
+    animation: none !important;
+  }
+  .print-tile:active .print:not([data-picked]),
+  .print-tile[data-leaning] .print:not([data-picked]) {
+    transform: none;
+  }
+  .group:hover > .target-print,
+  .loose-stuff:hover {
+    transform: rotate(var(--turn, 0deg));
+  }
+  .maplibregl-marker:hover .map-print {
+    transform: rotate(var(--r, 0deg));
+  }
+  .scan-print[data-pose] {
+    transform: rotate(-1.5deg);
+  }
+  a:is(:hover, :active) > .wordmark {
+    rotate: none;
+    scale: none;
+  }
+  :is(a, button):hover .tabler-icon {
+    animation: none !important;
+    scale: none !important;
+  }
+  :is(a, button):hover .tabler-icon > path {
+    animation: none !important;
+    transform: none !important;
+  }
+  .switch:active:not(:disabled)::before {
+    transform: none;
+  }
+  .switch:checked:active:not(:disabled)::before {
+    transform: translateX(1.25rem);
+  }
+}
+
+/* None: what's left changes at once. */
+:root:is([data-calm], [data-jiggle="none"]) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+  }
+  .sheet,
+  .search-sheet,
+  .menu,
+  .notice,
+  .nudge,
+  .bubble,
+  .face-step,
+  .shared-print,
+  .album-card,
+  .selection-dock,
+  .scrim,
+  .animate-pop,
+  .animate-rise,
+  .animate-roll {
+    animation: calm-in 160ms ease-out backwards !important;
+  }
+  .map-pin,
+  .animate-pulse {
+    animation: none !important;
+  }
+}

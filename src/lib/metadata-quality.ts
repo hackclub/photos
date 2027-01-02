@@ -31,10 +31,7 @@ function date(value: unknown): Date | null {
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
-export function dateQualityIssue(
-  value: unknown,
-  uploadedAt: Date,
-): string | null {
+function dateQualityIssue(value: unknown, uploadedAt: Date): string | null {
   const parsed = date(value);
   if (!parsed)
     return value == null || value === "" ? "missing-date" : "invalid-date";

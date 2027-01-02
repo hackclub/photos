@@ -1,0 +1,267 @@
+/* An icon that was following the cursor springs back (see useAlive). */
+:is(a, button) .tabler-icon {
+  transition: translate 380ms var(--ease-spring);
+}
+:is(a, button):hover .tabler-icon {
+  transition-duration: 90ms;
+}
+
+/* Icons act out what they do when you point at their button. Tabler names every
+   icon in its class, so this needs nothing in the markup. */
+@media (hover: hover) {
+  :is(a, button):hover > .tabler-icon,
+  :is(a, button):hover > span > .tabler-icon {
+    overflow: visible;
+  }
+  :is(a, button):hover > .tabler-icon-upload > path:nth-child(n + 2) {
+    animation: icon-up 420ms var(--ease-snap);
+  }
+  :is(a, button):hover > .tabler-icon-download > path:nth-child(n + 2) {
+    animation: icon-down 420ms var(--ease-snap);
+  }
+  :is(a, button):hover > .tabler-icon-logout > path:nth-child(n + 2),
+  :is(a, button):hover > .tabler-icon-arrow-right,
+  :is(a, button):hover > .tabler-icon-chevron-right {
+    animation: icon-right 420ms var(--ease-snap);
+  }
+  :is(a, button):hover > .tabler-icon-arrow-left,
+  :is(a, button):hover > .tabler-icon-chevron-left {
+    animation: icon-left 420ms var(--ease-snap);
+  }
+  :is(a, button):hover > .tabler-icon-arrows-sort > path:first-child {
+    animation: icon-up 420ms var(--ease-snap);
+  }
+  :is(a, button):hover > .tabler-icon-arrows-sort > path:last-child {
+    animation: icon-down 420ms var(--ease-snap);
+  }
+  :is(a, button):hover
+    > .tabler-icon-trash
+    > path:is(:first-child, :last-child) {
+    transform: translateY(-2.5px) rotate(-14deg);
+    transform-origin: 4px 7px;
+  }
+  .tabler-icon-trash > path {
+    transition: transform 260ms var(--ease-spring);
+  }
+  /* These only grow a little. Turning them was too much. */
+  .tabler-icon:is(
+    .tabler-icon-plus,
+    .tabler-icon-x,
+    .tabler-icon-settings-filled,
+    .tabler-icon-face-id
+  ) {
+    transition: scale 200ms var(--ease-out-quint);
+  }
+  :is(a, button):hover
+    > .tabler-icon:is(
+      .tabler-icon-plus,
+      .tabler-icon-x,
+      .tabler-icon-settings-filled,
+      .tabler-icon-face-id
+    ) {
+    scale: 1.12;
+  }
+  :is(a, button):hover > .tabler-icon-refresh {
+    animation: icon-turn 620ms var(--ease-snap);
+  }
+  :is(a, button):hover > .tabler-icon-pencil {
+    animation: icon-scribble 520ms ease-in-out;
+  }
+  :is(a, button):hover > .tabler-icon-search {
+    animation: icon-look 700ms ease-in-out;
+  }
+  :is(a, button):hover > :is(.tabler-icon-eye-off, .tabler-icon-eye) {
+    animation: icon-blink 340ms ease-in-out;
+    transform-origin: 12px 11px;
+  }
+  :is(a, button):hover > .tabler-icon-share-3 {
+    animation: icon-send 460ms var(--ease-snap);
+  }
+  :is(a, button):hover > .tabler-icon-heart {
+    animation: icon-beat 560ms ease-in-out;
+  }
+  :is(a, button):hover > .tabler-icon-info-circle > path:nth-child(n + 2),
+  :is(a, button):hover > .tabler-icon-map-pin-filled,
+  :is(a, button):hover > .tabler-icon-user-filled {
+    animation: icon-hop 440ms var(--ease-out-quint);
+  }
+  :is(a, button):hover > .tabler-icon-dots > path {
+    animation: icon-hop 420ms var(--ease-out-quint);
+  }
+  :is(a, button):hover > .tabler-icon-dots > path:nth-child(2) {
+    animation-delay: 60ms;
+  }
+  :is(a, button):hover > .tabler-icon-dots > path:nth-child(3) {
+    animation-delay: 120ms;
+  }
+  :is(a, button):hover
+    > :is(
+      .tabler-icon-shield-check-filled,
+      .tabler-icon-user-edit,
+      .tabler-icon-flag,
+      .tabler-icon-copy,
+      .tabler-icon-terminal-2
+    ) {
+    animation: icon-wiggle 460ms ease-out;
+  }
+}
+@keyframes icon-up {
+  40% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes icon-down {
+  40% {
+    transform: translateY(4px);
+  }
+}
+@keyframes icon-left {
+  40% {
+    transform: translateX(-5px);
+  }
+}
+@keyframes icon-right {
+  40% {
+    transform: translateX(4px);
+  }
+}
+@keyframes icon-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes icon-scribble {
+  20%,
+  60% {
+    transform: translate(-2px, 1px) rotate(-10deg);
+  }
+  40%,
+  80% {
+    transform: translate(2px, -1px) rotate(4deg);
+  }
+}
+@keyframes icon-look {
+  25% {
+    transform: translate(2px, -2px);
+  }
+  50% {
+    transform: translate(3px, 1px);
+  }
+  75% {
+    transform: translate(-1px, 2px);
+  }
+}
+@keyframes icon-blink {
+  50% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes icon-send {
+  35% {
+    transform: translate(4px, -4px) rotate(-8deg) scale(1.08);
+  }
+}
+@keyframes icon-beat {
+  20%,
+  60% {
+    transform: scale(1.22);
+  }
+  40% {
+    transform: scale(0.95);
+  }
+}
+@keyframes icon-hop {
+  40% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes icon-wiggle {
+  25% {
+    transform: rotate(-13deg) scale(1.1);
+  }
+  55% {
+    transform: rotate(10deg) scale(1.06);
+  }
+  80% {
+    transform: rotate(-4deg);
+  }
+}
+
+/* A like: the heart lands, and a ring jumps off it. */
+.heart-pop {
+  position: relative;
+  display: block;
+  animation: pop-in 460ms var(--ease-spring);
+}
+.heart-pop::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--color-hc-red);
+  border-radius: 50%;
+  opacity: 0;
+  animation: heart-ring 480ms var(--ease-out-quint);
+}
+@keyframes heart-ring {
+  from {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+
+/* The tab you land on hops once. */
+.tab-bar [aria-current="page"] > .tabler-icon {
+  animation: tab-hop 420ms var(--ease-out-quint);
+}
+@keyframes tab-hop {
+  35% {
+    transform: translateY(-6px) scale(1.12);
+  }
+  70% {
+    transform: translateY(0) scale(1.12, 0.88);
+  }
+}
+
+/* The logo is a sticker on a spring. */
+.wordmark {
+  transition:
+    rotate 520ms var(--ease-spring),
+    scale 520ms var(--ease-spring);
+}
+@media (hover: hover) {
+  a:hover > .wordmark {
+    rotate: -4deg;
+    scale: 1.07;
+  }
+}
+a:active > .wordmark {
+  scale: 1.12 0.82;
+  transition-duration: 90ms;
+}
+
+/* Hand-drawn names jiggle when you point at their album. */
+@media (hover: hover) {
+  /* Only a mouse can do this, so only computers load the letters that can. */
+  .bouncy {
+    font-family: "Shantell Jiggle", var(--font-display);
+  }
+  .group:hover > .bouncy {
+    animation: letters 520ms ease-in-out;
+  }
+}
+@keyframes letters {
+  30% {
+    font-variation-settings:
+      "BNCE" -60,
+      "INFM" 100;
+  }
+  65% {
+    font-variation-settings:
+      "BNCE" 60,
+      "INFM" 0;
+  }
+}

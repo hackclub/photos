@@ -22,7 +22,7 @@ type Returned = Data | void;
 type Fields<T> = T extends object ? T : unknown;
 
 /** Reading a field without checking `success` first gives `undefined`. */
-export type ActionResult<T = object> =
+type ActionResult<T = object> =
   | ({ success: true; error?: undefined } & Fields<T>)
   | ({ success: false; error: string } & {
       [K in keyof Fields<T>]?: undefined;

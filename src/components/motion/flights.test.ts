@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { journeyBetween } from "./flights.ts";
+import { journeyBetween } from "./flights";
 
 test("pages move the way the tabs are laid out", () => {
   assert.equal(journeyBetween("/", "/events"), "right");

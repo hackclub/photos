@@ -1,0 +1,49 @@
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.82) rotate(var(--from-tilt, -3deg));
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.94) rotate(-1.2deg);
+  }
+  45% {
+    opacity: 1;
+  }
+}
+
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes roll-up {
+  from {
+    opacity: 0;
+    transform: translateY(70%) rotate(3deg);
+  }
+}
+
+@utility animate-pop {
+  animation: pop-in 520ms var(--ease-spring) backwards;
+}
+@utility animate-rise {
+  animation: rise-in 420ms var(--ease-out-quint) backwards;
+}
+@utility animate-roll {
+  animation: roll-up 300ms var(--ease-snap) backwards;
+}

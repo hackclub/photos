@@ -1,0 +1,85 @@
+:root {
+  color-scheme: dark;
+  --background: #141414;
+  --foreground: #f8f4e3;
+  --bar: 3.5rem;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html {
+  background: var(--background);
+  /* So that nothing moves over when a dialog stops the page from scrolling. */
+  scrollbar-gutter: stable;
+}
+
+body {
+  color: var(--foreground);
+  background: var(--background);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  min-width: 320px;
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+  text-size-adjust: 100%;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  outline: none;
+}
+
+button:not(:disabled),
+[role="button"] {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+/* A field you're typing in only gets a bit lighter. The caret does the rest. */
+:is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  textarea,
+  select
+):focus-visible {
+  outline: none;
+}
+:is(input, textarea, select)[class*="bg-raised"]:focus {
+  background-color: var(--color-hover);
+}
+:is(input, textarea, select)[class*="bg-canvas"]:focus {
+  background-color: var(--color-raised);
+}
+
+input,
+textarea {
+  caret-color: var(--color-accent);
+}
+
+::selection {
+  background: var(--color-hc-yellow);
+  color: var(--color-outline);
+}
+
+/* Thin, unobtrusive scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(248 244 227 / 0.2) transparent;
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+[class*="focus-visible:outline-none"]:focus-visible {
+  outline: none;
+}

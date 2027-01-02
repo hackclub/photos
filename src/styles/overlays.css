@@ -1,0 +1,133 @@
+/* The viewer's buttons wait until the page behind them is dark. */
+.viewer-bar {
+  animation: scrim-in 200ms 260ms ease-out backwards;
+}
+
+/* Menu rows drop in one after another. */
+.menu > * {
+  animation: row-in 340ms var(--ease-snap) backwards;
+}
+.menu > :nth-child(2) {
+  animation-delay: 25ms;
+}
+.menu > :nth-child(3) {
+  animation-delay: 50ms;
+}
+.menu > :nth-child(4) {
+  animation-delay: 75ms;
+}
+.menu > :nth-child(5) {
+  animation-delay: 100ms;
+}
+.menu > :nth-child(n + 6) {
+  animation-delay: 125ms;
+}
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) rotate(-2deg);
+  }
+}
+
+/* Native dialogs fill the screen, so that pressing next to the panel counts as
+   pressing the dialog itself. */
+.modal {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  justify-content: center;
+  overflow: hidden;
+  background: none;
+  color: inherit;
+}
+.modal:focus {
+  outline: none;
+}
+.modal[open] {
+  display: flex;
+}
+.modal::backdrop {
+  background: rgb(0 0 0 / 0.75);
+  animation: scrim-in 160ms ease-out backwards;
+}
+html:has(dialog:modal) {
+  overflow: hidden;
+}
+
+/* Menus and suggestions hang from whatever opened them, and go above it when
+   there's no room below. */
+.popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow-y: auto;
+  max-height: calc(100dvh - 6rem);
+  color: inherit;
+  transform-origin: top;
+}
+@supports (position-area: bottom) {
+  .popover {
+    position-area: bottom span-right;
+    position-try-fallbacks:
+      bottom span-left,
+      top span-right,
+      top span-left;
+    margin: 0.5rem 0;
+  }
+}
+
+/* Dialog panels and the dimmer behind them. */
+.sheet {
+  animation: sheet-in 460ms var(--ease-snap) backwards;
+}
+/* Search hangs from the top bar, so it drops from there instead of rising. */
+.search-sheet {
+  animation: search-in 200ms ease-out backwards;
+}
+@keyframes search-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+.scrim {
+  animation: scrim-in 160ms ease-out backwards;
+}
+.scrim.slow {
+  animation-duration: 380ms;
+  animation-timing-function: ease-in;
+}
+
+.notice {
+  position: fixed;
+  inset: auto;
+  left: 50%;
+  margin: 0;
+  bottom: calc(5.5rem + var(--safe-bottom));
+  z-index: 100;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  translate: -50% 0;
+  border-radius: 22px;
+  background: var(--color-ink);
+  padding: 0.65rem 1.15rem;
+  color: var(--color-outline);
+  font-size: 15px;
+  font-weight: 600;
+  animation: bubble-in 420ms var(--ease-spring) backwards;
+  --from: 50%;
+}
+/* What you just said pops out of the corner it's pointing at. */
+.bubble {
+  transform-origin: var(--from) 100%;
+  animation: bubble-in 420ms var(--ease-spring) backwards;
+}
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.5);
+  }
+}

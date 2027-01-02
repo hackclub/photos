@@ -20,7 +20,7 @@ type Answer = {
 };
 
 /** Pasted from a map app: "35.6586, 139.7454". */
-export function parseCoordinates(text: string): Place | null {
+function parseCoordinates(text: string): Place | null {
   const match = /^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(
     text,
   );

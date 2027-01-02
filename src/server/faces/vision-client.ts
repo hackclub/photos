@@ -2,7 +2,7 @@ import "server-only";
 import { AppError } from "@/server/errors";
 import { logger } from "@/server/logger";
 
-export type VisionDetection = {
+type VisionDetection = {
   /** The middle of the face, in pixels. */
   x: number;
   y: number;

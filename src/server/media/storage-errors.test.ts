@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isMissingObject } from "./storage-errors.ts";
+import { isMissingObject } from "./storage-errors";
 
 test("only actual missing-object errors trigger image regeneration", () => {
   assert.equal(isMissingObject({ $metadata: { httpStatusCode: 404 } }), true);

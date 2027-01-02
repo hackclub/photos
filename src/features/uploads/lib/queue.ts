@@ -11,7 +11,7 @@ import { createPace } from "./pace";
 import { type Prepared, prepare, typed } from "./prepare";
 import { isSmallDevice, retry, sendFile, UploadError } from "./transfer";
 
-export type UploadStatus =
+type UploadStatus =
   | "waiting"
   | "sending"
   | "saving"

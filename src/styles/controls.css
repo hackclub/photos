@@ -1,0 +1,40 @@
+/* A switch you flip. */
+.switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 3.25rem;
+  height: 2rem;
+  border-radius: 99px;
+  background: var(--color-hover);
+  cursor: inherit;
+  transition: background-color 160ms;
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  inset: 0.25rem auto 0.25rem 0.25rem;
+  width: 1.5rem;
+  border-radius: 99px;
+  background: var(--color-ink-3);
+  transform-origin: 30% 50%;
+  transition:
+    transform 340ms var(--ease-spring),
+    background-color 160ms;
+}
+.switch:checked {
+  background: var(--color-ink);
+}
+.switch:checked::before {
+  transform: translateX(1.25rem);
+  background: var(--color-outline);
+}
+.switch:active:not(:disabled)::before {
+  transform: scale(1.18, 0.86);
+}
+.switch:checked:active:not(:disabled)::before {
+  transform: translateX(1.05rem) scale(1.18, 0.86);
+}
+.switch:disabled {
+  opacity: 0.5;
+}

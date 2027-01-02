@@ -1,0 +1,115 @@
+/* Map pins are prints too. MapLibre owns the outer transform, so the pins
+   spring on an inner element. */
+.map-print {
+  border: 2px solid var(--color-ink);
+  border-radius: 8px;
+  background: var(--color-raised);
+  box-shadow: 0 5px 14px rgb(0 0 0 / 0.55);
+  transform: rotate(var(--r, 0deg));
+  transition: transform 460ms var(--ease-spring);
+}
+/* Pins fall onto the map, and swing when it's dragged out from under them. */
+.map-pin {
+  transform-origin: 50% 100%;
+  rotate: var(--swing, 0deg);
+  transition: rotate 700ms var(--ease-spring);
+  animation: pin-drop 620ms backwards;
+}
+.maplibregl-marker:nth-child(3n) .map-pin {
+  animation-delay: 70ms;
+}
+.maplibregl-marker:nth-child(3n + 1) .map-pin {
+  animation-delay: 140ms;
+}
+@keyframes pin-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-140px) rotate(-14deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  42% {
+    opacity: 1;
+    transform: translateY(0) scale(1.22, 0.72);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+  }
+  64% {
+    transform: translateY(-20px) scale(0.95, 1.08);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.5);
+  }
+  82% {
+    transform: translateY(0) scale(1.08, 0.92);
+  }
+}
+.pin-land {
+  transform-origin: 50% 100%;
+  animation: pin-land 620ms 250ms var(--ease-out-quint) backwards;
+}
+@keyframes pin-land {
+  from {
+    opacity: 0;
+    transform: translateY(-90px) scale(0.9, 1.2);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(0) scale(1.25, 0.7);
+  }
+  78% {
+    transform: translateY(-7px) scale(0.94, 1.08);
+  }
+}
+.maplibregl-marker:hover {
+  z-index: 10000;
+}
+.maplibregl-marker:hover .map-print {
+  transform: translate(var(--hx, 0), var(--hy, 0)) rotate(var(--hr, 0deg))
+    scale(1.2);
+}
+
+.map-pin[data-busy],
+[data-busy] .map-print {
+  animation: pin-wait 700ms ease-in-out infinite;
+}
+@keyframes pin-wait {
+  50% {
+    scale: 1.14;
+  }
+}
+.album-card {
+  animation: album-card 460ms var(--ease-spring) backwards;
+}
+@keyframes album-card {
+  from {
+    transform: translateY(120%) rotate(3deg);
+  }
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib {
+  background: rgb(21 19 21 / 80%);
+  color: var(--color-ink-2);
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: rgb(21 19 21 / 80%);
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib a {
+  color: var(--color-ink);
+}
+
+.maplibregl-map .maplibregl-ctrl-group {
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-raised);
+}
+
+.maplibregl-map .maplibregl-ctrl-group button {
+  background-color: var(--color-raised);
+}
+
+.maplibregl-map .maplibregl-ctrl-group button:hover {
+  background-color: var(--color-hover);
+}
+
+.maplibregl-map .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(1);
+}

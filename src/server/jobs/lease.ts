@@ -3,13 +3,13 @@ import { and, eq, lte } from "drizzle-orm";
 import { db } from "@/server/db";
 import { jobLeases } from "@/server/db/schema";
 
-export type JobLease = { release: () => Promise<void> };
+type JobLease = { release: () => Promise<void> };
 
 /**
  * Acquire a cross-instance Postgres lease stored in `job_leases`.
  * Returns null when another invocation currently holds the lease.
  */
-export async function acquireJobLease(
+async function acquireJobLease(
   name: string,
   seconds: number,
 ): Promise<JobLease | null> {

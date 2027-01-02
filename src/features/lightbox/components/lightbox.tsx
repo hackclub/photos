@@ -324,8 +324,9 @@ function Viewer({
   });
   useEffect(() => {
     const listen = (event: KeyboardEvent) => onKey(event);
-    window.addEventListener("keydown", listen);
-    return () => window.removeEventListener("keydown", listen);
+    // On the way down: dialogs keep their keys from whatever is behind them.
+    window.addEventListener("keydown", listen, true);
+    return () => window.removeEventListener("keydown", listen, true);
   }, []);
 
   const isNearEnd = index >= items.length - AHEAD;

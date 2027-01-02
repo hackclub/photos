@@ -30,7 +30,7 @@ const SOURCES = {
 };
 /** A drag that's smaller than this was a click. */
 const SMALLEST = 0.01;
-const [LEAST, MOST, STEP] = [2, 20, 2];
+const [LEAST, MOST, STEP] = [2, 20, 1];
 
 /** What people asked to have blurred, and a closer look at one of them. */
 export function BlurReview({ requests }: { requests: BlurRequest[] }) {

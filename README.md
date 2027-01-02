@@ -9,7 +9,7 @@
   <p>
     <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-16-17171d?style=for-the-badge&logo=next.js&logoColor=white" alt="Next.js 16" /></a>
     <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-17171d?style=for-the-badge&logo=react&logoColor=61dafb" alt="React 19" /></a>
-    <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5-17171d?style=for-the-badge&logo=typescript&logoColor=3178c6" alt="TypeScript" /></a>
+    <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-7-17171d?style=for-the-badge&logo=typescript&logoColor=3178c6" alt="TypeScript" /></a>
     <a href="https://orm.drizzle.team/"><img src="https://img.shields.io/badge/Postgres-Drizzle-17171d?style=for-the-badge&logo=postgresql&logoColor=699eca" alt="PostgreSQL and Drizzle" /></a>
     <a href="https://vercel.com/"><img src="https://img.shields.io/badge/Vercel-17171d?style=for-the-badge&logo=vercel&logoColor=white" alt="Vercel" /></a>
     <a href="https://github.com/hackclub/photos/stargazers"><img src="https://img.shields.io/github/stars/hackclub/photos?style=for-the-badge&logo=github&color=ec3750&labelColor=17171d" alt="GitHub Stars" /></a>
@@ -95,21 +95,46 @@ Built with Next.js and hosted on Vercel.
 
 ## Running locally
 
-You need [Bun](https://bun.sh), PostgreSQL, an S3-compatible bucket (AWS S3, Garage, etc.), and Hack Club OAuth + Slack credentials.
+You need [Bun](https://bun.sh) and Docker.
 
 ```bash
 git clone https://github.com/hackclub/photos.git
 cd photos
 bun install
 cp .env.example .env
-```
-
-Put your database, S3, OAuth, and Slack credentials in `.env`, then run the migrations and start the dev server:
-
-```bash
+docker compose up -d
 bun run db:migrate
+bun run db:seed
 bun run dev
 ```
+
+That's Postgres, an S3 stand-in and some photos to look at. Signing in makes you an admin right away, without Hack Club or Slack keys. Fill those in when you work on them.
+
+|                       |                                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `bun run check`       | Lint, types and tests, like CI                                                                                          |
+| `bun run test:db`     | Permission, paging and merging tests. Needs `TEST_DATABASE_URL`; they make a database of their own and delete it again. |
+| `bun run db:generate` | A migration, after you changed the schema                                                                               |
+
+---
+
+## Finding your way around
+
+```
+src/app          Routes, and nothing but routes. (site) has the top bar, (bare) doesn't.
+src/features     One folder per thing people do: gallery, lightbox, uploads, map, faces, …
+                 Each has its components, queries (reads) and actions (writes).
+src/components   Shared building blocks: ui, layout and motion
+src/server       Database, sign-in, permissions, storage, jobs. Never sent to browsers.
+src/lib          Small helpers that work everywhere
+src/styles       Animations and everything Tailwind is no good at
+```
+
+- **Reading:** pages call a query directly. Components use `useQuery("name", input)`, which goes through `/api/query/[name]` and is typed from end to end.
+- **Writing:** `userAction` and `adminAction` check who you are, parse the input, and turn every error into `{ success: false, error }`. Components use `useAction`.
+- **Permissions:** they're all in `src/server/auth/permissions.ts`, once as a function and once as a filter for queries. The tests make sure that both agree.
+
+The REST API is described in [docs/API.md](docs/API.md).
 
 ---
 

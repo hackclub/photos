@@ -91,7 +91,6 @@ export async function getManagedAlbums(viewer: Viewer) {
       : (covers.get(row.id)?.[0]?.src ?? null),
   }));
 }
-export type ManagedAlbum = Awaited<ReturnType<typeof getManagedAlbums>>[number];
 
 const managedFolders = (viewer: Viewer) =>
   viewer.isGlobalAdmin
@@ -140,9 +139,6 @@ export async function getManagedFolders(viewer: Viewer) {
       : (covers.get(newestAlbum ?? "")?.[0]?.src ?? null),
   }));
 }
-export type ManagedFolder = Awaited<
-  ReturnType<typeof getManagedFolders>
->[number];
 
 /** Who runs an album or folder. Slack IDs are for people without an account. */
 export async function getAdminsOf(
@@ -361,7 +357,6 @@ async function getMergePreview(sourceId: string, targetId: string) {
     totals: { likes, comments, keys, exports },
   };
 }
-export type MergePreview = Awaited<ReturnType<typeof getMergePreview>>;
 
 // ---------------------------------------------------------- moderation ----
 
@@ -431,7 +426,7 @@ export { getApiKeys, getBlurRequests, getReports };
 
 const PAGE = 50;
 
-export async function getAuditLog(text: string, offset: number) {
+async function getAuditLog(text: string, offset: number) {
   const term = `%${escapeLike(text)}%`;
   const where = text
     ? or(
@@ -455,9 +450,6 @@ export async function getAuditLog(text: string, offset: number) {
   ]);
   return { total, entries };
 }
-export type AuditEntry = Awaited<
-  ReturnType<typeof getAuditLog>
->["entries"][number];
 
 async function getStorageStats() {
   const [files, albums, people] = await Promise.all([
@@ -500,7 +492,6 @@ async function getStorageStats() {
     })),
   };
 }
-export type StorageStats = Awaited<ReturnType<typeof getStorageStats>>;
 
 export const adminQueries = {
   auditLog: defineAdminQuery(

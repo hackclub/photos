@@ -15,7 +15,7 @@
     "format": "biome check --write",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "bun test src",
-    "test:db": "bun test tests",
+    "test:db": "bun test --preload ./tests/setup.ts ./tests",
     "check": "bun run lint && bun run typecheck && bun run test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun scripts/migrate.ts",

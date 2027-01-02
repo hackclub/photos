@@ -1,36 +1,47 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createLightboxZoom, MAX_ZOOM } from "./zoom.ts";
+import { createLightboxZoom, MAX_ZOOM } from "./zoom";
+
+type Zoom = ReturnType<typeof createLightboxZoom>;
 
 globalThis.requestAnimationFrame = (callback) =>
-  setTimeout(() => callback(performance.now()), 4);
+  Number(setTimeout(() => callback(performance.now()), 4));
 globalThis.cancelAnimationFrame = clearTimeout;
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // A 3:2 photo filling a 1200 × 800 stage.
 const FRAME = { w: 1200, h: 800, boxW: 1200, boxH: 800, cx: 600, cy: 400 };
 
 function setup(frame = FRAME, still = true) {
   const zoom = createLightboxZoom();
-  const node = { style: {} };
+  const node = { style: {} } as HTMLElement;
   zoom.attach(node);
   zoom.fit(frame, still);
   return { zoom, node };
 }
 /** Which spot of the photo is at a point on the screen. */
-const under = ({ s, x, y }, px, py) => [
+const under = ({ s, x, y }: Zoom["now"], px: number, py: number) => [
   (px - FRAME.cx - x) / s,
   (py - FRAME.cy - y) / s,
 ];
-const near = (actual, expected, slack = 0.01) =>
+const near = (actual: number, expected: number, slack = 0.01) =>
   assert.ok(
     Math.abs(actual - expected) <= slack,
     `${actual} should be about ${expected}`,
   );
 
 let clock = 0;
-const wheel = (zoom, event) => {
-  clock += event.after ?? 8;
+const wheel = (
+  zoom: Zoom,
+  {
+    after = 8,
+    ...event
+  }: Partial<WheelEvent> & {
+    after?: number;
+    wheelDeltaY?: number;
+  },
+) => {
+  clock += after;
   zoom.wheel({
     deltaX: 0,
     deltaY: 0,
@@ -40,7 +51,7 @@ const wheel = (zoom, event) => {
     clientY: 400,
     timeStamp: clock,
     ...event,
-  });
+  } as WheelEvent);
 };
 
 test("a trackpad pinch keeps the spot under the cursor where it is", () => {
@@ -195,7 +206,7 @@ test("a flick carries on, and lands inside", async () => {
 
 test("a double tap goes in and back out, and says so once each", () => {
   const { zoom } = setup();
-  const said = [];
+  const said: boolean[] = [];
   zoom.listen((zoomed) => said.push(zoomed));
   zoom.toggle(300, 200);
   assert.ok(zoom.now.s >= 2.5);
@@ -208,7 +219,7 @@ test("the next photo starts out normal, and the last one is put back", () => {
   const { zoom, node } = setup();
   zoom.toggle(300, 200);
   assert.match(node.style.transform, /scale/);
-  const next = { style: {} };
+  const next = { style: {} } as HTMLElement;
   zoom.attach(null);
   zoom.attach(next);
   assert.equal(node.style.transform, "");

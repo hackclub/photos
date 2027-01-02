@@ -1,0 +1,40 @@
+.app-bar,
+.sub-bar,
+.tab-bar {
+  transition: translate 260ms var(--ease-out-quint);
+}
+/* A page's own controls, docked under the top bar. */
+.sub-bar {
+  position: sticky;
+  top: calc(var(--bar) + var(--safe-top));
+  z-index: 30;
+  background: var(--color-canvas);
+}
+/* Scrolling down is looking at photos: everything else gets out of the way
+   (see useReadingMode). An open menu or keyboard focus keeps the bar. */
+:root[data-reading] .app-bar:not(:has([aria-expanded="true"], :focus-visible)) {
+  translate: 0 -100%;
+}
+:root[data-reading] .sub-bar {
+  translate: 0 calc(var(--bar) * -1);
+}
+:root[data-reading] .tab-bar {
+  translate: 0 110%;
+}
+/* A page with its own save bar doesn't need the tabs under it. */
+body:has(.save-bar) .tab-bar {
+  display: none;
+}
+
+/* Picking photos swaps the phone tabs for the selection tools. */
+body:has([data-selection-dock]) .tab-bar {
+  translate: 0 110%;
+}
+@keyframes dock-in {
+  from {
+    scale: 0.6 0.85;
+  }
+}
+.selection-dock {
+  animation: dock-in 380ms var(--ease-spring);
+}

@@ -141,6 +141,13 @@
       "when": 1798886426055,
       "tag": "0019_unique_memberships_and_timeline",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798890607807,
+      "tag": "0020_pending_admins",
+      "breakpoints": true
     }
   ]
 }

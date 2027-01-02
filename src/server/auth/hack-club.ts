@@ -4,8 +4,7 @@ const AUTH_URL = "https://auth.hackclub.com";
 
 export type Tokens = { accessToken: string; refreshToken?: string };
 
-export const redirectUri = () =>
-  `${process.env.NEXTAUTH_URL}/api/auth/callback`;
+const redirectUri = () => `${process.env.NEXTAUTH_URL}/api/auth/callback`;
 
 export const authorizeUrl = (state: string) =>
   `https://account.hackclub.com/oauth/authorize?${new URLSearchParams({

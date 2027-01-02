@@ -88,16 +88,3 @@ function write(level: "error" | "warn" | "info", args: unknown[]) {
   }
   log(...args);
 }
-
-export function serializeError(error: unknown) {
-  if (error instanceof Error) {
-    return {
-      type: error.name,
-      message: error.message,
-      stack: error.stack,
-      cause: error.cause,
-    };
-  }
-
-  return { message: String(error) };
-}

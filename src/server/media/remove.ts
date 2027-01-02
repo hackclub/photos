@@ -33,7 +33,7 @@ const filesOf = (item: StoredMedia) =>
   ].filter((key) => key !== null);
 
 /** The files go first: a row without files can be removed again, a file without a row can't. */
-export async function deleteMediaFiles(items: StoredMedia[]) {
+async function deleteMediaFiles(items: StoredMedia[]) {
   if (items.length === 0) return true;
   try {
     await deleteObjects([...new Set(items.flatMap(filesOf))]);

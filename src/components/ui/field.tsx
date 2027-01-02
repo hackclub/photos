@@ -73,7 +73,7 @@ export function Input({
     <span
       className={cn(
         control,
-        "flex items-center gap-1 transition-colors focus-within:bg-hover",
+        "flex items-center transition-colors focus-within:bg-hover",
         className,
       )}
     >
@@ -82,7 +82,9 @@ export function Input({
         className="h-full min-w-0 flex-1 bg-transparent font-semibold text-ink placeholder:font-normal placeholder:text-ink-3"
         {...props}
       />
-      {suffix ? <span className="shrink-0 text-ink-3">{suffix}</span> : null}
+      {suffix ? (
+        <span className="ml-1 shrink-0 text-ink-3">{suffix}</span>
+      ) : null}
     </span>
   );
 }

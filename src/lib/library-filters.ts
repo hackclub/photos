@@ -7,7 +7,7 @@ const names = z.array(z.string().trim().min(1).max(200)).max(20);
  * One filter model for every photo view. Searches like
  * `from:@Tom after:2025-06-01` turn into the same thing the filter bar edits.
  */
-export const libraryFilters = z
+const libraryFilters = z
   .object({
     /** Captions, file names, album names and uploaders. */
     text: z.string().max(500),

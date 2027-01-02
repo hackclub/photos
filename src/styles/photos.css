@@ -1,0 +1,202 @@
+/* The photo is the interface. The one you point at leans to the cursor, like a
+   card in your hand (see useLean). The rest lie flat. */
+.print {
+  transition: transform 320ms var(--ease-spring);
+}
+.print-tile {
+  transition: z-index 0s 260ms;
+}
+.print-tile[data-leaning] {
+  z-index: 4;
+  transition-delay: 0s;
+}
+/* Everything on the table has a layer of its own from the start. Moving one is
+   then free; giving layers out while you scroll means drawing photos twice. */
+[data-arrive],
+[data-body] {
+  will-change: transform;
+}
+/* In the air (see flights): over everything that's lying down. */
+[data-flying] {
+  z-index: 5;
+  transition-delay: 0s;
+}
+.print-tile[data-leaning] .print:not([data-picked]) {
+  transform: perspective(620px) rotateX(var(--lean-x, 0))
+    rotateY(var(--lean-y, 0));
+  transition: transform 110ms ease-out;
+}
+.print-tile[data-leaning] .print.overflow-hidden:not([data-picked]) {
+  box-shadow: 0 14px 30px -6px rgb(0 0 0 / 0.8);
+}
+
+/* Albums far off screen aren't drawn. Near ones are never cut off, so a pile can
+   still fan out and fly. */
+.pockets > li {
+  contain-intrinsic-size: auto 190px;
+}
+.pockets > li[data-far] {
+  content-visibility: auto;
+}
+
+/* A pile of prints: an album. */
+.pile-card {
+  transition:
+    top 460ms var(--ease-spring),
+    height 460ms var(--ease-spring),
+    transform 460ms var(--ease-spring),
+    opacity 200ms ease-out;
+}
+/* What lies underneath is in the shade. */
+.pile-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.28);
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+.pile-card[data-under]::after {
+  opacity: 1;
+}
+[data-fanned] .pile-card {
+  box-shadow: 0 6px 18px -2px rgb(0 0 0 / 0.65);
+}
+/* The fan reaches over its neighbours. */
+.group:has([data-fanned]) {
+  position: relative;
+  z-index: 6;
+}
+
+/* An album's banner, across its page. The picture drifts inside its frame as
+   you scroll, so what was cropped comes into view. */
+.banner-photo {
+  aspect-ratio: 8 / 3;
+  max-height: min(42dvh, 26rem);
+}
+@supports (animation-timeline: view()) {
+  :root[data-jiggle="full"]:not([data-calm]) {
+    /* A taller picture that slides, rather than a crop that changes: sliding
+       costs nothing while you scroll. */
+    .banner-photo img {
+      height: 124%;
+      animation: banner-drift linear both;
+      animation-timeline: view(y 0px);
+    }
+  }
+}
+@keyframes banner-drift {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-19.3%);
+  }
+}
+
+/* Photos on their way out: copies on a layer that ignores input. */
+.loose-prints {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.loose-print {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 6px;
+  will-change: transform;
+}
+.loose-print > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.print-tile:active .print:not([data-picked]) {
+  transform: scale(0.965);
+  transition: transform 90ms ease-out;
+}
+.print-tile:focus-visible {
+  z-index: 2;
+  outline: 3px solid var(--color-ink);
+  outline-offset: 2px;
+  animation: caught 260ms var(--ease-spring);
+}
+@keyframes caught {
+  from {
+    scale: 0.94;
+  }
+}
+.print[data-picked] {
+  transform: scale(0.9);
+  box-shadow: 0 0 0 3px var(--color-ink);
+}
+
+/* A blurred spot on a photo (see BlurEditor): a window onto a soft copy. */
+.blur-spot {
+  position: absolute;
+  background-image: var(--soft);
+  background-color: var(--color-raised);
+  background-repeat: no-repeat;
+}
+[data-spot] {
+  cursor: grab;
+  animation: pop-in 300ms var(--ease-spring) backwards;
+}
+[data-spot]:active {
+  cursor: grabbing;
+}
+[data-spot][data-picked] {
+  outline: calc(2px * var(--unzoom, 1)) solid var(--color-ink);
+  /* Or you'd lose it on a pale photo. */
+  box-shadow: 0 0 0 calc(3px * var(--unzoom, 1)) rgb(0 0 0 / 0.45);
+}
+.blur-stage:focus-visible {
+  outline: none;
+}
+/* Big enough for a thumb, but you only see the dot. */
+.blur-corner {
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  margin: -18px;
+  scale: var(--unzoom, 1);
+}
+.blur-corner::after {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  background: var(--color-ink);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+}
+
+/* The small prints in lists. */
+.target-print {
+  transform: rotate(var(--turn, 0deg));
+  transition: transform 320ms var(--ease-spring);
+}
+@media (hover: hover) {
+  .group:hover > .target-print {
+    transform: rotate(calc(var(--turn, 0deg) * -1)) scale(1.14);
+  }
+}
+
+/* Photos being uploaded: from the waiting pile, over to the done pile. */
+.carried {
+  transition: transform 720ms cubic-bezier(0.45, 0.05, 0.3, 1);
+  animation: pop-in 420ms var(--ease-spring) backwards;
+}
+.carried-hop[data-over] {
+  animation: carried-hop 720ms cubic-bezier(0.45, 0.05, 0.4, 1);
+}
+@keyframes carried-hop {
+  45% {
+    transform: translateY(-34px) rotate(-22deg) scale(1.08);
+  }
+  85% {
+    transform: translateY(0) scale(1.1, 0.88);
+  }
+}

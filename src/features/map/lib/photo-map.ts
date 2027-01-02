@@ -89,7 +89,7 @@ const spotOf = ({ geometry }: MapGeoJSONFeature): Spot => {
 };
 
 /** Everyone else on the map, the closest first. */
-export function nearestFirst(photos: readonly MapPhoto[], from: MapPhoto) {
+function nearestFirst(photos: readonly MapPhoto[], from: MapPhoto) {
   // Away from the equator a degree of longitude is shorter.
   const squash = Math.cos((from.lat * Math.PI) / 180);
   const far = (photo: MapPhoto) =>
